@@ -29,10 +29,11 @@ function message(dialog: HTMLElement, key: string): string {
 }
 
 /** Pagefind excerpts contain only text and <mark>; anything else is escaped. */
-function safeExcerpt(html: string): string {
+export function safeExcerpt(html: string): string {
   return html
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
     .replace(/&lt;mark&gt;/g, "<mark>")
     .replace(/&lt;\/mark&gt;/g, "</mark>");
 }

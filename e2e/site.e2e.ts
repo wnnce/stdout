@@ -150,6 +150,12 @@ describe("reading site", () => {
       "(() => { const r = [...document.querySelectorAll('[data-search-results] a')].map((a) => a.getAttribute('href')); return r.length ? r : null; })()",
     );
     expect(found).toContain("/posts/hello-world");
+    // The matched words are highlighted, not shown as escaped markup.
+    const excerpt = await page.evaluate<{ marks: number; text: string }>(
+      "(() => { const r = document.querySelector('[data-search-results]'); return { marks: r.querySelectorAll('mark').length, text: r.textContent }; })()",
+    );
+    expect(excerpt.marks).toBeGreaterThan(0);
+    expect(excerpt.text).not.toContain("<mark>");
     await typeInto("[data-search-input]", "回归样例");
     await page.waitFor(
       "[...document.querySelectorAll('[data-search-results] a')].some((a) => a.getAttribute('href') === '/posts/hello-world')",
