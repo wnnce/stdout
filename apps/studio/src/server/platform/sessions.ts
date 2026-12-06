@@ -25,17 +25,17 @@ export class Sessions {
   constructor(private readonly db: Db) {}
 
   /** Stores a new session and returns its token. */
-  create(session: Session): string {
+  async create(session: Session): Promise<string> {
     const token = randomBytes(32).toString("base64url");
-    this.db
+    await this.db
       .insert(sessions)
       .values({ tokenHash: hash(token), ...session })
       .run();
     return token;
   }
 
-  find(token: string): Session | null {
-    const row = this.db
+  async find(token: string): Promise<Session | null> {
+    const row = await this.db
       .select()
       .from(sessions)
       .where(eq(sessions.tokenHash, hash(token)))
@@ -43,8 +43,8 @@ export class Sessions {
     return row ? toSession(row) : null;
   }
 
-  renew(token: string, renewedAt: number, expiresAt: number): void {
-    this.db
+  async renew(token: string, renewedAt: number, expiresAt: number): Promise<void> {
+    await this.db
       .update(sessions)
       .set({ renewedAt, expiresAt })
       .where(eq(sessions.tokenHash, hash(token)))
@@ -58,13 +58,13 @@ export class Sessions {
       .run();
   }
 
-  deleteAll(): void {
-    this.db.delete(sessions).run();
+  async deleteAll(): Promise<void> {
+    await this.db.delete(sessions).run();
   }
 
   /** Drops sessions that expired at or before `now`. */
-  deleteExpired(now: number): void {
-    this.db.delete(sessions).where(lte(sessions.expiresAt, now)).run();
+  async deleteExpired(now: number): Promise<void> {
+    await this.db.delete(sessions).where(lte(sessions.expiresAt, now)).run();
   }
 }
 

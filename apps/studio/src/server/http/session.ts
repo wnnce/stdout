@@ -47,7 +47,7 @@ export function requireSession(auth: AuthService, options: CookieOptions): Middl
   return async (c, next) => {
     if (auth.mode === "off" || PUBLIC_PATHS.has(c.req.path)) return next();
     const token = getCookie(c, SESSION_COOKIE);
-    const found = token ? auth.authenticate(token) : null;
+    const found = token ? await auth.authenticate(token) : null;
     if (!token || !found) {
       if (token) clearSessionCookie(c);
       return c.json({ error: ErrorCode.UNAUTHORIZED, message: "请先登录" }, 401);

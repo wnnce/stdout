@@ -73,7 +73,7 @@ export class PostService {
   async list(query: PostQuery = {}): Promise<PostPage> {
     const published = new Map((await this.published()).map((p) => [p.id, p]));
     const summaries = new Map(published);
-    for (const record of this.deps.drafts.list("post:")) {
+    for (const record of await this.deps.drafts.list("post:")) {
       const draft = postDraftSchema.parse(record.data);
       const live = published.get(draft.id);
       summaries.set(draft.id, {
@@ -106,9 +106,9 @@ export class PostService {
   }
 
   /** A new, empty draft; returns its id. */
-  create(): string {
+  async create(): Promise<string> {
     const id = newId();
-    this.deps.drafts.save(draftKey(id), emptyPostDraft(id), {
+    await this.deps.drafts.save(draftKey(id), emptyPostDraft(id), {
       expectedUpdatedAt: null,
       baseSha: null,
     });
@@ -116,7 +116,7 @@ export class PostService {
   }
 
   async get(id: string): Promise<PostDetail> {
-    const record = this.deps.drafts.get(draftKey(id));
+    const record = await this.deps.drafts.get(draftKey(id));
     const file = await this.deps.store.read(postFile(id));
     if (record) {
       return {
@@ -138,7 +138,7 @@ export class PostService {
     if (post.id !== id) throw new ValidationError("文章 id 不一致");
     const key = draftKey(id);
     let baseSha: string | null = null;
-    if (!this.deps.drafts.get(key)) {
+    if (!(await this.deps.drafts.get(key))) {
       // The first edit of a published post: remember which version it started from.
       const file = await this.deps.store.read(postFile(id));
       if (!file) throw new NotFoundError("文章不存在", ErrorCode.POST_NOT_FOUND);
@@ -155,12 +155,12 @@ export class PostService {
     if (!(await this.deps.store.read(postFile(id)))) {
       throw new ValidationError("从未发布的文章不能丢弃草稿，请直接删除");
     }
-    this.deps.drafts.delete(draftKey(id));
+    await this.deps.drafts.delete(draftKey(id));
   }
 
   /** Validates the draft and commits it; returns the commit id. */
   async publish(id: string, message?: string): Promise<string> {
-    const record = this.deps.drafts.get(draftKey(id));
+    const record = await this.deps.drafts.get(draftKey(id));
     if (!record) throw new ValidationError("没有需要发布的修改");
     const draft = postDraftSchema.parse(record.data);
     const now = this.deps.now().toISOString();
@@ -189,7 +189,7 @@ export class PostService {
       jsonChange(path, post),
       record.baseSha,
     );
-    this.deps.drafts.delete(draftKey(id));
+    await this.deps.drafts.delete(draftKey(id));
     return commit;
   }
 
@@ -198,7 +198,7 @@ export class PostService {
     const path = postFile(id);
     const file = await this.deps.store.read(path);
     if (!file) throw new ValidationError("文章还没有发布");
-    const record = this.deps.drafts.get(draftKey(id));
+    const record = await this.deps.drafts.get(draftKey(id));
     const post = record
       ? postDraftSchema.parse(record.data)
       : toDraft(postSchema.parse(JSON.parse(file.content)));
@@ -207,7 +207,7 @@ export class PostService {
       { path, content: null },
       file.sha,
     );
-    this.deps.drafts.put(draftKey(id), post, { baseSha: null });
+    await this.deps.drafts.put(draftKey(id), post, { baseSha: null });
   }
 
   /** Deletes the published file (one commit) and the draft. */
@@ -217,7 +217,7 @@ export class PostService {
     if (file) {
       await this.deps.store.commit(`content: delete post ${id}`, { path, content: null }, file.sha);
     }
-    this.deps.drafts.delete(draftKey(id));
+    await this.deps.drafts.delete(draftKey(id));
   }
 
   revisions(id: string): Promise<Revision[]> {
@@ -231,11 +231,11 @@ export class PostService {
     if (!content) throw new NotFoundError("找不到这个版本", ErrorCode.REVISION_NOT_FOUND);
     const post = toDraft(postSchema.parse(JSON.parse(content)));
     const key = draftKey(id);
-    if (this.deps.drafts.get(key)) {
-      this.deps.drafts.put(key, post);
+    if (await this.deps.drafts.get(key)) {
+      await this.deps.drafts.put(key, post);
     } else {
       const file = await this.deps.store.read(path);
-      this.deps.drafts.put(key, post, { baseSha: file?.sha ?? null });
+      await this.deps.drafts.put(key, post, { baseSha: file?.sha ?? null });
     }
   }
 

@@ -45,14 +45,14 @@ export class ContentCatalog {
   /** Every published post, in file order. */
   async posts(): Promise<PublishedPost[]> {
     const files = await this.deps.store.list(POSTS_DIR);
-    this.deps.index.prune(POSTS_DIR, files);
+    await this.deps.index.prune(POSTS_DIR, files);
     return this.deps.index.summaries(files, summarizePost);
   }
 
   /** The note files, for listings that read them month by month. */
   async noteFiles(): Promise<StoredFile[]> {
     const files = await this.deps.store.list(NOTES_DIR);
-    this.deps.index.prune(NOTES_DIR, files);
+    await this.deps.index.prune(NOTES_DIR, files);
     return files;
   }
 

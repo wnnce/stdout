@@ -49,7 +49,7 @@ describe("auth", () => {
     expect(ok.calls).toEqual([
       { code: "c1", redirectUri: "https://studio.test/api/auth/callback" },
     ]);
-    expect(ok.auth.authenticate(token)?.session.login).toBe("me");
+    expect((await ok.auth.authenticate(token))?.session.login).toBe("me");
 
     const other = setup({ id: 7, login: "someone" });
     await expect(other.auth.finish("c1")).rejects.toMatchObject({
@@ -69,35 +69,35 @@ describe("auth", () => {
     expect(expiresAt).toBe(start + SESSION_IDLE_MS);
 
     advance(SESSION_RENEW_MS - 1);
-    expect(auth.authenticate(token)?.renewed).toBe(false);
+    expect((await auth.authenticate(token))?.renewed).toBe(false);
     advance(1);
-    const renewed = auth.authenticate(token);
+    const renewed = await auth.authenticate(token);
     expect(renewed?.renewed).toBe(true);
     expect(renewed?.session.expiresAt).toBe(now() + SESSION_IDLE_MS);
 
     // Used every 20 days, the session lives until 90 days after the login, not longer.
     for (let day = 21; day <= 81; day += 20) {
       advance(20 * DAY);
-      expect(auth.authenticate(token)).not.toBeNull();
+      expect(await auth.authenticate(token)).not.toBeNull();
     }
-    expect(auth.authenticate(token)?.session.expiresAt).toBe(start + SESSION_MAX_MS);
+    expect((await auth.authenticate(token))?.session.expiresAt).toBe(start + SESSION_MAX_MS);
     advance(start + SESSION_MAX_MS - now());
-    expect(auth.authenticate(token)).toBeNull();
+    expect(await auth.authenticate(token)).toBeNull();
   });
 
   test("a session unused for 30 days ends; logout ends one, logout everywhere all", async () => {
     const { auth, advance } = setup();
     const idle = (await auth.finish("c1")).token;
     advance(SESSION_IDLE_MS);
-    expect(auth.authenticate(idle)).toBeNull();
+    expect(await auth.authenticate(idle)).toBeNull();
 
     const a = (await auth.finish("c2")).token;
     const b = (await auth.finish("c3")).token;
-    auth.logout(a);
-    expect(auth.authenticate(a)).toBeNull();
-    expect(auth.authenticate(b)).not.toBeNull();
-    auth.logoutEverywhere();
-    expect(auth.authenticate(b)).toBeNull();
+    await auth.logout(a);
+    expect(await auth.authenticate(a)).toBeNull();
+    expect(await auth.authenticate(b)).not.toBeNull();
+    await auth.logoutEverywhere();
+    expect(await auth.authenticate(b)).toBeNull();
   });
 
   test("after login, only the studio's own pages are destinations", () => {

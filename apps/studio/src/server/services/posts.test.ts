@@ -29,7 +29,7 @@ const post = (id: string, slug: string, title: string, updatedAt: string, tags: 
 describe("post drafts and publishing", () => {
   test("draft → publish → edit → publish again → restore an old version", async () => {
     const { posts } = await setup();
-    const id = posts.create();
+    const id = await posts.create();
     const created = await posts.get(id);
     expect(created.status).toBe("draft");
     await posts.saveDraft(
@@ -69,7 +69,7 @@ describe("post drafts and publishing", () => {
 
   test("a stale draft save and a file changed elsewhere are conflicts", async () => {
     const { posts } = await setup();
-    const id = posts.create();
+    const id = await posts.create();
     const { post, draftUpdatedAt } = await posts.get(id);
     await posts.saveDraft(id, { ...post, title: "a" }, draftUpdatedAt);
     const stale = posts.saveDraft(id, { ...post, title: "b" }, draftUpdatedAt);
@@ -90,7 +90,7 @@ describe("post drafts and publishing", () => {
     const { posts } = await setup({
       "content/posts/other123.json": post("other123", "taken", "Other", "2026-01-01T00:00:00Z"),
     });
-    const id = posts.create();
+    const id = await posts.create();
     const { post: draft } = await posts.get(id);
     let at = (await posts.get(id)).draftUpdatedAt;
     const save = async (patch: object) => {
@@ -110,7 +110,7 @@ describe("post drafts and publishing", () => {
 
   test("unpublishing keeps a draft; deleting removes everything", async () => {
     const { posts } = await setup();
-    const id = posts.create();
+    const id = await posts.create();
     const { post: draft, draftUpdatedAt } = await posts.get(id);
     await posts.saveDraft(id, { ...draft, title: "T", slug: "t" }, draftUpdatedAt);
     await posts.publish(id);
@@ -126,7 +126,7 @@ describe("post drafts and publishing", () => {
 
   test("a never-published draft cannot be discarded, and an unknown revision is not found", async () => {
     const { posts } = await setup();
-    const id = posts.create();
+    const id = await posts.create();
     await expect(posts.discardDraft(id)).rejects.toBeInstanceOf(AppError);
     await expect(posts.restore(id, "abcdef0")).rejects.toMatchObject({
       code: ErrorCode.REVISION_NOT_FOUND,
@@ -156,7 +156,7 @@ describe("post listing", () => {
     expect((await posts.list({ q: "go" })).total).toBe(4);
     expect((await posts.list({ q: "文章 3" })).items.map((p) => p.id)).toEqual(["post0003"]);
 
-    const id = posts.create();
+    const id = await posts.create();
     expect((await posts.list({ status: "draft" })).items.map((p) => p.id)).toEqual([id]);
     expect((await posts.list({ status: "published" })).total).toBe(7);
   });

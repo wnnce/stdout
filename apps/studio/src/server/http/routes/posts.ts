@@ -23,7 +23,7 @@ export function createPostRouter({ posts }: PostRouteDeps): OpenAPIHono {
 
   router.openapi(listPostsRoute, async (c) => c.json(await posts.list(c.req.valid("query")), 200));
 
-  router.openapi(createPostRoute, (c) => c.json({ id: posts.create() }, 201));
+  router.openapi(createPostRoute, async (c) => c.json({ id: await posts.create() }, 201));
 
   router.openapi(getPostRoute, async (c) => c.json(await posts.get(c.req.valid("param").id), 200));
 

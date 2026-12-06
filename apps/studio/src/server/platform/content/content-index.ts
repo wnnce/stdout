@@ -1,5 +1,5 @@
-import { and, inArray, like, notInArray } from "drizzle-orm";
-import type { Db } from "../db/client";
+import { inArray, like } from "drizzle-orm";
+import { type Db, MAX_BOUND_PARAMS } from "../db/client";
 import { contentIndex } from "../db/schema";
 import type { Logger } from "../logger";
 import type { ContentStore, StoredFile } from "./types";
@@ -27,10 +27,12 @@ export class ContentIndex {
     summarize: (raw: unknown) => T | null,
   ): Promise<T[]> {
     const { db, store, logger } = this.deps;
-    const paths = files.map((f) => f.path);
-    const rows = paths.length
-      ? db.select().from(contentIndex).where(inArray(contentIndex.path, paths)).all()
-      : [];
+    const rows = [];
+    for (const paths of chunks(files.map((f) => f.path))) {
+      rows.push(
+        ...(await db.select().from(contentIndex).where(inArray(contentIndex.path, paths)).all()),
+      );
+    }
     const cached = new Map(rows.map((row) => [row.path, row]));
     const missing = files.filter((file) => cached.get(file.path)?.sha !== file.sha);
     const loaded = await mapLimited(missing, LOAD_CONCURRENCY, async (file) => {
@@ -47,7 +49,8 @@ export class ContentIndex {
         continue;
       }
       const data = JSON.stringify(entry);
-      db.insert(contentIndex)
+      await db
+        .insert(contentIndex)
         .values({ path: file.path, sha: file.sha, data })
         .onConflictDoUpdate({ target: contentIndex.path, set: { sha: file.sha, data } })
         .run();
@@ -61,15 +64,31 @@ export class ContentIndex {
     return out;
   }
 
-  /** Drops the rows under `dir` whose file is no longer in `present`. */
-  prune(dir: string, present: readonly StoredFile[]): void {
-    const under = like(contentIndex.path, `${dir}/%`);
-    const paths = present.map((f) => f.path);
-    this.deps.db
-      .delete(contentIndex)
-      .where(paths.length ? and(under, notInArray(contentIndex.path, paths)) : under)
-      .run();
+  /**
+   * Drops the rows under `dir` whose file is no longer in `present`. Reads the cached paths and
+   * deletes the stale ones in batches: `NOT IN (every path)` would exceed the parameter limit.
+   */
+  async prune(dir: string, present: readonly StoredFile[]): Promise<void> {
+    const { db } = this.deps;
+    const keep = new Set(present.map((f) => f.path));
+    const cached = await db
+      .select({ path: contentIndex.path })
+      .from(contentIndex)
+      .where(like(contentIndex.path, `${dir}/%`))
+      .all();
+    const stale = cached.map((row) => row.path).filter((path) => !keep.has(path));
+    for (const paths of chunks(stale)) {
+      await db.delete(contentIndex).where(inArray(contentIndex.path, paths)).run();
+    }
   }
+}
+
+/** `items` in slices small enough to bind each slice as one statement's parameters. */
+function chunks<T>(items: readonly T[]): T[][] {
+  const size = MAX_BOUND_PARAMS - 10;
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
 }
 
 /** Store reads in flight at once while filling the index (GitHub allows some parallelism). */

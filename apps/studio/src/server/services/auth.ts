@@ -71,9 +71,9 @@ export class AuthService {
       );
     }
     const now = this.deps.now().getTime();
-    this.deps.sessions.deleteExpired(now);
+    await this.deps.sessions.deleteExpired(now);
     const expiresAt = Math.min(now + SESSION_IDLE_MS, now + SESSION_MAX_MS);
-    const token = this.deps.sessions.create({
+    const token = await this.deps.sessions.create({
       githubId: user.id,
       login: user.login,
       createdAt: now,
@@ -88,27 +88,27 @@ export class AuthService {
    * The session for a token, or null when there is none or it expired. A session used a day or
    * more after its last renewal is renewed: 30 more days, but never past 90 days from the login.
    */
-  authenticate(token: string): { session: Session; renewed: boolean } | null {
-    const session = this.deps.sessions.find(token);
+  async authenticate(token: string): Promise<{ session: Session; renewed: boolean } | null> {
+    const session = await this.deps.sessions.find(token);
     const now = this.deps.now().getTime();
     if (!session) return null;
     if (session.expiresAt <= now) {
-      this.deps.sessions.delete(token);
+      await this.deps.sessions.delete(token);
       return null;
     }
     if (now - session.renewedAt < SESSION_RENEW_MS) return { session, renewed: false };
     const expiresAt = Math.min(now + SESSION_IDLE_MS, session.createdAt + SESSION_MAX_MS);
-    this.deps.sessions.renew(token, now, expiresAt);
+    await this.deps.sessions.renew(token, now, expiresAt);
     return { session: { ...session, renewedAt: now, expiresAt }, renewed: true };
   }
 
-  logout(token: string): void {
-    this.deps.sessions.delete(token);
+  async logout(token: string): Promise<void> {
+    await this.deps.sessions.delete(token);
   }
 
   /** Ends every session, on every device. */
-  logoutEverywhere(): void {
-    this.deps.sessions.deleteAll();
+  async logoutEverywhere(): Promise<void> {
+    await this.deps.sessions.deleteAll();
     this.deps.logger.info("all sessions ended");
   }
 

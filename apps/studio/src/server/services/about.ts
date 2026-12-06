@@ -29,7 +29,7 @@ export class AboutService {
   constructor(private readonly deps: AboutServiceDeps) {}
 
   async get(): Promise<AboutPage> {
-    const record = this.deps.drafts.get(DRAFT_KEY);
+    const record = await this.deps.drafts.get(DRAFT_KEY);
     const file = await readJson(this.deps.store, ABOUT_FILE, pageSchema);
     return {
       doc: record ? docSchema.parse(record.data) : (file?.data.doc ?? EMPTY_DOC),
@@ -40,14 +40,14 @@ export class AboutService {
 
   async saveDraft(doc: Doc, expectedUpdatedAt: number | null): Promise<number> {
     let baseSha: string | null = null;
-    if (!this.deps.drafts.get(DRAFT_KEY)) {
+    if (!(await this.deps.drafts.get(DRAFT_KEY))) {
       baseSha = (await this.deps.store.read(ABOUT_FILE))?.sha ?? null;
     }
     return this.deps.drafts.save(DRAFT_KEY, doc, { expectedUpdatedAt, baseSha });
   }
 
   async publish(): Promise<void> {
-    const record = this.deps.drafts.get(DRAFT_KEY);
+    const record = await this.deps.drafts.get(DRAFT_KEY);
     if (!record) throw new ValidationError("没有需要发布的修改");
     const page = pageSchema.safeParse({
       updatedAt: this.deps.now().toISOString(),
@@ -60,6 +60,6 @@ export class AboutService {
       jsonChange(ABOUT_FILE, page.data),
       record.baseSha,
     );
-    this.deps.drafts.delete(DRAFT_KEY);
+    await this.deps.drafts.delete(DRAFT_KEY);
   }
 }

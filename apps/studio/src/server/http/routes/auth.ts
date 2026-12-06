@@ -35,9 +35,9 @@ export function createAuthRouter({ auth, cookies }: AuthRouteDeps): OpenAPIHono 
   router.use("/auth/login", limit);
   router.use("/auth/callback", limit);
 
-  router.openapi(getSessionRoute, (c) => {
+  router.openapi(getSessionRoute, async (c) => {
     const token = getCookie(c, SESSION_COOKIE);
-    const found = auth.mode === "github" && token ? auth.authenticate(token) : null;
+    const found = auth.mode === "github" && token ? await auth.authenticate(token) : null;
     const user = found ? { login: found.session.login, githubId: found.session.githubId } : null;
     return c.json({ mode: auth.mode, user }, 200);
   });
@@ -74,15 +74,15 @@ export function createAuthRouter({ auth, cookies }: AuthRouteDeps): OpenAPIHono 
     }
   });
 
-  router.openapi(logoutRoute, (c) => {
+  router.openapi(logoutRoute, async (c) => {
     const token = getCookie(c, SESSION_COOKIE);
-    if (token && auth.mode === "github") auth.logout(token);
+    if (token && auth.mode === "github") await auth.logout(token);
     clearSessionCookie(c);
     return c.body(null, 204);
   });
 
-  router.openapi(logoutEverywhereRoute, (c) => {
-    if (auth.mode === "github") auth.logoutEverywhere();
+  router.openapi(logoutEverywhereRoute, async (c) => {
+    if (auth.mode === "github") await auth.logoutEverywhere();
     clearSessionCookie(c);
     return c.body(null, 204);
   });
