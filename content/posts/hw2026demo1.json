@@ -26,6 +26,25 @@
         ]
       },
       {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "文章之间可以互相引用，标题会跟着被引用的文章自动更新，比如："
+          },
+          {
+            "type": "postRef",
+            "attrs": {
+              "id": "term2026en1"
+            }
+          },
+          {
+            "type": "text",
+            "text": "。"
+          }
+        ]
+      },
+      {
         "type": "heading",
         "attrs": {
           "level": 2

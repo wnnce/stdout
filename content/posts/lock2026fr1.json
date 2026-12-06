@@ -27,6 +27,21 @@
         ]
       },
       {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "另见 "
+          },
+          {
+            "type": "postRef",
+            "attrs": {
+              "id": "hw2026demo1"
+            }
+          }
+        ]
+      },
+      {
         "type": "heading",
         "attrs": {
           "level": 2
