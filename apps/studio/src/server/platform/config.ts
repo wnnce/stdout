@@ -84,6 +84,16 @@ const schema = z
 
 export type Env = z.infer<typeof schema>;
 
+/**
+ * The validated configuration. A problem throws an error naming each variable and what is wrong
+ * with it, never its value (secrets are among them): a bare ZodError is all a Worker's log shows.
+ */
 export function parseEnv(source: Record<string, string | undefined> = process.env): Env {
-  return schema.parse(source);
+  const parsed = schema.safeParse(source);
+  if (parsed.success) return parsed.data;
+  const problems = parsed.error.issues.map((issue) => {
+    const name = issue.path.join(".");
+    return name ? `${name}: ${issue.message}` : issue.message;
+  });
+  throw new Error(`invalid configuration: ${problems.join("; ")}`);
 }

@@ -40,6 +40,16 @@ const call = (path: string, init: RequestInit = {}, host = "studio.test") =>
   );
 
 describe("worker", () => {
+  // First: until a build succeeds, every request builds again.
+  test("a bad configuration answers 500 naming the variable, not 1101", async () => {
+    const response = await worker.fetch(new Request("https://studio.test/"), {
+      ...env,
+      STUDIO_PUBLIC_URL: "studio.test",
+    });
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain("STUDIO_PUBLIC_URL");
+  });
+
   test("drafts go through D1, with the optimistic lock", async () => {
     const created = await call("/api/posts", { method: "POST" });
     expect(created.status).toBe(201);

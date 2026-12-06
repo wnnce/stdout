@@ -23,4 +23,12 @@ describe("config", () => {
     );
     expect(() => parseEnv({ ...github, STUDIO_PUBLIC_URL: "ftp://studio.test" })).toThrow();
   });
+
+  test("errors name each bad variable but never show its value", () => {
+    const run = () =>
+      parseEnv({ ...github, STUDIO_GITHUB_USER_ID: "not-a-number", S3_ENDPOINT: "sk-secret" });
+    expect(run).toThrow("STUDIO_GITHUB_USER_ID: ");
+    expect(run).toThrow("S3_ENDPOINT: ");
+    expect(run).not.toThrow("sk-secret");
+  });
 });

@@ -59,7 +59,18 @@ function build(bindings: WorkerEnv): OpenAPIHono {
 }
 
 function handle(request: Request, bindings: WorkerEnv): Response | Promise<Response> {
-  app ??= build(bindings);
+  try {
+    app ??= build(bindings);
+  } catch (error) {
+    // Uncaught, this would only be Cloudflare's error 1101. The message names the variables
+    // (never their values); the next request tries again, after the settings are fixed.
+    const reason = error instanceof Error ? error.message : String(error);
+    new Logger().error("studio cannot start", { reason });
+    return new Response(`studio 无法启动：${reason}`, {
+      status: 500,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
   return app.fetch(request);
 }
 
