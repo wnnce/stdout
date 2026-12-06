@@ -8,6 +8,7 @@
 import { renderMermaidSVG } from "beautiful-mermaid";
 import katex from "katex";
 import { createHighlighter, type Highlighter } from "shiki";
+import { LruCache } from "./cache";
 import { CODE_LANGUAGES, DEFAULT_CALLOUT, isBlockColor, isCodeLanguage } from "./constants";
 import { escapeHtml } from "./html";
 import { POST_REF } from "./refs";
@@ -71,6 +72,16 @@ const MERMAID_COLORS = {
 
 const highlighters = new Map<string, Promise<Highlighter>>();
 
+/**
+ * The expensive parts of a render, which do not depend on the locale or the labels: highlighted
+ * code, typeset math, and diagram SVGs. A post is rendered once per locale and once for the feed,
+ * and the studio previews the same blocks again and again. Bounded, as the studio runs for long.
+ */
+const CACHED_BLOCKS = 2000;
+const highlighted = new LruCache<string>(CACHED_BLOCKS);
+const typeset = new LruCache<string>(CACHED_BLOCKS);
+const diagrams = new LruCache<string | null>(CACHED_BLOCKS);
+
 function getHighlighter(themes: string[]): Promise<Highlighter> {
   const key = [...themes].sort().join(",");
   let highlighter = highlighters.get(key);
@@ -132,6 +143,8 @@ interface Context {
   usedIds: Map<string, number>;
   resolvePost: ResolvePost;
   postTitle: PostTitle;
+  /** Identifies `codeThemes` in cache keys. */
+  themesKey: string;
 }
 
 function renderMarks(node: DocNode, inner: string): string {
@@ -180,11 +193,13 @@ function renderChildren(node: DocNode, ctx: Context): string {
 }
 
 function highlight(code: string, lang: string | null, ctx: Context): string {
-  return ctx.highlighter.codeToHtml(code, {
-    lang: lang ?? "text",
-    themes: ctx.codeThemes,
-    defaultColor: false,
-  });
+  return highlighted.get(`${ctx.themesKey}\u0000${lang ?? "text"}\u0000${code}`, () =>
+    ctx.highlighter.codeToHtml(code, {
+      lang: lang ?? "text",
+      themes: ctx.codeThemes,
+      defaultColor: false,
+    }),
+  );
 }
 
 function renderCode(code: string, language: unknown, ctx: Context): string {
@@ -196,7 +211,9 @@ function renderCode(code: string, language: unknown, ctx: Context): string {
 
 function renderMath(latex: unknown, displayMode: boolean): string {
   const source = typeof latex === "string" ? latex : "";
-  const html = katex.renderToString(source, { displayMode, throwOnError: false, output: "html" });
+  const html = typeset.get(`${displayMode ? "block" : "inline"}\u0000${source}`, () =>
+    katex.renderToString(source, { displayMode, throwOnError: false, output: "html" }),
+  );
   return displayMode
     ? `<div class="math-block">${html}</div>`
     : `<span class="math-inline">${html}</span>`;
@@ -205,6 +222,10 @@ function renderMath(latex: unknown, displayMode: boolean): string {
 /** Renders with beautiful-mermaid; returns null for diagram types or syntax it cannot handle. */
 export function renderMermaid(code: string): string | null {
   if (!code.trim()) return null;
+  return diagrams.get(code.trim(), () => drawMermaid(code));
+}
+
+function drawMermaid(code: string): string | null {
   try {
     const svg = renderMermaidSVG(code.trim(), {
       ...MERMAID_COLORS,
@@ -336,6 +357,7 @@ export async function renderDocument(
   const codeThemes = options.codeThemes ?? DEFAULT_CODE_THEMES;
   const resolvePost: ResolvePost = options.resolvePost ?? (() => null);
   const ctx: Context = {
+    themesKey: JSON.stringify(Object.entries(codeThemes).sort()),
     resolvePost,
     postTitle: (id) => linkedPost(resolvePost, id)?.title ?? null,
     highlighter: await getHighlighter(Object.values(codeThemes)),

@@ -235,4 +235,21 @@ describe("URL and SVG safety", () => {
     // Without a resolver every reference is unavailable.
     expect(await html(p(ref("a")))).toContain("post-ref-missing");
   });
+
+  test("cached blocks keep each render's labels and code themes apart", async () => {
+    const code: DocNode = {
+      type: "codeBlock",
+      attrs: { language: "ts" },
+      content: [text("const answer = 42;")],
+    };
+    const labels = (copy: string) => ({ copy, diagramSource: "src", unavailablePost: "x" });
+    const zh = (await renderDocument(doc(code), { labels: labels("复制") })).html;
+    const en = (await renderDocument(doc(code), { labels: labels("Copy") })).html;
+    expect(zh).toContain('aria-label="复制"');
+    expect(en).toContain('aria-label="Copy"');
+    expect(zh.replace("复制", "Copy").replace("复制", "Copy")).toBe(en);
+    const nord = (await renderDocument(doc(code), { codeThemes: { nord: "nord" } })).html;
+    expect(nord).toContain("--shiki-nord");
+    expect(nord).not.toContain("--shiki-light");
+  });
 });
