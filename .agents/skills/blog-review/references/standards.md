@@ -34,7 +34,7 @@ look for. Thresholds are prompts to look closer, not automatic findings.
   problem.
 - **Reuse before writing.** The change does not reimplement something the codebase already has:
   `readJson` / `jsonChange`, `Drafts`, `ContentIndex`, the `AppError` classes, `describeIssues`,
-  the contract helpers in `http/contracts/common.ts`, `unwrap`, `useDraft`, `useFile`,
+  the contract helpers in `http/contracts/common.ts`, `unwrap`, the queries in `api/queries.ts`, `useDraft`, `useFileForm`,
   `applyPatch`, the UI components, the test helpers in `testing.ts`.
 - **No leftovers.** Replaced code, old names, forwarding methods, compatibility shims and flags
   for old behavior are removed; callers, tests and docs are migrated.

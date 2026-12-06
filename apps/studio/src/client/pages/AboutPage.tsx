@@ -1,27 +1,36 @@
 import type { Doc } from "@blog/document";
-import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, errorMessage, unwrap } from "@/api/client";
+import { aboutQuery, keys } from "@/api/queries";
+import type { AboutPage as About } from "@/api/types";
+import { ErrorState } from "@/components/ErrorState";
+import { DocumentSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { DocEditor } from "@/editor/Editor";
-import { api, errorMessage, unwrap } from "@/api/client";
-import type { AboutPage as About } from "@/api/types";
 import { cn } from "@/lib/cn";
 import { uploadImage } from "@/lib/upload";
 import { useDraft } from "@/lib/useDraft";
 
 export function AboutPage() {
-  const [about, setAbout] = useState<About | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    unwrap(api.GET("/api/about")).then(setAbout, (e) => setError(errorMessage(e)));
-  }, []);
-  if (error) return <p className="p-8 text-danger-text">{error}</p>;
-  if (!about) return <p className="p-8 text-small text-fg-faint">加载中…</p>;
-  return <AboutEditor about={about} />;
+  const query = useQuery(aboutQuery);
+  return (
+    <div className="mx-auto max-w-reading px-4 py-8">
+      {query.isError ? (
+        <ErrorState error={query.error} onRetry={() => query.refetch()} />
+      ) : // The editor starts from this visit's own read, never from an older copy.
+      !query.isFetchedAfterMount || !query.data ? (
+        <DocumentSkeleton />
+      ) : (
+        <AboutEditor about={query.data} />
+      )}
+    </div>
+  );
 }
 
 function AboutEditor({ about }: { about: About }) {
+  const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState(false);
   const [pending, setPending] = useState(about.draftUpdatedAt !== null);
   const draft = useDraft<Doc>(about.doc, about.draftUpdatedAt, async (doc, expected) => {
     const { updatedAt } = await unwrap(
@@ -29,23 +38,18 @@ function AboutEditor({ about }: { about: About }) {
     );
     return updatedAt;
   });
-
-  async function publish() {
-    setPublishing(true);
-    try {
-      await unwrap(api.POST("/api/about/publish"));
+  const publish = useMutation({
+    mutationFn: () => unwrap(api.POST("/api/about/publish")),
+    onSuccess: () => {
       setPending(false);
       setNotice("已发布");
-      window.dispatchEvent(new Event("studio:published"));
-    } catch (e) {
-      setNotice(errorMessage(e));
-    } finally {
-      setPublishing(false);
-    }
-  }
+      void queryClient.invalidateQueries({ queryKey: keys.status });
+    },
+    onError: (error) => setNotice(errorMessage(error)),
+  });
 
   return (
-    <div className="mx-auto max-w-reading px-4 py-8">
+    <>
       <header className="mb-8 flex items-center gap-3">
         <h1 className="text-heading font-semibold">关于页</h1>
         <span className={cn("text-caption", draft.problem ? "text-danger-text" : "text-fg-faint")}>
@@ -55,9 +59,9 @@ function AboutEditor({ about }: { about: About }) {
           variant="primary"
           size="sm"
           className="ml-auto"
-          loading={publishing}
+          loading={publish.isPending}
           disabled={!draft.settled || !(pending || draft.edited)}
-          onClick={publish}
+          onClick={() => publish.mutate()}
         >
           发布
         </Button>
@@ -72,6 +76,6 @@ function AboutEditor({ about }: { about: About }) {
         upload={(file) => uploadImage(file)}
         onError={setNotice}
       />
-    </div>
+    </>
   );
 }

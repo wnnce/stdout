@@ -1,3 +1,4 @@
+import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ApiError, errorMessage } from "@/api/client";
 
@@ -53,13 +54,12 @@ export function useDraft<T>(
     return () => clearTimeout(timer);
   }, [dirty, saving, blocked, version, value, saved.updatedAt, save]);
 
-  // Warn before leaving with unsaved edits.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  // Leaving with edits not yet on the server (in the studio or the browser) asks first.
+  useBlocker({
+    shouldBlockFn: () => !window.confirm("还有修改没保存，离开会丢失。确定离开？"),
+    enableBeforeUnload: () => dirty,
+    disabled: !dirty,
+  });
 
   const status = problem ? problem.message : saving ? "保存中…" : dirty ? "未保存" : "已保存";
   /** The draft is on the server and nothing is pending: safe to publish. */

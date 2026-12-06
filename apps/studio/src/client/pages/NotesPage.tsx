@@ -1,18 +1,27 @@
 import { plainText } from "@blog/document/text";
 import { type Doc, EMPTY_DOC } from "@blog/document/types";
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useState } from "react";
+import { api, errorMessage, unwrap } from "@/api/client";
+import { keys, noteListQuery, noteQuery } from "@/api/queries";
+import type { Note, NoteSummary } from "@/api/types";
+import { ErrorState } from "@/components/ErrorState";
+import { ListSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { DocEditor } from "@/editor/Editor";
-import { api, errorMessage, unwrap } from "@/api/client";
-import type { Note, NoteSummary } from "@/api/types";
 import { formatTime } from "@/lib/date";
+import { listItemMotion } from "@/lib/motion";
 import { uploadImage } from "@/lib/upload";
-import { useInfinite, useSingleFlight } from "@/lib/useInfinite";
-
-const PAGE_SIZE = 30;
+import { useSentinel } from "@/lib/useSentinel";
 
 const splitTags = (value: string) =>
   value
@@ -20,137 +29,153 @@ const splitTags = (value: string) =>
     .map((tag) => tag.trim())
     .filter(Boolean);
 
+type NotePages = InfiniteData<{ items: NoteSummary[]; next: string | null }>;
+
 /** Write a note and publish it in one step; earlier notes below, newest first. */
 export function NotesPage() {
-  // Bumped after every change: empties the composer and reloads the list.
-  const [version, setVersion] = useState(0);
-  const changed = () => setVersion((v) => v + 1);
+  const queryClient = useQueryClient();
+  // Bumped after publishing: the composer starts empty again.
+  const [composer, setComposer] = useState(0);
   return (
     <div className="mx-auto max-w-reading px-4 py-8">
       <h1 className="mb-6 text-heading font-semibold">随记</h1>
       <NoteComposer
-        key={version}
+        key={composer}
         submitLabel="发布"
         onSubmit={async (doc, tags) => {
           await unwrap(api.POST("/api/notes", { body: { doc, tags } }));
-          window.dispatchEvent(new Event("studio:published"));
-          changed();
+          setComposer((c) => c + 1);
+          void queryClient.invalidateQueries({ queryKey: keys.status });
+          await queryClient.invalidateQueries({ queryKey: keys.noteLists });
         }}
       />
-      <NoteList key={version} onChanged={changed} />
+      <NoteList />
     </div>
   );
 }
 
-function NoteList({ onChanged }: { onChanged: () => void }) {
-  const [notes, setNotes] = useState<NoteSummary[]>([]);
-  const [next, setNext] = useState<string | null | undefined>(undefined);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function NoteList() {
+  const queryClient = useQueryClient();
+  const query = useInfiniteQuery(noteListQuery);
   const [editing, setEditing] = useState<Note | null>(null);
-  const done = next === null;
-  const once = useSingleFlight();
+  const [problem, setProblem] = useState<string | null>(null);
+  const loadMore = () => {
+    if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
+  };
+  const sentinel = useSentinel(loadMore, query.hasNextPage);
 
-  function loadMore() {
-    if (done) return;
-    void once(async () => {
-      setLoading(true);
-      try {
-        const query = { limit: PAGE_SIZE, ...(next ? { cursor: next } : {}) };
-        const page = await unwrap(api.GET("/api/notes", { params: { query } }));
-        setNotes((current) => [
-          ...current,
-          ...page.items.filter((n) => !current.some((c) => c.id === n.id)),
-        ]);
-        setNext(page.next);
-      } catch (e) {
-        setError(errorMessage(e));
-      } finally {
-        setLoading(false);
-      }
-    });
-  }
-
-  const sentinel = useInfinite(loadMore, !done && !error);
+  const remove = useMutation({
+    mutationFn: (id: string) => unwrap(api.DELETE("/api/notes/{id}", { params: { path: { id } } })),
+    // The note leaves at once (and animates out); a failure brings the list back.
+    onMutate: (id) => {
+      queryClient.setQueryData<NotePages>(
+        noteListQuery.queryKey,
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              items: page.items.filter((note) => note.id !== id),
+            })),
+          },
+      );
+    },
+    onError: (error) => setProblem(errorMessage(error)),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.notes });
+      void queryClient.invalidateQueries({ queryKey: keys.status });
+    },
+  });
 
   async function edit(id: string) {
     try {
-      setEditing(await unwrap(api.GET("/api/notes/{id}", { params: { path: { id } } })));
-    } catch (e) {
-      setError(errorMessage(e));
+      setEditing(await queryClient.fetchQuery(noteQuery(id)));
+    } catch (error) {
+      setProblem(errorMessage(error));
     }
   }
 
+  if (query.isPending) return <ListSkeleton rows={4} className="mt-8 [&>*]:h-24" />;
+  // A failed "load more" keeps the notes already shown; only a failed first load replaces them.
+  if (!query.data) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
+
+  const notes = [...new Map(query.data.pages.flatMap((p) => p.items).map((n) => [n.id, n]))];
   return (
     <>
+      {problem && <p className="mt-4 text-small text-danger-text">{problem}</p>}
       <ol className="mt-8 space-y-4">
-        {notes.map((note) => (
-          <li key={note.id} className="rounded-lg border border-border-subtle p-4">
-            <div className="mb-2 flex items-center gap-2 text-caption text-fg-faint">
-              <span className="tabular-nums">{formatTime(note.createdAt)}</span>
-              {note.tags.map((tag) => (
-                <span key={tag}>#{tag}</span>
-              ))}
-              <span className="ml-auto flex">
-                <IconButton
-                  size="sm"
-                  label="编辑"
-                  icon={<Pencil />}
-                  onClick={() => edit(note.id)}
-                />
-                <IconButton
-                  size="sm"
-                  label="删除"
-                  icon={<Trash2 />}
-                  onClick={async () => {
-                    if (!window.confirm("删除这条随记？")) return;
+        <AnimatePresence initial={false}>
+          {notes.map(([id, note]) => (
+            <motion.li
+              key={id}
+              {...listItemMotion}
+              className="rounded-lg border border-border-subtle p-4"
+            >
+              <div className="mb-2 flex items-center gap-2 text-caption text-fg-faint">
+                <span className="tabular-nums">{formatTime(note.createdAt)}</span>
+                {note.tags.map((tag) => (
+                  <span key={tag}>#{tag}</span>
+                ))}
+                <span className="ml-auto flex">
+                  <IconButton
+                    size="sm"
+                    label="编辑"
+                    icon={<Pencil />}
+                    onClick={() => void edit(id)}
+                  />
+                  <IconButton
+                    size="sm"
+                    label="删除"
+                    icon={<Trash2 />}
+                    onClick={() => {
+                      if (window.confirm("删除这条随记？")) remove.mutate(id);
+                    }}
+                  />
+                </span>
+              </div>
+              {editing?.id === id ? (
+                <NoteComposer
+                  initial={editing}
+                  submitLabel="保存"
+                  onCancel={() => setEditing(null)}
+                  onSubmit={async (doc, tags) => {
                     await unwrap(
-                      api.DELETE("/api/notes/{id}", { params: { path: { id: note.id } } }),
-                    ).then(onChanged, (e) => setError(errorMessage(e)));
+                      api.PUT("/api/notes/{id}", { params: { path: { id } }, body: { doc, tags } }),
+                    );
+                    setEditing(null);
+                    void queryClient.invalidateQueries({ queryKey: keys.status });
+                    await queryClient.invalidateQueries({ queryKey: keys.notes });
                   }}
                 />
-              </span>
-            </div>
-            {editing?.id === note.id ? (
-              <NoteComposer
-                initial={editing}
-                submitLabel="保存"
-                onCancel={() => setEditing(null)}
-                onSubmit={async (doc, tags) => {
-                  await unwrap(
-                    api.PUT("/api/notes/{id}", {
-                      params: { path: { id: note.id } },
-                      body: { doc, tags },
-                    }),
-                  );
-                  onChanged();
-                }}
-              />
-            ) : (
-              <p className="text-small whitespace-pre-wrap">
-                {note.excerpt}
-                {note.images > 0 && (
-                  <span className="ml-2 text-fg-faint">[图片 ×{note.images}]</span>
-                )}
-              </p>
-            )}
-          </li>
-        ))}
+              ) : (
+                <p className="text-small whitespace-pre-wrap">
+                  {note.excerpt}
+                  {note.images > 0 && (
+                    <span className="ml-2 text-fg-faint">[图片 ×{note.images}]</span>
+                  )}
+                </p>
+              )}
+            </motion.li>
+          ))}
+        </AnimatePresence>
       </ol>
       <div
         ref={sentinel}
         className="flex items-center justify-between py-4 text-caption text-fg-faint"
       >
-        <span>{notes.length > 0 && `已显示 ${notes.length} 条${done ? "，没有更多了" : ""}`}</span>
-        {error ? (
-          <span className="text-danger-text">{error}</span>
-        ) : !done ? (
-          <Button size="sm" variant="ghost" loading={loading} onClick={loadMore}>
+        <span>
+          {notes.length > 0 &&
+            `已显示 ${notes.length} 条${query.hasNextPage ? "" : "，没有更多了"}`}
+        </span>
+        {query.isFetchNextPageError ? (
+          <span className="text-danger-text">{errorMessage(query.error)}</span>
+        ) : query.hasNextPage ? (
+          <Button size="sm" variant="ghost" loading={query.isFetchingNextPage} onClick={loadMore}>
             加载更多
           </Button>
         ) : null}
       </div>
-      {done && notes.length === 0 && <p className="py-12 text-center text-fg-faint">还没有随记</p>}
+      {notes.length === 0 && <p className="py-12 text-center text-fg-faint">还没有随记</p>}
     </>
   );
 }

@@ -1,6 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
+import { getRouteApi } from "@tanstack/react-router";
+import { motion } from "motion/react";
 import { useEffect } from "react";
-import { navigate } from "@/lib/router";
-import { useSession } from "@/lib/useSession";
+import { sessionQuery } from "@/api/queries";
+
+const route = getRouteApi("/login");
 
 const ERRORS: Record<string, string> = {
   login_not_allowed: "这个 GitHub 账号不能登录这个 studio。",
@@ -8,20 +12,30 @@ const ERRORS: Record<string, string> = {
   too_many_requests: "尝试太频繁，请稍后再试。",
 };
 
+/** Only paths of the studio itself, never another site (`//x`). */
+function safeNext(next: string | undefined): string {
+  return next?.startsWith("/") && !next.startsWith("//") ? next : "/";
+}
+
 /** Login with GitHub. Already logged in (or login off): straight on to where the author was going. */
 export function LoginPage() {
-  const params = new URLSearchParams(location.search);
-  const next = params.get("next") ?? "/";
-  const error = params.get("error");
-  const session = useSession();
-  const loggedIn = session !== null && (session.mode === "off" || session.user !== null);
+  const { next: requested, error } = route.useSearch();
+  const navigate = route.useNavigate();
+  const next = safeNext(requested);
+  const session = useQuery(sessionQuery).data;
+  const loggedIn = session !== undefined && (session.mode === "off" || session.user !== null);
   useEffect(() => {
-    if (loggedIn) navigate(next.startsWith("/") && !next.startsWith("//") ? next : "/", true);
-  }, [loggedIn, next]);
+    if (loggedIn) void navigate({ href: next, replace: true });
+  }, [loggedIn, next, navigate]);
 
   return (
     <main className="flex min-h-dvh items-center justify-center p-4">
-      <div className="w-full max-w-sm space-y-6 rounded-lg border border-border-subtle bg-surface p-8">
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, ease: "easeOut" }}
+        className="w-full max-w-sm space-y-6 rounded-lg border border-border-subtle bg-surface p-8"
+      >
         <div className="space-y-1">
           <h1 className="text-heading font-semibold">Studio</h1>
           <p className="text-small text-fg-muted">用 GitHub 账号登录后才能写作和发布。</p>
@@ -37,7 +51,7 @@ export function LoginPage() {
         >
           用 GitHub 登录
         </a>
-      </div>
+      </motion.div>
     </main>
   );
 }

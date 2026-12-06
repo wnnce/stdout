@@ -50,7 +50,7 @@ implementation notes.
 | `apps/site/src/lib/` | Build-time code: `env` (the only reader of `process.env`), content loading, rendering per locale (resolving post references), backlinks, encryption, TOC, SEO, OG cards |
 | `apps/site/src/i18n/` | Messages (`zh.ts` is the reference, `en.ts` must match) and routing helpers |
 | `apps/studio/src/server/` | The studio API, in layers (below) |
-| `apps/studio/src/client/` | The SPA: `api/` (typed client, generated types), `editor/` (Tiptap), `components/ui/`, `pages/`, `lib/` |
+| `apps/studio/src/client/` | The SPA: `router.tsx` (TanStack Router), `api/` (typed client, generated types, `queries.ts`: every read as a TanStack Query option), `editor/` (Tiptap), `components/` (`AppShell`, `ui/`), `pages/`, `lib/` |
 | `apps/studio/scripts/` | `generate-api.ts`: writes `openapi.json` and the client's `schema.gen.ts` |
 | `apps/studio/drizzle/` | SQLite migrations (generated) |
 | `packages/document` | Document model, validation, renderer (speed-highlight, KaTeX, beautiful-mermaid), the two terminal themes (fixed token values) |
@@ -159,6 +159,10 @@ Report which checks were done live and which were only covered by tests.
 - Reader-facing text goes through `apps/site/src/i18n`; add keys to `zh.ts` and `en.ts`. The
   studio is Chinese only.
 - React Compiler is on in the studio: no hand-written `useMemo` / `useCallback`.
+- Studio data goes through TanStack Query (`api/queries.ts`): reads are query options there, writes
+  are mutations that invalidate the keys they change. Documents being edited are always read
+  fresh (`gcTime: 0`, `refetchOnMount: "always"`): an editor that opened on a cached copy would
+  save over newer work.
 - Code, comments, log messages, and commit messages in English; documentation in Chinese.
 - Formatting is Prettier's: run `bun run format` before committing (`bun run check` fails on
   unformatted code). Double quotes, semicolons, trailing commas, 100-character print width.

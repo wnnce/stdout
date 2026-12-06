@@ -1,7 +1,7 @@
 /**
  * Titles of referenced posts for the editor. Every reference in a document asks at once when the
  * editor opens; asks made in the same tick go out as one request. Results are kept for the
- * page's lifetime and forgotten after a publish, when titles may have changed.
+ * page's lifetime and forgotten after a publish (`forgetReferences`), when titles may have changed.
  */
 import { api, unwrap } from "@/api/client";
 import type { ReferableItem, ResolvedReference } from "@/api/types";
@@ -45,4 +45,7 @@ export function rememberReference(item: ReferableItem): void {
   known.set(item.id, Promise.resolve({ id: item.id, title: item.title, slug: item.slug }));
 }
 
-window.addEventListener("studio:published", () => known.clear());
+/** Drops every known title: after a publish, a delete or an unpublish they may have changed. */
+export function forgetReferences(): void {
+  known.clear();
+}

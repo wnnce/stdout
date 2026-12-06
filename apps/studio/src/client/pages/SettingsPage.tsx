@@ -1,14 +1,20 @@
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
+import { siteFile } from "@/api/files";
+import { fileQuery } from "@/api/queries";
+import type { Site } from "@/api/types";
+import { ErrorState } from "@/components/ErrorState";
 import { Field } from "@/components/Field";
 import { SaveBar } from "@/components/SaveBar";
+import { FormSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input, Textarea } from "@/components/ui/Input";
-import { siteFile } from "@/api/files";
-import type { Site } from "@/api/types";
+import { listItemMotion } from "@/lib/motion";
 import { applyPatch } from "@/lib/patch";
-import { useFile } from "@/lib/useFile";
+import { useFileForm } from "@/lib/useFileForm";
 import { useRowKeys } from "@/lib/useRowKeys";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -21,20 +27,29 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function SettingsPage() {
-  const file = useFile(siteFile);
-  if (!file.data) {
-    return <p className="p-8 text-small text-fg-faint">{file.message?.text ?? "加载中…"}</p>;
-  }
-  return <SettingsForm file={file} site={file.data} />;
-}
-
-function SettingsForm({ file, site }: { file: ReturnType<typeof useFile<Site>>; site: Site }) {
-  const groupRows = useRowKeys(site.encryptionGroups.length);
-  const set = (patch: Partial<Site>) => file.setData({ ...site, ...patch });
-
+  const query = useQuery(fileQuery(siteFile));
   return (
     <div className="mx-auto max-w-reading px-4 py-8">
       <h1 className="mb-6 text-heading font-semibold">站点设置</h1>
+      {query.isPending ? (
+        <FormSkeleton fields={7} />
+      ) : query.isError ? (
+        <ErrorState error={query.error} onRetry={() => query.refetch()} />
+      ) : (
+        <SettingsForm loaded={query.data} />
+      )}
+    </div>
+  );
+}
+
+function SettingsForm({ loaded }: { loaded: { data: Site; sha: string | null } }) {
+  const file = useFileForm(siteFile, loaded);
+  const site = file.data;
+  const groupRows = useRowKeys(site.encryptionGroups.length);
+  const set = (patch: Partial<Site>) => file.setData((current) => ({ ...current, ...patch }));
+
+  return (
+    <>
       <div className="space-y-8">
         <div className="space-y-4">
           <Field label="站点名称">
@@ -129,43 +144,45 @@ function SettingsForm({ file, site }: { file: ReturnType<typeof useFile<Site>>; 
             文章选择一个分组即可加密。密码不会存进仓库：在 GitHub 仓库的 Secrets 里设置
             ENCRYPTION_GROUPS，例如 {'{"friends": ["一个足够长的密码"]}'}。
           </p>
-          {site.encryptionGroups.map((group, index) => (
-            <div key={groupRows.keys[index]} className="flex gap-2">
-              <Input
-                value={group.id}
-                placeholder="分组名，如 friends"
-                aria-label="分组名"
-                className="max-w-40"
-                onChange={(e) =>
-                  set({
-                    encryptionGroups: site.encryptionGroups.map((g, i) =>
-                      i === index ? { ...g, id: e.target.value.trim().toLowerCase() } : g,
-                    ),
-                  })
-                }
-              />
-              <Input
-                value={group.hint}
-                placeholder="给读者的密码提示"
-                aria-label="提示"
-                onChange={(e) =>
-                  set({
-                    encryptionGroups: site.encryptionGroups.map((g, i) =>
-                      i === index ? { ...g, hint: e.target.value } : g,
-                    ),
-                  })
-                }
-              />
-              <IconButton
-                label="删除"
-                icon={<Trash2 />}
-                onClick={() => {
-                  groupRows.removed(index);
-                  set({ encryptionGroups: site.encryptionGroups.filter((_, i) => i !== index) });
-                }}
-              />
-            </div>
-          ))}
+          <AnimatePresence initial={false}>
+            {site.encryptionGroups.map((group, index) => (
+              <motion.div key={groupRows.keys[index]} {...listItemMotion} className="flex gap-2">
+                <Input
+                  value={group.id}
+                  placeholder="分组名，如 friends"
+                  aria-label="分组名"
+                  className="max-w-40"
+                  onChange={(e) =>
+                    set({
+                      encryptionGroups: site.encryptionGroups.map((g, i) =>
+                        i === index ? { ...g, id: e.target.value.trim().toLowerCase() } : g,
+                      ),
+                    })
+                  }
+                />
+                <Input
+                  value={group.hint}
+                  placeholder="给读者的密码提示"
+                  aria-label="提示"
+                  onChange={(e) =>
+                    set({
+                      encryptionGroups: site.encryptionGroups.map((g, i) =>
+                        i === index ? { ...g, hint: e.target.value } : g,
+                      ),
+                    })
+                  }
+                />
+                <IconButton
+                  label="删除"
+                  icon={<Trash2 />}
+                  onClick={() => {
+                    groupRows.removed(index);
+                    set({ encryptionGroups: site.encryptionGroups.filter((_, i) => i !== index) });
+                  }}
+                />
+              </motion.div>
+            ))}
+          </AnimatePresence>
           <Button
             icon={<Plus />}
             onClick={() => {
@@ -177,7 +194,7 @@ function SettingsForm({ file, site }: { file: ReturnType<typeof useFile<Site>>; 
           </Button>
         </Section>
       </div>
-      <SaveBar saving={file.saving} message={file.message} onSave={() => file.save(site)} />
-    </div>
+      <SaveBar saving={file.saving} message={file.message} onSave={file.save} />
+    </>
   );
 }

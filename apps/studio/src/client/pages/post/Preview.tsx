@@ -1,30 +1,56 @@
 import type { Doc } from "@blog/document";
-import { useEffect, useState } from "react";
-import { api, errorMessage, unwrap } from "@/api/client";
-import type { Preview as Rendered } from "@/api/types";
+import { useQuery } from "@tanstack/react-query";
+import type { MouseEvent } from "react";
+import { previewQuery } from "@/api/queries";
+import { ErrorState } from "@/components/ErrorState";
+import { DocumentSkeleton } from "@/components/Skeleton";
 import { cn } from "@/lib/cn";
 
-/** The post as the site renders it, with the site's default terminal theme. */
+/** How long a copy button shows its check mark. */
+const COPIED_MS = 1500;
+
+/**
+ * Copy buttons in the rendered HTML (the site binds them with a page script): one listener on
+ * the preview serves them all.
+ */
+async function copyCode(event: MouseEvent<HTMLDivElement>) {
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest<HTMLButtonElement>(".code-copy[data-copy]");
+  const code = button?.closest("figure")?.querySelector("pre")?.textContent;
+  if (!button || code === undefined || code === null) return;
+  try {
+    await navigator.clipboard.writeText(code);
+  } catch {
+    return;
+  }
+  button.dataset.copied = "";
+  setTimeout(() => delete button.dataset.copied, COPIED_MS);
+}
+
+/** The post as the site renders it, in the site's light theme. */
 export function Preview({ title, doc }: { title: string; doc: Doc }) {
-  const [rendered, setRendered] = useState<Rendered | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    unwrap(api.POST("/api/preview", { body: { doc } })).then(
-      (data) => current && setRendered(data),
-      (e) => current && setError(errorMessage(e)),
+  const query = useQuery(previewQuery(doc));
+  if (query.isError) {
+    return (
+      <div className="mx-auto max-w-reading px-4 py-12">
+        <ErrorState error={query.error} onRetry={() => query.refetch()} />
+      </div>
     );
-    return () => {
-      current = false;
-    };
-  }, [doc]);
-
-  if (error) return <p className="p-8 text-danger-text">{error}</p>;
-  if (!rendered) return <p className="p-8 text-small text-fg-faint">渲染中…</p>;
+  }
+  if (query.isPending) {
+    return (
+      <div className="mx-auto max-w-reading px-4 py-12">
+        <DocumentSkeleton />
+      </div>
+    );
+  }
+  const rendered = query.data;
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: delegates clicks to the copy buttons inside
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the buttons inside handle the keyboard themselves
     <div
       data-theme={rendered.theme}
+      onClick={(event) => void copyCode(event)}
       className={cn(
         "site-preview terminal min-h-[calc(100dvh-3rem)] px-4 py-12",
         rendered.dark && "dark",
