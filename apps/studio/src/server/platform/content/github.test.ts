@@ -1,181 +1,116 @@
 import { describe, expect, test } from "bun:test";
-import { GitHubStore } from "./github";
 import { ContentConflictError } from "../../domain/errors";
+import { fakeGitHub } from "../../fake-github";
+import { CACHE_ENTRIES, GitHubStore } from "./github";
 import { blobSha } from "./types";
 
-/**
- * A tiny in-memory GitHub: just the endpoints the store uses. Trees are flat path→sha maps,
- * which is enough because the store always asks for recursive trees.
- */
-function fakeGitHub(files: Record<string, string>) {
-  const blobs = new Map<string, string>();
-  const trees = new Map<string, Map<string, string>>();
-  const commits = new Map<string, { tree: string; parent: string | null; message: string }>();
-  let counter = 0;
-  const id = () => (++counter).toString(16).padStart(40, "0");
-  const addTree = (entries: Map<string, string>) => {
-    const sha = id();
-    trees.set(sha, entries);
-    return sha;
-  };
-  const initial = new Map<string, string>();
-  for (const [path, content] of Object.entries(files)) {
-    const sha = blobSha(content);
-    blobs.set(sha, content);
-    initial.set(path, sha);
-  }
-  const first = id();
-  commits.set(first, { tree: addTree(initial), parent: null, message: "init" });
-  const state = { head: first, moveOnNextPatch: false, patches: 0 };
+const POST = "content/posts/a.json";
 
-  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
-
-  const fetcher = async (input: string, init: RequestInit = {}) => {
-    const url = new URL(input);
-    const path = url.pathname.replace("/repos/me/blog", "");
-    const method = init.method ?? "GET";
-    const body = init.body ? JSON.parse(String(init.body)) : null;
-    if (method === "GET" && path === "/git/ref/heads/main")
-      return json({ object: { sha: state.head } });
-    if (method === "GET" && path.startsWith("/git/commits/")) {
-      const commit = commits.get(path.split("/").pop() ?? "");
-      return commit ? json({ tree: { sha: commit.tree } }) : json({}, 404);
-    }
-    if (method === "GET" && path.startsWith("/git/trees/")) {
-      const tree = trees.get(path.split("/").pop() ?? "") ?? new Map();
-      return json({
-        truncated: false,
-        tree: [...tree].map(([p, sha]) => ({ path: p, type: "blob", sha })),
-      });
-    }
-    if (method === "GET" && path.startsWith("/git/blobs/")) {
-      const content = blobs.get(path.split("/").pop() ?? "") ?? "";
-      return json({ encoding: "base64", content: Buffer.from(content).toString("base64") });
-    }
-    if (method === "POST" && path === "/git/trees") {
-      const entries = new Map(trees.get(body.base_tree));
-      for (const entry of body.tree) {
-        if (entry.sha === null) entries.delete(entry.path);
-        else {
-          const sha = blobSha(entry.content);
-          blobs.set(sha, entry.content);
-          entries.set(entry.path, sha);
-        }
-      }
-      return json({ sha: addTree(entries) }, 201);
-    }
-    if (method === "POST" && path === "/git/commits") {
-      const sha = id();
-      commits.set(sha, { tree: body.tree, parent: body.parents[0], message: body.message });
-      return json({ sha }, 201);
-    }
-    if (method === "PATCH" && path === "/git/refs/heads/main") {
-      state.patches++;
-      if (state.moveOnNextPatch) {
-        // Someone pushed code: the head moves to a commit that touches another file.
-        state.moveOnNextPatch = false;
-        const tree = new Map(trees.get(commits.get(state.head)?.tree ?? ""));
-        const sha = blobSha("code");
-        blobs.set(sha, "code");
-        tree.set("apps/site/x.ts", sha);
-        const moved = id();
-        commits.set(moved, { tree: addTree(tree), parent: state.head, message: "code" });
-        state.head = moved;
-        return json({ message: "Update is not a fast forward" }, 422);
-      }
-      if (commits.get(body.sha)?.parent !== state.head) return json({}, 422);
-      state.head = body.sha;
-      return json({ object: { sha: body.sha } });
-    }
-    if (method === "GET" && path === "/commits") {
-      const target = url.searchParams.get("path");
-      const list = [];
-      for (let sha: string | null = state.head; sha; sha = commits.get(sha)?.parent ?? null) {
-        const commit = commits.get(sha);
-        const parent = commit?.parent ? commits.get(commit.parent) : null;
-        const now = trees.get(commit?.tree ?? "")?.get(target ?? "");
-        const before = parent ? trees.get(parent.tree)?.get(target ?? "") : undefined;
-        if (now !== before) {
-          list.push({
-            sha,
-            commit: { message: commit?.message, committer: { date: "2026-12-06T00:00:00Z" } },
-          });
-        }
-      }
-      return json(list);
-    }
-    if (method === "GET" && path === "/actions/runs") {
-      return json({
-        workflow_runs: [
-          {
-            status: "completed",
-            conclusion: "success",
-            html_url: "https://x",
-            updated_at: "t",
-            head_sha: state.head,
-          },
-        ],
-      });
-    }
-    return json({ message: `unhandled ${method} ${path}` }, 500);
-  };
-  return { fetcher, state, blobs };
+function setup(files: Record<string, string> = { [POST]: "v1\n", "README.md": "x" }) {
+  const gh = fakeGitHub(files);
+  const store = new GitHubStore("token", "me/blog", "main", gh.fetcher);
+  const since = (from: number) => gh.requests.slice(from).map((r) => `${r.method} ${r.status}`);
+  return { gh, store, since };
 }
 
 describe("GitHubStore", () => {
-  test("lists, reads and commits through the Git Data API", async () => {
-    const gh = fakeGitHub({
-      "content/site.json": "{}\n",
-      "content/posts/a.json": '{"a":1}\n',
-      "README.md": "x",
-    });
-    const store = new GitHubStore("token", "me/blog", "main", gh.fetcher);
-    const files = await store.list("content/posts");
-    expect(files.map((f) => f.path)).toEqual(["content/posts/a.json"]);
-    expect(await store.load(files[0] ?? { path: "", sha: "" })).toBe('{"a":1}\n');
-    expect((await store.read("content/posts/a.json"))?.sha).toBe(blobSha('{"a":1}\n'));
+  test("reads are one request each", async () => {
+    const { gh, store, since } = setup();
+    expect(await store.list("content/posts")).toEqual([{ path: POST, sha: blobSha("v1\n") }]);
+    expect(await store.read(POST)).toEqual({ content: "v1\n", sha: blobSha("v1\n") });
     expect(await store.read("content/posts/missing.json")).toBeNull();
-
-    const commit = await store.commit(
-      "content: publish",
-      [
-        { path: "content/posts/b.json", content: '{"b":1}\n' },
-        { path: "content/posts/a.json", content: null },
-      ],
-      { "content/posts/b.json": null, "content/posts/a.json": blobSha('{"a":1}\n') },
-    );
-    expect(commit).toBe(gh.state.head);
-    expect((await store.list("content/posts")).map((f) => f.path)).toEqual([
-      "content/posts/b.json",
-    ]);
-
-    const history = await store.history("content/posts/b.json");
-    expect(history.map((h) => h.message)).toEqual(["content: publish"]);
-    expect(await store.readAt("content/posts/b.json", commit)).toBe('{"b":1}\n');
+    expect(await store.load({ path: POST, sha: blobSha("v1\n") })).toBe("v1\n");
+    expect(since(0)).toEqual(["GET 200", "GET 200", "GET 404", "GET 200"]);
     expect((await store.deployStatus())?.state).toBe("success");
+    expect(gh.requests).toHaveLength(5);
   });
 
-  test("conflicting content is rejected before anything is written", async () => {
-    const gh = fakeGitHub({ "content/posts/a.json": "theirs\n" });
-    const store = new GitHubStore("token", "me/blog", "main", gh.fetcher);
-    const head = gh.state.head;
+  test("repeated reads are conditional and served from the cache on 304", async () => {
+    const { gh, store, since } = setup();
+    await store.list("content/posts");
+    await store.read(POST);
+    const before = gh.requests.length;
+    expect(await store.list("content/posts")).toHaveLength(1);
+    expect((await store.read(POST))?.content).toBe("v1\n");
+    expect(since(before)).toEqual(["GET 304", "GET 304"]);
+    // A change made elsewhere is seen at once: the ETag no longer matches.
+    gh.push(POST, "v2\n");
+    expect((await store.read(POST))?.content).toBe("v2\n");
+    expect(since(before + 2)).toEqual(["GET 200"]);
+  });
+
+  test("creates, updates and deletes a file with one commit each", async () => {
+    const { gh, store, since } = setup();
+    const before = gh.requests.length;
+    const created = await store.commit(
+      "content: add",
+      { path: "content/posts/b.json", content: '{"b":"中文"}\n' },
+      null,
+    );
+    expect(created).toBe(gh.head());
+    expect(since(before)).toEqual(["PUT 201"]);
+    expect((await store.read("content/posts/b.json"))?.content).toBe('{"b":"中文"}\n');
+
+    await store.read(POST);
+    await store.commit("content: edit", { path: POST, content: "v2\n" }, blobSha("v1\n"));
+    // The write dropped the cached read: the next one fetches the new content.
+    expect((await store.read(POST))?.content).toBe("v2\n");
+
+    await store.commit("content: remove", { path: POST, content: null }, blobSha("v2\n"));
+    expect(await store.read(POST)).toBeNull();
+
+    const history = await store.history(POST);
+    expect(history.map((h) => h.message)).toEqual(["content: remove", "content: edit", "init"]);
+    expect(await store.readAt(POST, history[1]?.commit ?? "")).toBe("v2\n");
+    expect(await store.readAt(POST, "not-a-sha")).toBeNull();
+  });
+
+  test("conflicts are refused without writing anything", async () => {
+    const { gh, store } = setup();
+    gh.push(POST, "theirs\n");
+    const head = gh.head();
+    const stale = blobSha("v1\n");
+    await expect(store.commit("x", { path: POST, content: "mine\n" }, stale)).rejects.toBeInstanceOf(
+      ContentConflictError,
+    );
+    await expect(store.commit("x", { path: POST, content: null }, stale)).rejects.toBeInstanceOf(
+      ContentConflictError,
+    );
+    await expect(store.commit("x", { path: POST, content: "new\n" }, null)).rejects.toBeInstanceOf(
+      ContentConflictError,
+    );
     await expect(
-      store.commit("x", [{ path: "content/posts/a.json", content: "mine\n" }], {
-        "content/posts/a.json": blobSha("old\n"),
-      }),
+      store.commit("x", { path: "content/posts/gone.json", content: null }, stale),
     ).rejects.toBeInstanceOf(ContentConflictError);
-    expect(gh.state.head).toBe(head);
+    expect(gh.head()).toBe(head);
   });
 
-  test("a code push during publishing is absorbed by rebuilding on the new head", async () => {
-    const gh = fakeGitHub({ "content/posts/a.json": "v1\n" });
-    const store = new GitHubStore("token", "me/blog", "main", gh.fetcher);
-    gh.state.moveOnNextPatch = true;
-    await store.commit("x", [{ path: "content/posts/a.json", content: "v2\n" }], {
-      "content/posts/a.json": blobSha("v1\n"),
-    });
-    expect(gh.state.patches).toBe(2);
-    expect((await store.read("content/posts/a.json"))?.content).toBe("v2\n");
+  test("a push to another file is not a conflict", async () => {
+    const { gh, store } = setup();
+    gh.push("apps/site/x.ts", "code");
+    await store.commit("x", { path: POST, content: "v2\n" }, blobSha("v1\n"));
+    expect((await store.read(POST))?.content).toBe("v2\n");
     expect((await store.read("apps/site/x.ts"))?.content).toBe("code");
+  });
+
+  test("files over the Contents API's size limit are read as blobs", async () => {
+    const { gh, store, since } = setup();
+    gh.largeFileBytes = 2;
+    const before = gh.requests.length;
+    expect((await store.read(POST))?.content).toBe("v1\n");
+    expect(since(before)).toEqual(["GET 200", "GET 200"]);
+    expect(gh.requests.at(-1)?.path).toStartWith("/git/blobs/");
+  });
+
+  test("the cache keeps the most recently used responses", async () => {
+    const files: Record<string, string> = {};
+    for (let n = 0; n <= CACHE_ENTRIES; n++) files[`content/notes/n${n}.json`] = `${n}\n`;
+    const { gh, store } = setup(files);
+    for (let n = 0; n <= CACHE_ENTRIES; n++) await store.read(`content/notes/n${n}.json`);
+    await store.read(`content/notes/n${CACHE_ENTRIES}.json`);
+    expect(gh.requests.at(-1)?.status).toBe(304);
+    // The first read was the least recently used: it was dropped.
+    await store.read("content/notes/n0.json");
+    expect(gh.requests.at(-1)?.status).toBe(200);
   });
 });

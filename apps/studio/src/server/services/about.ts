@@ -55,9 +55,11 @@ export class AboutService {
     });
     if (!page.success) throw new ValidationError(describeIssues(page.error));
     await this.deps.references.assertPublished(page.data.doc);
-    await this.deps.store.commit("content: update about", [jsonChange(ABOUT_FILE, page.data)], {
-      [ABOUT_FILE]: record.baseSha,
-    });
+    await this.deps.store.commit(
+      "content: update about",
+      jsonChange(ABOUT_FILE, page.data),
+      record.baseSha,
+    );
     this.deps.drafts.delete(DRAFT_KEY);
   }
 }

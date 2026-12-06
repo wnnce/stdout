@@ -14,9 +14,6 @@ export interface FileChange {
 }
 
 
-/** Blob shas the caller last saw, by path; null means the file must not exist yet. */
-export type ExpectedShas = Readonly<Record<string, string | null>>;
-
 /**
  * Where content is read from and published to. `GitHubStore` commits through the GitHub API;
  * `LocalStore` writes into a working copy (development, tests, or self-hosting without GitHub).
@@ -28,10 +25,11 @@ export interface ContentStore {
   /** Content of a file from `list`, cheaper than `read` for many files. */
   load(file: StoredFile): Promise<string>;
   /**
-   * Writes all changes as one commit and returns its id. A path in `expected` whose current sha
-   * differs throws `ContentConflictError`, and nothing is written.
+   * Writes one file's change as one commit and returns its id. `expectedSha` is the blob sha the
+   * caller read (null: the file must not exist yet); when the file's current sha differs this
+   * throws `ContentConflictError` and nothing is written.
    */
-  commit(message: string, changes: readonly FileChange[], expected: ExpectedShas): Promise<string>;
+  commit(message: string, change: FileChange, expectedSha: string | null): Promise<string>;
   history(path: string): Promise<Revision[]>;
   readAt(path: string, commit: string): Promise<string | null>;
   deployStatus(): Promise<DeployStatus | null>;

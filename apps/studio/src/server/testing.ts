@@ -7,6 +7,7 @@ import type { Clock } from "./domain/clock";
 import { createApp } from "./http/app";
 import { ContentIndex } from "./platform/content/content-index";
 import { LocalStore } from "./platform/content/local";
+import type { ContentStore } from "./platform/content/types";
 import { openDb } from "./platform/db/client";
 import { Drafts } from "./platform/drafts";
 import { Logger } from "./platform/logger";
@@ -69,15 +70,15 @@ export function steppingClock(start = "2026-12-06T02:00:00Z"): Clock {
 export const silentLogger = () => new Logger({ sink: () => {} });
 
 /**
- * The studio's services over a local git repository at `root` and an in-memory database, wired
- * like `main.ts`.
+ * The studio's services over a local git repository at `root` (or `options.store`) and an
+ * in-memory database, wired like `main.ts`.
  */
 export function createStudio(
   root: string,
-  options: { now?: Clock; storage?: MediaStorage | null } = {},
+  options: { now?: Clock; storage?: MediaStorage | null; store?: ContentStore } = {},
 ) {
   const now = options.now ?? steppingClock();
-  const store = new LocalStore(root, true);
+  const store = options.store ?? new LocalStore(root, true);
   const db = openDb(":memory:");
   const logger = silentLogger();
   const drafts = new Drafts(db, now);

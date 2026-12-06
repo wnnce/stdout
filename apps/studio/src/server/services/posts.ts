@@ -186,8 +186,8 @@ export class PostService {
     const path = postFile(id);
     const commit = await this.deps.store.commit(
       `content: ${message?.trim() || `publish ${post.slug}`}`,
-      [jsonChange(path, post)],
-      { [path]: record.baseSha },
+      jsonChange(path, post),
+      record.baseSha,
     );
     this.deps.drafts.delete(draftKey(id));
     return commit;
@@ -202,9 +202,11 @@ export class PostService {
     const post = record
       ? postDraftSchema.parse(record.data)
       : toDraft(postSchema.parse(JSON.parse(file.content)));
-    await this.deps.store.commit(`content: unpublish ${post.slug}`, [{ path, content: null }], {
-      [path]: file.sha,
-    });
+    await this.deps.store.commit(
+      `content: unpublish ${post.slug}`,
+      { path, content: null },
+      file.sha,
+    );
     this.deps.drafts.put(draftKey(id), post, { baseSha: null });
   }
 
@@ -213,9 +215,7 @@ export class PostService {
     const path = postFile(id);
     const file = await this.deps.store.read(path);
     if (file) {
-      await this.deps.store.commit(`content: delete post ${id}`, [{ path, content: null }], {
-        [path]: file.sha,
-      });
+      await this.deps.store.commit(`content: delete post ${id}`, { path, content: null }, file.sha);
     }
     this.deps.drafts.delete(draftKey(id));
   }

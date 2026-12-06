@@ -1,28 +1,39 @@
 import { ContentConflictError } from "../../domain/errors";
 import { COMMIT_PATTERN, type DeployStatus, type Revision } from "../../domain/publishing";
-import {
-  type ContentStore,
-  type ExpectedShas,
-  type FileChange,
-  type StoredFile,
-} from "./types";
+import type { ContentStore, FileChange, StoredFile } from "./types";
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-interface TreeEntry {
-  path: string;
+/** Most GET responses kept for conditional requests; the least recently used go first. */
+export const CACHE_ENTRIES = 500;
+
+interface CachedResponse {
+  readonly etag: string;
+  readonly body: unknown;
+}
+
+interface ContentsFile {
   type: string;
   sha: string;
+  /** "base64", or "none" for files over 1 MB, whose content must be read as a blob. */
+  encoding: string;
+  content: string;
 }
 
 /**
- * Content in a GitHub repository, through the REST API (no local clone). Publishing builds one
- * commit with the Git Data API: tree on top of the branch head, commit, then a fast-forward of
- * the branch. If the branch moved meanwhile (for example a code push), it retries on the new
- * head; changed content files are reported as conflicts instead.
+ * Content in a GitHub repository, through the REST API: no git and no clone on the server
+ * (Design 04).
+ *
+ * - Reads are one request each, always conditional: every GET carries the ETag of the last
+ *   response for that URL, and a 304 (which does not count against the rate limit) returns the
+ *   cached body. Nothing is served without asking, so reads are never stale.
+ * - Writes go through the Contents API: one PUT or DELETE makes one commit, and GitHub refuses it
+ *   when the file's blob sha is not the one the caller read. That is reported as a conflict, not
+ *   retried. A branch that moved for other reasons (a code push) is fine.
  */
 export class GitHubStore implements ContentStore {
   private readonly api: string;
+  private readonly cache = new Map<string, CachedResponse>();
 
   constructor(
     private readonly token: string,
@@ -33,124 +44,59 @@ export class GitHubStore implements ContentStore {
     this.api = `https://api.github.com/repos/${repo}`;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const response = await this.fetcher(`${this.api}${path}`, {
-      ...init,
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${this.token}`,
-        "X-GitHub-Api-Version": "2022-11-28",
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
-        ...init.headers,
-      },
-    });
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new GitHubError(
-        response.status,
-        `${init.method ?? "GET"} ${path}: ${response.status} ${body.slice(0, 200)}`,
-      );
-    }
-    return (await response.json()) as T;
-  }
-
-  private async head(): Promise<{ commit: string; tree: string }> {
-    const ref = await this.request<{ object: { sha: string } }>(`/git/ref/heads/${this.branch}`);
-    const commit = await this.request<{ tree: { sha: string } }>(`/git/commits/${ref.object.sha}`);
-    return { commit: ref.object.sha, tree: commit.tree.sha };
-  }
-
-  private async tree(sha: string): Promise<TreeEntry[]> {
-    const tree = await this.request<{ tree: TreeEntry[]; truncated: boolean }>(
-      `/git/trees/${sha}?recursive=1`,
-    );
-    if (tree.truncated) throw new Error("Repository tree too large for one request");
-    return tree.tree;
-  }
-
   async list(dir: string): Promise<StoredFile[]> {
-    const { tree } = await this.head();
+    const tree = await this.get<{ tree: { path: string; type: string; sha: string }[]; truncated: boolean }>(
+      `/git/trees/${encodeURIComponent(this.branch)}?recursive=1`,
+    );
+    if (!tree) throw new Error(`Branch ${this.branch} not found in ${this.repo}`);
+    if (tree.truncated) throw new Error("Repository tree too large for one request");
     const prefix = `${dir.replace(/\/$/, "")}/`;
-    return (await this.tree(tree))
+    return tree.tree
       .filter((e) => e.type === "blob" && e.path.startsWith(prefix) && e.path.endsWith(".json"))
       .map((e) => ({ path: e.path, sha: e.sha }))
       .sort((a, b) => a.path.localeCompare(b.path));
   }
 
-  private blobCache = new Map<string, string>();
-
-  private async blob(sha: string): Promise<string> {
-    const cached = this.blobCache.get(sha);
-    if (cached !== undefined) return cached;
-    const blob = await this.request<{ content: string; encoding: string }>(`/git/blobs/${sha}`);
-    const bytes = Uint8Array.from(atob(blob.content.replace(/\n/g, "")), (c) => c.charCodeAt(0));
-    const content = new TextDecoder().decode(bytes);
-    this.blobCache.set(sha, content);
-    return content;
+  async read(path: string): Promise<{ content: string; sha: string } | null> {
+    const file = await this.contents(path, this.branch);
+    return file ? { content: await this.text(file), sha: file.sha } : null;
   }
 
-  private async fileSha(path: string, treeSha?: string): Promise<string | null> {
-    const tree = await this.tree(treeSha ?? (await this.head()).tree);
-    return tree.find((e) => e.type === "blob" && e.path === path)?.sha ?? null;
-  }
-
-  async read(path: string) {
-    const sha = await this.fileSha(path);
-    return sha ? { content: await this.blob(sha), sha } : null;
-  }
-
-  load(file: StoredFile): Promise<string> {
+  async load(file: StoredFile): Promise<string> {
     return this.blob(file.sha);
   }
 
-  async commit(
-    message: string,
-    changes: readonly FileChange[],
-    expected: ExpectedShas,
-  ): Promise<string> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const head = await this.head();
-      const entries = await this.tree(head.tree);
-      const conflicts = Object.entries(expected)
-        .filter(([path, sha]) => (entries.find((e) => e.path === path)?.sha ?? null) !== sha)
-        .map(([path]) => path);
-      if (conflicts.length > 0) throw new ContentConflictError(conflicts);
-      const tree = await this.request<{ sha: string }>("/git/trees", {
-        method: "POST",
-        body: JSON.stringify({
-          base_tree: head.tree,
-          tree: changes.map((change) =>
-            change.content === null
-              ? { path: change.path, mode: "100644", type: "blob", sha: null }
-              : { path: change.path, mode: "100644", type: "blob", content: change.content },
-          ),
-        }),
+  async commit(message: string, change: FileChange, expectedSha: string | null): Promise<string> {
+    const url = `/contents/${encodePath(change.path)}`;
+    let response: Response;
+    if (change.content === null) {
+      if (expectedSha === null) throw new Error(`Deleting ${change.path} needs its blob sha`);
+      response = await this.send("DELETE", url, { message, sha: expectedSha, branch: this.branch });
+    } else {
+      response = await this.send("PUT", url, {
+        message,
+        content: Buffer.from(change.content, "utf8").toString("base64"),
+        branch: this.branch,
+        ...(expectedSha === null ? {} : { sha: expectedSha }),
       });
-      const commit = await this.request<{ sha: string }>("/git/commits", {
-        method: "POST",
-        body: JSON.stringify({ message, tree: tree.sha, parents: [head.commit] }),
-      });
-      try {
-        await this.request(`/git/refs/heads/${this.branch}`, {
-          method: "PATCH",
-          body: JSON.stringify({ sha: commit.sha, force: false }),
-        });
-        return commit.sha;
-      } catch (error) {
-        // 422: not a fast-forward, the branch moved. Rebuild on the new head.
-        if (error instanceof GitHubError && error.status === 422) continue;
-        throw error;
-      }
     }
-    throw new Error("The branch kept moving; try publishing again");
+    // 409: the sha is not the file's; 404: the file is gone; 422 on create: it already exists.
+    const conflict =
+      response.status === 409 ||
+      response.status === 404 ||
+      (response.status === 422 && expectedSha === null);
+    if (conflict) throw new ContentConflictError([change.path]);
+    if (!response.ok) throw await GitHubError.from(response, `${change.content === null ? "DELETE" : "PUT"} ${url}`);
+    this.forget(url);
+    const result = (await response.json()) as { commit: { sha: string } };
+    return result.commit.sha;
   }
 
   async history(path: string): Promise<Revision[]> {
-    const commits = await this.request<
-      { sha: string; commit: { message: string; committer: { date: string } } }[]
-    >(
-      `/commits?sha=${encodeURIComponent(this.branch)}&path=${encodeURIComponent(path)}&per_page=50`,
-    );
+    const commits =
+      (await this.get<{ sha: string; commit: { message: string; committer: { date: string } } }[]>(
+        `/commits?sha=${encodeURIComponent(this.branch)}&path=${encodeURIComponent(path)}&per_page=50`,
+      )) ?? [];
     return commits.map((c) => ({
       commit: c.sha,
       message: c.commit.message.split("\n")[0] ?? "",
@@ -160,16 +106,12 @@ export class GitHubStore implements ContentStore {
 
   async readAt(path: string, commit: string): Promise<string | null> {
     if (!COMMIT_PATTERN.test(commit)) return null;
-    const data = await this.request<{ tree: { sha: string } }>(`/git/commits/${commit}`).catch(
-      () => null,
-    );
-    if (!data) return null;
-    const sha = await this.fileSha(path, data.tree.sha);
-    return sha ? this.blob(sha) : null;
+    const file = await this.contents(path, commit);
+    return file ? this.text(file) : null;
   }
 
   async deployStatus(): Promise<DeployStatus | null> {
-    const runs = await this.request<{
+    const runs = await this.get<{
       workflow_runs: {
         status: string;
         conclusion: string | null;
@@ -177,7 +119,7 @@ export class GitHubStore implements ContentStore {
         updated_at: string;
         head_sha: string;
       }[];
-    }>(`/actions/runs?branch=${encodeURIComponent(this.branch)}&per_page=1`).catch(() => null);
+    }>(`/actions/runs?branch=${encodeURIComponent(this.branch)}&per_page=1`);
     const run = runs?.workflow_runs[0];
     if (!run) return null;
     const state =
@@ -192,6 +134,93 @@ export class GitHubStore implements ContentStore {
             : "unknown";
     return { state, url: run.html_url, updatedAt: run.updated_at, commit: run.head_sha };
   }
+
+  // --- requests -----------------------------------------------------------------------------
+
+  /** A file at a ref (branch or commit), or null when it does not exist there. */
+  private async contents(path: string, ref: string): Promise<ContentsFile | null> {
+    const file = await this.get<ContentsFile | unknown[]>(
+      `/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`,
+    );
+    // A directory lists its entries: not a content file.
+    if (!file || Array.isArray(file) || file.type !== "file") return null;
+    return file;
+  }
+
+  private async text(file: ContentsFile): Promise<string> {
+    return file.encoding === "base64" ? decode(file.content) : this.blob(file.sha);
+  }
+
+  private async blob(sha: string): Promise<string> {
+    const blob = await this.get<{ content: string }>(`/git/blobs/${sha}`);
+    if (!blob) throw new Error(`Blob ${sha} not found in ${this.repo}`);
+    return decode(blob.content);
+  }
+
+  /** A conditional GET through the cache; null for 404. */
+  private async get<T>(path: string): Promise<T | null> {
+    const cached = this.cache.get(path);
+    const response = await this.fetcher(`${this.api}${path}`, {
+      headers: this.headers(cached ? { "If-None-Match": cached.etag } : {}),
+    });
+    if (response.status === 304 && cached) {
+      // Most recently used goes to the end of the map.
+      this.cache.delete(path);
+      this.cache.set(path, cached);
+      return cached.body as T;
+    }
+    if (response.status === 404) {
+      this.cache.delete(path);
+      return null;
+    }
+    if (!response.ok) throw await GitHubError.from(response, `GET ${path}`);
+    const body = (await response.json()) as T;
+    const etag = response.headers.get("etag");
+    if (etag) this.remember(path, { etag, body });
+    return body;
+  }
+
+  private remember(path: string, entry: CachedResponse): void {
+    this.cache.delete(path);
+    this.cache.set(path, entry);
+    for (const oldest of this.cache.keys()) {
+      if (this.cache.size <= CACHE_ENTRIES) break;
+      this.cache.delete(oldest);
+    }
+  }
+
+  /** Drops the cached reads of a file after writing it (every ref, so also old commits). */
+  private forget(contentsPath: string): void {
+    for (const key of this.cache.keys()) {
+      if (key.startsWith(`${contentsPath}?`)) this.cache.delete(key);
+    }
+  }
+
+  private send(method: "PUT" | "DELETE", path: string, body: unknown): Promise<Response> {
+    return this.fetcher(`${this.api}${path}`, {
+      method,
+      headers: this.headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify(body),
+    });
+  }
+
+  private headers(extra: Record<string, string>): Record<string, string> {
+    return {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${this.token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...extra,
+    };
+  }
+}
+
+/** Path segments escaped for a URL, slashes kept. */
+function encodePath(path: string): string {
+  return path.split("/").map(encodeURIComponent).join("/");
+}
+
+function decode(base64: string): string {
+  return Buffer.from(base64.replace(/\n/g, ""), "base64").toString("utf8");
 }
 
 export class GitHubError extends Error {
@@ -201,5 +230,10 @@ export class GitHubError extends Error {
   ) {
     super(message);
     this.name = "GitHubError";
+  }
+
+  static async from(response: Response, request: string): Promise<GitHubError> {
+    const body = await response.text().catch(() => "");
+    return new GitHubError(response.status, `${request}: ${response.status} ${body.slice(0, 200)}`);
   }
 }

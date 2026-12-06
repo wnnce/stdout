@@ -88,7 +88,7 @@ export class NoteService {
       doc: input.doc,
     });
     const path = noteFile(note.id, note.createdAt, site.timezone);
-    await this.deps.store.commit("content: add note", [jsonChange(path, note)], { [path]: null });
+    await this.deps.store.commit("content: add note", jsonChange(path, note), null);
     return note;
   }
 
@@ -96,14 +96,12 @@ export class NoteService {
     await this.deps.references.assertPublished(input.doc);
     const { path, sha, note } = await this.find(id);
     const next = this.parse({ ...note, doc: input.doc, tags: normalizeTags([...input.tags]) });
-    await this.deps.store.commit("content: edit note", [jsonChange(path, next)], { [path]: sha });
+    await this.deps.store.commit("content: edit note", jsonChange(path, next), sha);
   }
 
   async remove(id: string): Promise<void> {
     const { path, sha } = await this.find(id);
-    await this.deps.store.commit("content: delete note", [{ path, content: null }], {
-      [path]: sha,
-    });
+    await this.deps.store.commit("content: delete note", { path, content: null }, sha);
   }
 
   private parse(value: unknown): Note {

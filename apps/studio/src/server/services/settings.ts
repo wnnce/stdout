@@ -91,7 +91,7 @@ export class SettingsService {
     message: string,
   ): Promise<string> {
     const change = jsonChange(path, value);
-    await this.deps.store.commit(`content: ${message}`, [change], { [path]: expectedSha });
+    await this.deps.store.commit(`content: ${message}`, change, expectedSha);
     return change.sha;
   }
 }
