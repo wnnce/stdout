@@ -68,6 +68,10 @@ export const zh = {
     monthTitle: "{month} 的随记",
     count: "{count} 条",
     weekdays: "一,二,三,四,五,六,日",
+    newer: "较新",
+    older: "较旧",
+    page: "第 {page} / {pages} 页",
+    pageTitle: "随记 · 第 {page} 页",
   },
   heatmap: {
     label: "写作热力图",

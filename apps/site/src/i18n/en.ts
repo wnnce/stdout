@@ -70,6 +70,10 @@ export const en: Messages = {
     monthTitle: "Notes in {month}",
     count: "{count} notes",
     weekdays: "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
+    newer: "Newer",
+    older: "Older",
+    page: "Page {page} of {pages}",
+    pageTitle: "Notes · page {page}",
   },
   heatmap: {
     label: "Writing activity",

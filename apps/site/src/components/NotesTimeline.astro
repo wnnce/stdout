@@ -1,0 +1,72 @@
+---
+import type { Note } from "@blog/content";
+import { groupBy, monthKey } from "@blog/content";
+import { type Locale, translator } from "../i18n/messages";
+import { localePath } from "../i18n/routing";
+import { getContent } from "../lib/content";
+import { formatDate } from "../lib/format";
+import { notesPagePath } from "../lib/paging";
+import NoteItem from "./NoteItem.astro";
+
+interface Props {
+  locale: Locale;
+  /** The notes of this page, newest first. */
+  notes: Note[];
+  page: number;
+  pages: number;
+}
+
+const { locale, notes, page, pages } = Astro.props;
+const t = translator(locale);
+const { site } = await getContent();
+// A month cut by a page break gets its heading again on the next page.
+const months = groupBy(notes, (note) => monthKey(note.createdAt, site.timezone));
+---
+
+{months.length === 0 ? (
+  <p class="py-12 text-center text-fg-faint">{t("notes.empty")}</p>
+) : (
+  months.map((month) => (
+    <section>
+      <h2 class="section-title">
+        <span>{formatDate(`${month.key}-15T00:00:00Z`, locale, "UTC", "month")}</span>
+        <a href={localePath(locale, `/notes/${month.key}`)} class="text-fg-faint hover:text-accent">
+          {t("notes.calendar")}
+        </a>
+      </h2>
+      <div>
+        {month.items.map((note) => (
+          <NoteItem locale={locale} note={note} />
+        ))}
+      </div>
+    </section>
+  ))
+)}
+
+{pages > 1 && (
+  <nav class="mt-8 flex items-center justify-between font-mono text-small" data-notes-pager>
+    {page > 1 ? (
+      <a
+        href={localePath(locale, notesPagePath(page - 1))}
+        rel="prev"
+        class="text-fg-muted hover:text-accent"
+      >
+        &lt; {t("notes.newer")}
+      </a>
+    ) : (
+      <span />
+    )}
+    <span class="text-fg-faint">{t("notes.page", { page, pages })}</span>
+    {page < pages ? (
+      <a
+        href={localePath(locale, notesPagePath(page + 1))}
+        rel="next"
+        class="text-fg-muted hover:text-accent"
+      >
+        {t("notes.older")} &gt;
+      </a>
+    ) : (
+      <span />
+    )}
+  </nav>
+)}

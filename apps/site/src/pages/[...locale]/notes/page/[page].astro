@@ -1,0 +1,41 @@
+---
+import type { GetStaticPaths } from "astro";
+import NotesTimeline from "../../../../components/NotesTimeline.astro";
+import { type Locale, LOCALES, translator } from "../../../../i18n/messages";
+import { localeParam } from "../../../../i18n/routing";
+import Base from "../../../../layouts/Base.astro";
+import { getContent } from "../../../../lib/content";
+import { NOTES_PER_PAGE, pageCount, pageItems } from "../../../../lib/paging";
+
+/** Pages 2 and on; the first page is `/notes`. */
+export const getStaticPaths = (async () => {
+  const { notes } = await getContent();
+  const pages = pageCount(notes.length, NOTES_PER_PAGE);
+  return LOCALES.flatMap((locale) =>
+    Array.from({ length: pages - 1 }, (_, index) => index + 2).map((page) => ({
+      params: { locale: localeParam(locale), page: String(page) },
+      props: { locale, page, pages },
+    })),
+  );
+}) satisfies GetStaticPaths;
+
+interface Props {
+  locale: Locale;
+  page: number;
+  pages: number;
+}
+
+const { locale, page, pages } = Astro.props;
+const t = translator(locale);
+const { notes } = await getContent();
+---
+
+<Base locale={locale} title={t("notes.pageTitle", { page })}>
+  <h1 class="section-title">{t("notes.pageTitle", { page })}</h1>
+  <NotesTimeline
+    locale={locale}
+    notes={pageItems(notes, page, NOTES_PER_PAGE)}
+    page={page}
+    pages={pages}
+  />
+</Base>

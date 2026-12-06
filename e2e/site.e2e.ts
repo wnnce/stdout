@@ -224,12 +224,23 @@ describe("reading site", () => {
     );
   });
 
-  test("notes timeline and calendar match content/", async () => {
+  test("notes timeline (paged) and calendar match content/", async () => {
     const { site: config, notes } = await loadContent(ROOT);
-    await page.navigate(`${site.url}/notes`);
-    expect(await page.evaluate("document.querySelectorAll('article[id^=\"note-\"]').length")).toBe(
-      notes.length,
-    );
+    // Follow "older" from /notes to the last page: every note shows up once, in order.
+    const seen: string[] = [];
+    let next: string | null = `${site.url}/notes`;
+    while (next) {
+      await page.navigate(next);
+      seen.push(
+        ...(await page.evaluate<string[]>(
+          "[...document.querySelectorAll('article[id^=\"note-\"]')].map((a) => a.id.slice(5))",
+        )),
+      );
+      next = await page.evaluate<string | null>(
+        "document.querySelector('[data-notes-pager] a[rel=next]')?.href ?? null",
+      );
+    }
+    expect(seen).toEqual(notes.map((note) => note.id));
     // The month of the newest note, and its busiest day.
     const newest = notes[0];
     if (!newest) return;

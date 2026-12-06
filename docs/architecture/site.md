@@ -24,7 +24,7 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| `src/pages/[...locale]/` | 读者页面：首页、文章、标签、随记（时间线和按月日历）、友链、关于。`[...locale]` 为空是中文，为 `en` 是英文 |
+| `src/pages/[...locale]/` | 读者页面：首页、文章、标签、随记（分页的时间线和按月日历）、友链、关于。`[...locale]` 为空是中文，为 `en` 是英文 |
 | `src/pages/` 其他 | `404`、`rss.xml`、`robots.txt`、`og/*.png`（OG 图）、`giscus/[theme].css`（按主题生成的评论区样式） |
 | `src/layouts/`, `src/components/` | Astro 组件；`Base.astro` 负责 `<head>`、主题和全站脚本 |
 | `src/lib/` | 构建时代码：`env`（环境变量）、`content`（内容和主题缓存）、`render`（按语言渲染并缓存，解析文章引用）、`refs`（反向链接）、`encrypt`、`toc`、`seo`、`og`、`format` |
@@ -71,6 +71,15 @@ flowchart LR
 | OG 分享图 | `OG_CACHE_DIR`（默认 `apps/site/node_modules/.cache/og`；CI 里是 `.cache/og`，用 actions/cache 恢复） | SVG 的 SHA-256 | 生成 SVG 不到 1 ms，转成 PNG 约 50 ms。标题、主题、字体、卡片设计都没变的分享图，跨构建也不会再画一次 |
 
 OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。要清理的话，直接删掉这个目录。
+
+### 3.1.2 随记分页
+
+随记时间线每页 30 条（`lib/paging.ts` 的 `NOTES_PER_PAGE`）：
+
+- `/notes` 是第一页，带热力图；更早的随记在 `/notes/page/2`、`/notes/page/3`……，页面底部有"较新 / 较旧"的翻页链接。
+- 一个月的随记被分页切开时，下一页会重复显示这个月的标题。
+- 按月的日历页 `/notes/<yyyy-mm>` 不分页，每页本来就只有一个月的随记。
+- 构建产物检查会确认：没有哪一页超过 30 条，所有分页合起来正好是全部随记，每条只出现一次。
 
 ### 3.2 加密文章
 

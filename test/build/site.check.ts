@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { loadContent } from "@blog/content/load";
 import { plainText } from "@blog/document/text";
+import { NOTES_PER_PAGE } from "../../apps/site/src/lib/paging";
 import { ROOT } from "../source";
 
 const DIST = path.join(ROOT, "apps/site/dist");
@@ -102,6 +103,23 @@ describe("built site", () => {
     expect(references).toBeGreaterThan(0);
     expect(broken).toEqual([]);
     expect(leaked).toEqual([]);
+  });
+
+  test("the notes timeline is paged: no page over the limit, every note once", async () => {
+    const { notes } = await loadContent(ROOT);
+    for (const prefix of ["", "en/"]) {
+      const pages = [
+        `${prefix}notes/index.html`,
+        ...(await files(`${prefix}notes/page/*/index.html`)),
+      ];
+      const ids: string[] = [];
+      for (const file of pages) {
+        const onPage = [...(await text(file)).matchAll(/<article id="note-([a-z0-9]+)"/g)];
+        expect(onPage.length).toBeLessThanOrEqual(NOTES_PER_PAGE);
+        ids.push(...onPage.map((match) => match[1] ?? ""));
+      }
+      expect(ids.sort()).toEqual(notes.map((note) => note.id).sort());
+    }
   });
 
   test("pages stay within the JavaScript budget", async () => {
