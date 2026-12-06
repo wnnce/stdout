@@ -4,8 +4,8 @@ name: CI
 # development: format, lint, typecheck, tests, both builds, and the checks on the built site.
 # The browser tests (e2e) need obscura and run only locally.
 #
-# On main, when anything the reading site is built from changed, the site checked here is
-# deployed to Cloudflare. The studio is not deployed by CI.
+# On main, each app is deployed to Cloudflare when anything it is built from changed: the reading
+# site as static files, the studio as a Worker with a D1 database.
 on:
   push:
     branches: [main]
@@ -61,13 +61,21 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+      - name: Upload studio client
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio
+          path: apps/studio/dist
+          retention-days: 7
+
   changes:
-    name: Detect site changes
+    name: Detect changes
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       site: ${{ steps.diff.outputs.site }}
+      studio: ${{ steps.diff.outputs.studio }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -75,9 +83,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Everything the site is built from: its app, the content, the shared packages, the
-      # dependencies, and this workflow. The studio, docs and tests alone do not change it.
-      # Without a usable previous commit (first push, force push), deploy.
+      # What each app is built from: its own directory, the shared packages, the dependencies,
+      # and this workflow; the site also from the content. Docs and tests alone change neither.
+      # Without a usable previous commit (first push, force push), deploy both.
       - name: Diff against last push
         id: diff
         env:
@@ -85,15 +93,17 @@ jobs:
         run: |
           if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             echo "site=true" >> "$GITHUB_OUTPUT"
+            echo "studio=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
           echo "$changed"
-          if echo "$changed" | grep -qE '^(apps/site/|content/|packages/|package\.json$|bun\.lock$|tsconfig\.base\.json$|\.github/workflows/)'; then
-            echo "site=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "site=false" >> "$GITHUB_OUTPUT"
-          fi
+          shared='packages/|package\.json$|bun\.lock$|tsconfig\.base\.json$|\.github/workflows/'
+          affects() {
+            if echo "$changed" | grep -qE "^($1|$shared)"; then echo true; else echo false; fi
+          }
+          echo "site=$(affects 'apps/site/|content/')" >> "$GITHUB_OUTPUT"
+          echo "studio=$(affects 'apps/studio/')" >> "$GITHUB_OUTPUT"
 
   deploy-site:
     name: Deploy site
@@ -121,6 +131,51 @@ jobs:
 
       - name: Deploy to Cloudflare
         working-directory: apps/site
+        run: npx --yes wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  deploy-studio:
+    name: Deploy studio
+    needs: [check, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.studio == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-studio
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # wrangler bundles src/server/worker.ts itself, with the workspace packages.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Download studio client
+        uses: actions/download-artifact@v4
+        with:
+          name: studio
+          path: apps/studio/dist
+
+      # Before the code that needs them; migrations only add, so the running Worker keeps working.
+      - name: Migrate database
+        working-directory: apps/studio
+        run: npx --yes wrangler@4 d1 migrations apply DB --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy to Cloudflare
+        working-directory: apps/studio
         run: npx --yes wrangler@4 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
