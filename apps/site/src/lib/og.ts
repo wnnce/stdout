@@ -45,7 +45,7 @@ function cjkChunks(): Chunk[] {
 const fileCache = new Map<string, Buffer>();
 
 /** Fonts for a card's text; each CJK chunk gets its own family name, listed after the Latin one. */
-function fontsFor(text: string): { fonts: Font[]; family: string } {
+export function fontsFor(text: string): { fonts: Font[]; family: string } {
   mono ??= readFileSync(monoPath);
   const fonts: Font[] = [{ name: "JetBrains Mono", data: mono, weight: 400, style: "normal" }];
   const codes = new Set([...text].map((ch) => ch.codePointAt(0) ?? 0).filter((c) => c > 0x2e7f));
