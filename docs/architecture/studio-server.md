@@ -7,7 +7,7 @@
 | **最后更新** | `2026-12-06` |
 | **相关文档** | [Design 02](../designs/02-studio-server-layering/README.md) · [ADR-0001](../designs/adrs/ADR-0001-studio-api-contracts.md) |
 
-> studio 服务端是跑在 Bun 上的 Hono 应用。放到公网时用 GitHub 登录，只允许一个账号（`STUDIO_AUTH=github`）；在受信任的网络里也可以不登录（`STUDIO_AUTH=off`）。它把编辑器里的草稿存在 SQLite，发布时把 `content/` 下的 JSON 文件作为一次 commit 写进内容仓库（GitHub API 或本地目录），图片上传到 S3。代码分为 domain、platform、services、http 四层，由 `main.ts` 组装。
+> studio 服务端是一个 Hono 应用，有两个入口：`main.ts` 跑在 Bun 上（SQLite），`worker.ts` 跑在 Cloudflare Workers 上（D1，内容固定走 GitHub），两者都通过 `compose.ts` 组装服务。放到公网时用 GitHub 登录，只允许一个账号（`STUDIO_AUTH=github`）；在受信任的网络里也可以不登录（`STUDIO_AUTH=off`）。它把编辑器里的草稿存在 SQLite，发布时把 `content/` 下的 JSON 文件作为一次 commit 写进内容仓库（GitHub API 或本地目录），图片上传到 S3。代码分为 domain、platform、services、http 四层。
 
 ## 1. 职责与边界
 

@@ -79,8 +79,10 @@ one, never from a higher one; `test/layers.ts` enforces this, together with the 
 | 3 | `services/` | One service per area: `PostService`, `NoteService`, `AboutService`, `SettingsService`, `MediaService`, `PreviewService`, `StatusService`; shared by them: `ContentCatalog` (published summaries) and `ReferenceService` (post references) |
 | 4 | `http/` | `security.ts` (headers), `guard.ts` (Host, Origin, `X-Studio`), `session.ts` (login required), `rate-limit.ts`, `contracts/` (OpenAPI), `routes/`, `openapi.ts` (validation and error mapping, the contract document), `app.ts`, `spa.ts` |
 
-- `main.ts` is the composition root: it reads the configuration, builds the stores and services,
-  and serves the app. `testing.ts` wires the same way for tests. Both sit above every layer.
+- Two entries share the wiring in `compose.ts`: `main.ts` under Bun (SQLite, a local or GitHub
+  content store, `Bun.serve`) and `worker.ts` on Cloudflare Workers (D1, GitHub, the static-assets
+  binding). `testing.ts` wires the same way for tests. All sit above every layer. Nothing
+  `worker.ts` reaches may use `bun:` modules or the `Bun` global (`test/architecture.test.ts`).
 - **Routes are thin.** Every route is declared in `http/contracts/<area>.ts` with `createRoute`
   and zod schemas, registered with `router.openapi`, and reads input only through
   `c.req.valid(...)`. It calls **one** service method and maps the result to its contract.
@@ -184,6 +186,9 @@ Report which checks were done live and which were only covered by tests.
   cache in `lib/content.ts`) on changes. Without it, new posts 404 until a restart.
 - Official mermaid (studio editor) is stricter than beautiful-mermaid (site build); for example
   xychart labels with CJK or spaces must be quoted.
+- Workers refuse `fetch` called as a method of another object (`this.fetcher(...)` where
+  `fetcher` is the global `fetch`): default injected fetchers to `(input, init) => fetch(input,
+  init)`.
 - obscura has no layout: `IntersectionObserver` never fires, so paged lists load their first
   page on mount.
 - Astro moves build output with `rename()`: an `--outDir` on another filesystem (like `/tmp`)

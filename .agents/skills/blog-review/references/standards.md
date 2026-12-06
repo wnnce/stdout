@@ -24,7 +24,7 @@ look for. Thresholds are prompts to look closer, not automatic findings.
 - **Rules sit where every caller passes through them.** A rule applied only in an HTTP route is
   bypassed by every other caller; it belongs in the service.
 - **Layers are respected.** In the studio server, `domain → platform → services → http`, and
-  `main.ts` assembles. Routes are thin (section 5). `test/layers.ts` and
+  `compose.ts` assembles (for `main.ts`, `worker.ts` and `testing.ts`). Routes are thin (section 5). `test/layers.ts` and
   `test/architecture.test.ts` enforce the boundaries; existing exceptions are not a precedent.
 - **Dependencies point one way**, with no import cycles. Browser code (site scripts, studio
   client, crypto) never uses Node or `process.env`, and never imports values from the renderer.

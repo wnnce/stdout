@@ -57,11 +57,19 @@ bun run start
 - **发布即提交**：在 studio 里发布文章、随记，或者修改设置，都会在 `main` 分支上产生一个 `content:` 开头的 commit，CI（`.github/workflows/ci.yml`）随之运行。
 - **CI**：
   - 每次 push 到 `main`、每个 PR 都会跑 `bun run check`：格式、lint、类型检查、单测、构建、构建产物检查。e2e 需要 obscura，只在本地跑。
-  - push 到 `main` 时，如果阅读端会受影响的文件有改动（`apps/site/`、`content/`、`packages/`、依赖、工作流本身），检查通过后会把**刚刚检查过的那份构建产物**部署到 Cloudflare。只改了 studio、文档或测试，就不部署。studio 不由 CI 部署。
+  - push 到 `main` 时，如果阅读端会受影响的文件有改动（`apps/site/`、`content/`、`packages/`、依赖、工作流本身），检查通过后会把**刚刚检查过的那份构建产物**部署到 Cloudflare。
+  - studio 同理：`apps/studio/`、`packages/`、依赖或工作流有改动时，先执行 D1 迁移（`wrangler d1 migrations apply`），再部署 Worker。只改了 `content/` 不会部署 studio；只改文档或测试，两边都不部署。
+- **studio 上 Cloudflare**：入口是 `apps/studio/src/server/worker.ts`，配置在 `apps/studio/wrangler.jsonc`。数据库用 D1，内容固定走 GitHub。第一次部署前要做这几件事：
+  1. D1 数据库 `astro-blog-studio` 已经建好，它的 id 写在 `wrangler.jsonc` 的 `database_id` 里（id 不是机密）。
+  2. 在 Worker 上设置变量：`STUDIO_AUTH`、`STUDIO_PUBLIC_URL`、`STUDIO_GITHUB_USER_ID`、`GITHUB_REPO`、`GITHUB_BRANCH`，以及 S3 相关的 `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_PREFIX`、`MEDIA_BASE_URL`。
+  3. 设置 secret：`GITHUB_TOKEN`、`GITHUB_OAUTH_CLIENT_ID`、`GITHUB_OAUTH_CLIENT_SECRET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`。
+  4. 给 Worker 绑定域名，并新建一个 GitHub OAuth App，回调地址填 `<STUDIO_PUBLIC_URL>/api/auth/callback`。
+
+  `keep_vars` 已经打开，部署时不会清掉后台设置的变量。API 只接受 `STUDIO_PUBLIC_URL` 的域名，`*.workers.dev` 访问会被拒绝。
 - **Cloudflare**：阅读端是一个只托管静态文件的 Worker（`apps/site/wrangler.jsonc`，Workers Static Assets）。第一次部署后，在 Cloudflare 后台给这个 Worker 绑定域名；绑定之前，它在 `*.workers.dev` 上可以访问。`content/site.json` 里的 `url` 要改成正式域名，canonical、站点地图、RSS 都会用它。
 - **仓库 Secrets**：
   - `ENCRYPTION_GROUPS`：加密文章的密码，例如 `{"friends": ["……"]}`，每个至少 12 个字符。
-  - `CLOUDFLARE_API_TOKEN`：权限要有 Account → Workers Scripts → Edit。
+  - `CLOUDFLARE_API_TOKEN`：权限要有 Account → Workers Scripts → Edit，以及 Account → D1 → Edit（studio 的数据库迁移）。
   - `CLOUDFLARE_ACCOUNT_ID`。
 
 ## 检查
