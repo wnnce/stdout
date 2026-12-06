@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { eq, lte } from "drizzle-orm";
-import type { Db } from "./db/client";
+import type { Db } from "./db/db";
 import { type SessionRow, sessions } from "./db/schema";
 
 /** A login session as the rest of the studio sees it. */

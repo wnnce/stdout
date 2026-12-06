@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { openDb } from "./db/client";
+import { openDb } from "./db/sqlite";
 import { sessions as table } from "./db/schema";
 import { Sessions } from "./sessions";
 

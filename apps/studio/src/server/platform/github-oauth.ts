@@ -23,7 +23,8 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export class GitHubOAuth {
   constructor(
     private readonly config: GitHubOAuthConfig,
-    private readonly fetcher: Fetch = fetch,
+    // A wrapper, not `fetch` itself: Workers refuse `fetch` called as a method of another object.
+    private readonly fetcher: Fetch = (input, init) => fetch(input, init),
   ) {}
 
   authorizeUrl(state: string, redirectUri: string): string {

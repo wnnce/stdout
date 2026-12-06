@@ -39,7 +39,8 @@ export class GitHubStore implements ContentStore {
     private readonly token: string,
     readonly repo: string,
     private readonly branch = "main",
-    private readonly fetcher: Fetch = fetch,
+    // A wrapper, not `fetch` itself: Workers refuse `fetch` called as a method of another object.
+    private readonly fetcher: Fetch = (input, init) => fetch(input, init),
   ) {
     this.api = `https://api.github.com/repos/${repo}`;
   }

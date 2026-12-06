@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { inArray } from "drizzle-orm";
 import { silentLogger } from "../../testing";
-import { MAX_BOUND_PARAMS, openDb } from "../db/client";
+import { MAX_BOUND_PARAMS } from "../db/db";
+import { openDb } from "../db/sqlite";
 import { contentIndex } from "../db/schema";
 import { ContentIndex } from "./content-index";
 import type { StoredFile } from "./types";

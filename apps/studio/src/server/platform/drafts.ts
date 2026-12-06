@@ -1,7 +1,7 @@
 import { and, eq, like, sql } from "drizzle-orm";
 import type { Clock } from "../domain/clock";
 import { ConflictError, ErrorCode } from "../domain/errors";
-import type { Db } from "./db/client";
+import type { Db } from "./db/db";
 import { drafts } from "./db/schema";
 
 /** Unpublished work: the editor's copy of one content file. */

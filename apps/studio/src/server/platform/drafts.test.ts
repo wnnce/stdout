@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ErrorCode } from "../domain/errors";
-import { openDb } from "./db/client";
+import { openDb } from "./db/sqlite";
 import { Drafts } from "./drafts";
 
 /** A clock frozen at one instant: timestamps must still increase. */

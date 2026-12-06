@@ -1,5 +1,5 @@
 import { inArray, like } from "drizzle-orm";
-import { type Db, MAX_BOUND_PARAMS } from "../db/client";
+import { type Db, MAX_BOUND_PARAMS } from "../db/db";
 import { contentIndex } from "../db/schema";
 import type { Logger } from "../logger";
 import type { ContentStore, StoredFile } from "./types";

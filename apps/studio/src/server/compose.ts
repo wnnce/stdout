@@ -1,0 +1,100 @@
+/**
+ * Wiring shared by the two entries (`main.ts` under Bun, `worker.ts` on Cloudflare Workers) and
+ * `testing.ts`: the services over a database, a content store and the outside services. Each
+ * entry only decides what those are.
+ */
+import type { Clock } from "./domain/clock";
+import type { Env } from "./platform/config";
+import { ContentIndex } from "./platform/content/content-index";
+import type { ContentStore } from "./platform/content/types";
+import type { Db } from "./platform/db/db";
+import { Drafts } from "./platform/drafts";
+import { GitHubOAuth } from "./platform/github-oauth";
+import type { Logger } from "./platform/logger";
+import { type MediaStorage, S3Storage } from "./platform/media/s3";
+import { Sessions } from "./platform/sessions";
+import { AboutService } from "./services/about";
+import { AuthService, type AuthServiceDeps } from "./services/auth";
+import { ContentCatalog } from "./services/catalog";
+import { MediaService } from "./services/media";
+import { NoteService } from "./services/notes";
+import { PostService } from "./services/posts";
+import { PreviewService } from "./services/preview";
+import { ReferenceService } from "./services/references";
+import { SettingsService } from "./services/settings";
+import { StatusService } from "./services/status";
+
+export interface StudioParts {
+  readonly db: Db;
+  readonly store: ContentStore;
+  /** Where content is published, as the status page shows it. */
+  readonly target: { readonly store: string; readonly repo: string };
+  /** Null turns media uploads off. */
+  readonly storage: MediaStorage | null;
+  readonly mediaPrefix: string;
+  /** Null when STUDIO_AUTH=off. */
+  readonly github: AuthServiceDeps["github"];
+  readonly now: Clock;
+  readonly logger: Logger;
+}
+
+export function createServices(parts: StudioParts) {
+  const { db, store, now, logger } = parts;
+  const drafts = new Drafts(db, now);
+  const index = new ContentIndex({ db, store, logger });
+  const settings = new SettingsService({ store });
+  const catalog = new ContentCatalog({ store, index });
+  const references = new ReferenceService({ catalog });
+  const media = new MediaService({ storage: parts.storage, prefix: parts.mediaPrefix, now });
+  return {
+    auth: new AuthService({ sessions: new Sessions(db), github: parts.github, now, logger }),
+    store,
+    drafts,
+    logger,
+    settings,
+    media,
+    references,
+    posts: new PostService({ store, drafts, catalog, references, settings, now }),
+    notes: new NoteService({ store, catalog, references, settings, now }),
+    about: new AboutService({ store, drafts, references, now }),
+    preview: new PreviewService({ settings, catalog }),
+    status: new StatusService({ store, target: parts.target, media, logger }),
+  };
+}
+
+export type StudioServices = ReturnType<typeof createServices>;
+
+/** S3 storage when every S3 setting is there; otherwise null, and uploads are off. */
+export function storageFromEnv(env: Env): MediaStorage | null {
+  const { S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, MEDIA_BASE_URL } = env;
+  if (!S3_ENDPOINT || !S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY || !MEDIA_BASE_URL) {
+    return null;
+  }
+  return new S3Storage({
+    endpoint: S3_ENDPOINT,
+    region: env.S3_REGION,
+    bucket: S3_BUCKET,
+    accessKeyId: S3_ACCESS_KEY_ID,
+    secretAccessKey: S3_SECRET_ACCESS_KEY,
+    publicUrl: MEDIA_BASE_URL,
+  });
+}
+
+/** The GitHub login when STUDIO_AUTH=github (`parseEnv` has checked its settings are there). */
+export function githubLoginFromEnv(env: Env): AuthServiceDeps["github"] {
+  if (env.STUDIO_AUTH !== "github") return null;
+  const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+  const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
+  const allowedUserId = env.STUDIO_GITHUB_USER_ID;
+  const publicUrl = env.STUDIO_PUBLIC_URL;
+  if (!clientId || !clientSecret || !allowedUserId || !publicUrl) {
+    throw new Error("STUDIO_AUTH=github is missing its settings");
+  }
+  const oauth = new GitHubOAuth({
+    clientId,
+    clientSecret,
+    githubUrl: env.GITHUB_URL,
+    apiUrl: env.GITHUB_API_URL,
+  });
+  return { oauth, allowedUserId, publicUrl };
+}

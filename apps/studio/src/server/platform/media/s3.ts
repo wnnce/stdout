@@ -36,7 +36,8 @@ export class S3Storage implements MediaStorage {
 
   constructor(
     private readonly config: S3Config,
-    private readonly fetcher: typeof fetch = fetch,
+    // A wrapper, not `fetch` itself: Workers refuse `fetch` called as a method of another object.
+    private readonly fetcher: (request: Request) => Promise<Response> = (request) => fetch(request),
   ) {
     this.client = new AwsClient({
       accessKeyId: config.accessKeyId,

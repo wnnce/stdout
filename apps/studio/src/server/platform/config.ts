@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import { z } from "zod";
 
 const schema = z
@@ -14,8 +13,11 @@ const schema = z
 
     /** Where content is read from and published to. */
     CONTENT_STORE: z.enum(["github", "local"]).default("local"),
-    /** local: the repository root that holds `content/`; commits with git when it is a repo. */
-    LOCAL_ROOT: z.string().default(resolve(import.meta.dir, "../../../../..")),
+    /**
+     * local: the repository root that holds `content/` (default: this checkout); commits with
+     * git when it is a repo.
+     */
+    LOCAL_ROOT: z.string().optional(),
     LOCAL_GIT_COMMIT: z.enum(["0", "1"]).default("0"),
     /** github: a fine-grained token with Contents (and Actions read) on this one repository. */
     GITHUB_TOKEN: z.string().optional(),

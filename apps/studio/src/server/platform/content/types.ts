@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { DeployStatus, Revision } from "../../domain/publishing";
 
 /** One content file as stored in git. */
@@ -38,8 +39,5 @@ export interface ContentStore {
 /** Git's blob id for some content: sha1("blob <length>\0<bytes>"). */
 export function blobSha(content: string): string {
   const bytes = new TextEncoder().encode(content);
-  const hasher = new Bun.CryptoHasher("sha1");
-  hasher.update(`blob ${bytes.length}\0`);
-  hasher.update(bytes);
-  return hasher.digest("hex");
+  return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 }

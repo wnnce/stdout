@@ -3,26 +3,15 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { serialize } from "@blog/content";
+import { createServices } from "./compose";
 import type { Clock } from "./domain/clock";
 import { createApp } from "./http/app";
-import { ContentIndex } from "./platform/content/content-index";
 import { LocalStore } from "./platform/content/local";
 import type { ContentStore } from "./platform/content/types";
-import { openDb } from "./platform/db/client";
-import { Drafts } from "./platform/drafts";
+import { openDb } from "./platform/db/sqlite";
 import { Logger } from "./platform/logger";
 import type { MediaStorage } from "./platform/media/s3";
-import { Sessions } from "./platform/sessions";
-import { AboutService } from "./services/about";
-import { AuthService, type AuthServiceDeps } from "./services/auth";
-import { ContentCatalog } from "./services/catalog";
-import { MediaService } from "./services/media";
-import { NoteService } from "./services/notes";
-import { PostService } from "./services/posts";
-import { PreviewService } from "./services/preview";
-import { ReferenceService } from "./services/references";
-import { SettingsService } from "./services/settings";
-import { StatusService } from "./services/status";
+import type { AuthServiceDeps } from "./services/auth";
 
 export const SITE = {
   title: "Test",
@@ -84,36 +73,16 @@ export function createStudio(
     github?: AuthServiceDeps["github"];
   } = {},
 ) {
-  const now = options.now ?? steppingClock();
-  const store = options.store ?? new LocalStore(root, true);
-  const db = openDb(":memory:");
-  const logger = silentLogger();
-  const drafts = new Drafts(db, now);
-  const index = new ContentIndex({ db, store, logger });
-  const settings = new SettingsService({ store });
-  const catalog = new ContentCatalog({ store, index });
-  const references = new ReferenceService({ catalog });
-  const auth = new AuthService({
-    sessions: new Sessions(db),
+  return createServices({
+    db: openDb(":memory:"),
+    store: options.store ?? new LocalStore(root, true),
+    target: { store: "local", repo: root },
+    storage: options.storage ?? null,
+    mediaPrefix: "media",
     github: options.github ?? null,
-    now,
-    logger,
+    now: options.now ?? steppingClock(),
+    logger: silentLogger(),
   });
-  const media = new MediaService({ storage: options.storage ?? null, prefix: "media", now });
-  return {
-    auth,
-    store,
-    drafts,
-    logger,
-    settings,
-    media,
-    references,
-    posts: new PostService({ store, drafts, catalog, references, settings, now }),
-    notes: new NoteService({ store, catalog, references, settings, now }),
-    about: new AboutService({ store, drafts, references, now }),
-    preview: new PreviewService({ settings, catalog }),
-    status: new StatusService({ store, target: { store: "local", repo: root }, media, logger }),
-  };
 }
 
 export type TestStudio = ReturnType<typeof createStudio>;

@@ -1,22 +1,12 @@
+/** The studio's database under Bun: a SQLite file (or `:memory:`), migrated when opened. */
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { drizzle as drizzleBun } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
-import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import { drizzle as drizzleProxy } from "drizzle-orm/sqlite-proxy";
+import { type Db, MAX_BOUND_PARAMS } from "./db";
 import * as schema from "./schema";
-
-/**
- * The studio's database, asynchronous whatever is underneath: a SQLite file under Bun today,
- * D1 on Cloudflare Workers later. Code using it keeps to what both allow: awaited queries, at
- * most `MAX_BOUND_PARAMS` parameters per statement, no interactive transactions, and writes
- * that check their own preconditions (`WHERE … RETURNING`) instead of read-then-write.
- */
-export type Db = BaseSQLiteDatabase<"async", unknown, typeof schema>;
-
-/** D1's limit of bound parameters per statement; the SQLite driver enforces it too. */
-export const MAX_BOUND_PARAMS = 100;
 
 const MIGRATIONS = resolve(import.meta.dir, "../../../../drizzle");
 
