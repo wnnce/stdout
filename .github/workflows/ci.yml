@@ -1,4 +1,4 @@
-name: ci
+name: CI
 
 # Every push to main and every pull request runs the full check, the same command as local
 # development: format, lint, typecheck, tests, both builds, and the checks on the built site.
@@ -21,39 +21,39 @@ concurrency:
 
 jobs:
   check:
-    name: Format, lint, typecheck, test, build
+    name: Check
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Check out repository
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Set up Bun
+      - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
 
-      - name: Install dependencies
+      - name: Install
         run: bun install --frozen-lockfile
 
       # OG cards are kept by the SHA-256 of their SVG: unchanged cards are not drawn again.
-      - name: Restore rendered OG cards
+      - name: Restore OG cache
         uses: actions/cache@v4
         with:
           path: .cache/og
           key: og-${{ github.sha }}
           restore-keys: og-
 
-      - name: Check
+      - name: Run checks
         run: bun run check
         env:
           ENCRYPTION_GROUPS: ${{ secrets.ENCRYPTION_GROUPS }}
           OG_CACHE_DIR: ${{ github.workspace }}/.cache/og
 
       # The exact files that passed the checks are the ones deployed.
-      - name: Keep the built site
+      - name: Upload site
         uses: actions/upload-artifact@v4
         with:
           name: site
@@ -62,14 +62,14 @@ jobs:
           retention-days: 7
 
   changes:
-    name: Did the reading site change?
+    name: Detect site changes
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       site: ${{ steps.diff.outputs.site }}
     steps:
-      - name: Check out repository
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -78,7 +78,7 @@ jobs:
       # Everything the site is built from: its app, the content, the shared packages, the
       # dependencies, and this workflow. The studio, docs and tests alone do not change it.
       # Without a usable previous commit (first push, force push), deploy.
-      - name: Compare with the previous push
+      - name: Diff against last push
         id: diff
         env:
           BEFORE: ${{ github.event.before }}
@@ -96,7 +96,7 @@ jobs:
           fi
 
   deploy-site:
-    name: Deploy the reading site to Cloudflare
+    name: Deploy site
     needs: [check, changes]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
@@ -106,20 +106,20 @@ jobs:
       group: deploy-site
       cancel-in-progress: false
     steps:
-      - name: Check out repository
+      - name: Checkout config
         uses: actions/checkout@v4
         with:
           persist-credentials: false
           sparse-checkout: apps/site/wrangler.jsonc
           sparse-checkout-cone-mode: false
 
-      - name: Take the checked site
+      - name: Download site
         uses: actions/download-artifact@v4
         with:
           name: site
           path: apps/site/dist
 
-      - name: Deploy
+      - name: Deploy to Cloudflare
         working-directory: apps/site
         run: npx --yes wrangler@4 deploy
         env:
