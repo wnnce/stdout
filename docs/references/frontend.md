@@ -4,7 +4,7 @@
 
 所有颜色、字号、宽度都来自 token。`packages/styles/theme.css` 定义 token 的名字，各应用提供取值：
 
-- 阅读端：每个终端主题一组取值，由 `@blog/document/themes` 从 Shiki 主题里生成，内联在页面 `<head>` 里，挂在 `:root[data-theme="<id>"]` 上。
+- 阅读端：亮暗两套取值，固定写在 `@blog/document/themes`（最初从 Shiki 的 GitHub Light 和 One Dark Pro 主题里提取），内联在页面 `<head>` 里，挂在 `:root[data-theme="<id>"]` 上。
 - studio：`apps/studio/src/client/styles/tokens.css`，亮暗两套，深色挂在 `.dark` 上。
 
 | 类别 | 工具类 |

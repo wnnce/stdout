@@ -104,10 +104,9 @@ OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。�
 
 ### 3.4 主题
 
-`Base.astro` 把主题配置（`ThemeConfig`）和每个主题的 token CSS 内联进 `<head>`，在页面首次绘制之前就套用保存的或系统的主题。`scripts/theme.ts` 负责切换：
+站点只有两套主题：亮色 GitHub Light、暗色 One Dark Pro。它们的 token 取值固定写在 `@blog/document/themes`，不能在 `site.json` 里配置。
 
-- `select` 模式：从下拉框里选主题。
-- `light-dark-auto` 模式：按钮按 auto → light → dark 循环切换（`nextChoice`）。
+`Base.astro` 把两套主题的 id（`ThemeConfig`）和 token CSS 内联进 `<head>`，在页面首次绘制之前就套用保存的选择，没有保存过就跟随系统。`scripts/theme.ts` 负责切换：按钮按 auto → light → dark 循环（`nextChoice`），选择存在 `localStorage` 里。
 
 切换时会发出 `themechange` 事件，Giscus 评论区据此跟着换主题。
 

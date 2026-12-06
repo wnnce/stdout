@@ -8,7 +8,7 @@ Guidance for developing astro-blog. It applies to the whole repository unless a 
 A personal blog as a static site plus a private editor:
 
 - `apps/site`: Astro, builds static HTML from the JSON files in `content/`. Terminal-style themes
-  taken from Shiki themes, bilingual interface (zh at `/`, en at `/en/`), Pagefind search,
+  (GitHub Light and One Dark Pro, following the system), bilingual interface (zh at `/`, en at `/en/`), Pagefind search,
   Giscus comments, posts encrypted at build time and decrypted in the browser.
 - `apps/studio`: the editor (Vite + React SPA, Hono API on Bun, one process). Login with GitHub
   for one account (`STUDIO_AUTH=github`, required when public) or none on a trusted network
@@ -53,7 +53,7 @@ implementation notes.
 | `apps/studio/src/client/` | The SPA: `api/` (typed client, generated types), `editor/` (Tiptap), `components/ui/`, `pages/`, `lib/` |
 | `apps/studio/scripts/` | `generate-api.ts`: writes `openapi.json` and the client's `schema.gen.ts` |
 | `apps/studio/drizzle/` | SQLite migrations (generated) |
-| `packages/document` | Document model, validation, renderer (speed-highlight, KaTeX, beautiful-mermaid), terminal themes (palettes taken from Shiki themes) |
+| `packages/document` | Document model, validation, renderer (speed-highlight, KaTeX, beautiful-mermaid), the two terminal themes (fixed token values) |
 | `packages/content` | Schemas and paths for `content/`, loader (Node), stats for the heatmap |
 | `packages/crypto` | Locked posts: AES-GCM + PBKDF2, Web Crypto only (build and browser) |
 | `packages/styles` | Token contract (`theme.css`), `base.css`, `content.css`, `terminal.css` |

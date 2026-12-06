@@ -490,3 +490,9 @@ bun run check        # 以上全部，再加构建产物检查；CI 跑的就是
 - **覆盖了 §3"代码高亮用 Shiki 多主题输出"**：改用 speed-highlight，在构建时输出 `shj-syn-*` 标记。代码块不再跟着站点主题变化，固定使用一套暗色配色（speed-highlight 的 atom-dark，写在 `@blog/styles/code.css`）。这样做是为了让渲染器足够轻，studio 以后搬到 Cloudflare Workers 时，预览也能在服务端渲染。
 - **代价**：高亮的精确度不如 Shiki；speed-highlight 不支持的语言中，cpp 用 c 的规则，jsx、tsx 用 js、ts 的规则，vue 用 html 的规则，kotlin、swift 显示为纯文本。
 - **页面整体的配色不变**，仍然从 Shiki 主题里提取，`shiki` 包只作为主题配色数据保留。
+
+### 15.12 去掉 Shiki，主题固定为两套（2026-12-06）
+
+- **覆盖了 §10.3 的主题配置**：`site.json` 不再有 `themes`，"单一主题"和"读者可选"两种模式都去掉了，只保留亮暗自动（GitHub Light / One Dark Pro，读者可以手动切换）。studio 设置页的主题部分和 `GET /api/themes` 一起删除。
+- 两套主题的 token 取值从当时的 Shiki 主题里提取一次，固定写在 `@blog/document/themes`，颜色和之前完全一致。我们的代码不再依赖 `shiki`（Astro 自己处理 Markdown 时仍会用到它）。
+- 这样做是为了让 studio 能放进 Cloudflare Workers：从 `shiki` 根入口导入会带上全部语法和主题文件。
