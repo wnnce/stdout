@@ -7,6 +7,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { ImageUpload, type ImageUploadOptions } from "./image-upload";
 import { Highlight, TextColor } from "./marks";
 import { Callout } from "./nodes/callout";
+import { CodeHighlight } from "./code-highlight";
 import { CodeBlock } from "./nodes/code-block";
 import { Image } from "./nodes/image";
 import { Mermaid } from "./nodes/mermaid";
@@ -44,6 +45,7 @@ export function createExtensions(upload: ImageUploadOptions): Extensions {
       dropcursor: { color: "var(--color-blue-solid)", width: 2 },
     }),
     CodeBlock,
+    CodeHighlight,
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
