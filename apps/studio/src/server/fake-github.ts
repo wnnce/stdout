@@ -89,6 +89,8 @@ export function fakeGitHub(files: Record<string, string>, repo = "me/blog"): Fak
         }
         return new Response(text, { status });
       };
+      // GitHub's API refuses requests without a User-Agent; the Workers runtime sends none.
+      if (!headers.get("user-agent")) return reply(403, { message: "missing User-Agent" });
 
       if (method === "GET" && path.startsWith("/git/trees/")) {
         const commit = resolve(path.slice("/git/trees/".length));

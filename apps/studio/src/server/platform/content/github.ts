@@ -1,3 +1,4 @@
+import { USER_AGENT } from "../user-agent";
 import { ContentConflictError } from "../../domain/errors";
 import { COMMIT_PATTERN, type DeployStatus, type Revision } from "../../domain/publishing";
 import type { ContentStore, FileChange, StoredFile } from "./types";
@@ -209,6 +210,7 @@ export class GitHubStore implements ContentStore {
     return {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${this.token}`,
+      "User-Agent": USER_AGENT,
       "X-GitHub-Api-Version": "2022-11-28",
       ...extra,
     };

@@ -16,6 +16,8 @@ function fakeGitHub(answers: { token?: object; user?: object; userStatus?: numbe
       body: init.body ? JSON.parse(String(init.body)) : null,
       auth: new Headers(init.headers).get("authorization"),
     });
+    // Like GitHub, refuse requests without a User-Agent (the Workers runtime sends none).
+    if (!new Headers(init.headers).get("user-agent")) return new Response(null, { status: 403 });
     if (url.endsWith("/login/oauth/access_token")) return Response.json(answers.token ?? {});
     return Response.json(answers.user ?? {}, { status: answers.userStatus ?? 200 });
   };

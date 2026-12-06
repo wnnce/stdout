@@ -1,3 +1,5 @@
+import { USER_AGENT } from "./user-agent";
+
 /** A GitHub account as the login needs it. */
 export interface GitHubUser {
   readonly id: number;
@@ -42,7 +44,11 @@ export class GitHubOAuth {
       new URL("/login/oauth/access_token", this.config.githubUrl).href,
       {
         method: "POST",
-        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "User-Agent": USER_AGENT,
+        },
         body: JSON.stringify({
           client_id: this.config.clientId,
           client_secret: this.config.clientSecret,
@@ -63,6 +69,7 @@ export class GitHubOAuth {
       headers: {
         Accept: "application/vnd.github+json",
         Authorization: `Bearer ${token.access_token}`,
+        "User-Agent": USER_AGENT,
         "X-GitHub-Api-Version": "2022-11-28",
       },
     });
