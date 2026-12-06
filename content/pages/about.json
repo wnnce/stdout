@@ -1,0 +1,60 @@
+{
+  "updatedAt": "2026-12-06T10:00:00+08:00",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "一个写后端也写前端的程序员。"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "这个博客由 "
+          },
+          {
+            "type": "text",
+            "text": "Astro",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "https://astro.build"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " 构建，文章用自己写的 Tiptap 编辑器编辑，发布即提交到 git。"
+          }
+        ]
+      },
+      {
+        "type": "callout",
+        "attrs": {
+          "color": "blue",
+          "emoji": "📮"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "联系我：在 GitHub 上提 issue 就好。"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

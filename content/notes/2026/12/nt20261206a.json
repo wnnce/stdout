@@ -1,0 +1,19 @@
+{
+  "id": "nt20261206a",
+  "createdAt": "2026-12-06T08:12:00+08:00",
+  "tags": [],
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "早上把 M1 的编辑器搬进了新仓库，渲染测试一次全过。"
+          }
+        ]
+      }
+    ]
+  }
+}

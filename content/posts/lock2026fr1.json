@@ -1,0 +1,64 @@
+{
+  "id": "lock2026fr1",
+  "slug": "private-notes",
+  "title": "只给朋友看的一篇",
+  "summary": "",
+  "tags": [
+    "生活"
+  ],
+  "publishedAt": "2026-10-03T09:00:00+08:00",
+  "updatedAt": "2026-10-03T09:00:00+08:00",
+  "pinned": false,
+  "cover": null,
+  "comments": false,
+  "encryption": {
+    "group": "friends"
+  },
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "这段文字在构建时被加密，页面里只有密文。"
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "秘密的小标题"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "解锁之后，目录、字数和阅读时间也会一起出现。"
+          }
+        ]
+      },
+      {
+        "type": "codeBlock",
+        "attrs": {
+          "language": "python"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "print(\"only friends can read this\")"
+          }
+        ]
+      }
+    ]
+  }
+}

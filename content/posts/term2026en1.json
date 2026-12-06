@@ -1,0 +1,122 @@
+{
+  "id": "term2026en1",
+  "slug": "why-static",
+  "title": "Why I moved my blog to a static site",
+  "summary": "",
+  "tags": [
+    "Astro",
+    "architecture"
+  ],
+  "publishedAt": "2026-11-20T21:30:00+08:00",
+  "updatedAt": "2026-11-20T21:30:00+08:00",
+  "pinned": false,
+  "cover": null,
+  "comments": true,
+  "encryption": null,
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Running a server for a blog that changes a few times a month is wasteful. A static site has no database to back up and nothing to patch."
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "What I kept"
+          }
+        ]
+      },
+      {
+        "type": "bulletList",
+        "content": [
+          {
+            "type": "listItem",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "An online editor in the Feishu style"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "listItem",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Drafts and history"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "listItem",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Search over titles and text"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "What changed"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Publishing is now a git commit. CI builds the site and the CDN serves it."
+          }
+        ]
+      },
+      {
+        "type": "codeBlock",
+        "attrs": {
+          "language": "bash"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "bun run build\nbunx pagefind --site dist"
+          }
+        ]
+      }
+    ]
+  }
+}

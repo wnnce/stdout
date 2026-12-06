@@ -1,0 +1,45 @@
+{
+  "id": "nt20261128a",
+  "createdAt": "2026-11-28T10:00:00+08:00",
+  "tags": [],
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "周末学了一点 "
+          },
+          {
+            "type": "text",
+            "text": "Web Crypto",
+            "marks": [
+              {
+                "type": "code"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "，"
+          },
+          {
+            "type": "text",
+            "text": "deriveBits",
+            "marks": [
+              {
+                "type": "code"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " 比想象中好用。"
+          }
+        ]
+      }
+    ]
+  }
+}

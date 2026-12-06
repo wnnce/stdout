@@ -1,0 +1,19 @@
+{
+  "id": "nt20261205a",
+  "createdAt": "2026-12-05T22:40:00+08:00",
+  "tags": [],
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "读了 multiterm-astro 的源码，主题系统从 Shiki 主题里取色，这个思路很妙。"
+          }
+        ]
+      }
+    ]
+  }
+}

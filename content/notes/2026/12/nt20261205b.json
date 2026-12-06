@@ -1,0 +1,21 @@
+{
+  "id": "nt20261205b",
+  "createdAt": "2026-12-05T13:05:00+08:00",
+  "tags": [
+    "想法"
+  ],
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "午饭后散步，想清楚了加密方案：组密钥 + 内容密钥。"
+          }
+        ]
+      }
+    ]
+  }
+}

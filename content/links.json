@@ -1,0 +1,12 @@
+[
+  {
+    "name": "Astro",
+    "url": "https://astro.build",
+    "description": "构建这个博客的静态站点框架"
+  },
+  {
+    "name": "Tiptap",
+    "url": "https://tiptap.dev",
+    "description": "编辑器的基础"
+  }
+]
