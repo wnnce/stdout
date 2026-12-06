@@ -92,8 +92,8 @@ sequenceDiagram
 
 - **并发控制**：
   - 草稿用 `updatedAt` 做乐观锁：编辑器保存时带上它最后看到的值，不一致返回 `draft_conflict`。
-  - 文件用 blob sha 做乐观锁，不一致返回 `content_conflict`，并且什么都不写。
-  - `GitHubStore` 发现分支在提交过程中被推进（422）时，会在新的 head 上重建提交，最多重试三次。
+  - 文件用 blob sha 做乐观锁，不一致返回 `content_conflict`，并且什么都不写。每次提交只改一个文件。
+  - `GitHubStore` 通过 Contents API 写入，由 GitHub 检查 sha：冲突直接报错，不重试。分支因为别的提交（比如推送代码）往前走了，不算冲突。
 - **失败处理**：
   - 内容文件不符合 schema 时返回 400 `invalid_content`，并指出是哪个文件。
   - 列表里解析失败的文件会被跳过并记录 warn 日志，留给阅读端构建去报错。
@@ -102,8 +102,10 @@ sequenceDiagram
 
 ## 6. 已知限制与历史资料
 
-- **已知限制**：
-  - `GitHubStore` 每次读取都要拉一次整个仓库的文件树。树过大（GitHub 会截断）时会直接报错。
-  - blob 缓存只增不减，没有上限。
-- **相关设计**：[Design 01 §11 和 §15.4](../designs/01-astro-blog/README.md)、[Design 02](../designs/02-studio-server-layering/README.md)
+- **GitHub 的请求量**（Design 04）：
+  - 每次读取只发 1 次请求，并且都带上 ETag 做条件请求。内容没变时 GitHub 返回 304（不计入速率限制），直接用缓存的结果；缓存最多保留 500 条，超出时淘汰最久没用的。
+  - 一次预览 2 次请求（读站点设置、列文章），一次发布最多 4 次。冷启动时，还没进入摘要缓存的文件，每个要多读 1 次。
+  - 这些数字由 `github-requests.test.ts` 用假的 GitHub 守着，请求变多测试就会失败。
+- **已知限制**：列目录用的是整个仓库的递归文件树，树过大（GitHub 会截断）时会直接报错。
+- **相关设计**：[Design 01 §11 和 §15.4](../designs/01-astro-blog/README.md)、[Design 02](../designs/02-studio-server-layering/README.md)、[Design 04](../designs/04-lighter-github-store/README.md)
 - **相关决策**：[ADR-0001](../designs/adrs/ADR-0001-studio-api-contracts.md)
