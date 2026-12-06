@@ -42,6 +42,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4321),
   /** Extra names for the dev server, e.g. a Tailscale MagicDNS name: "host,host.tailnet.ts.net". */
   ALLOWED_HOSTS: z.string().default(""),
+  /** Where rendered OG cards are kept between builds (CI restores it with actions/cache). */
+  OG_CACHE_DIR: z.string().optional(),
 });
 
 export interface SiteEnv {
@@ -51,6 +53,7 @@ export interface SiteEnv {
   readonly host: string;
   readonly port: number;
   readonly allowedHosts: readonly string[];
+  readonly ogCacheDir: string;
 }
 
 /** Parses an environment; `cwd` is where the site runs (`apps/site`). */
@@ -68,6 +71,7 @@ export function parseSiteEnv(
     allowedHosts: env.ALLOWED_HOSTS.split(",")
       .map((name) => name.trim())
       .filter(Boolean),
+    ogCacheDir: env.OG_CACHE_DIR ?? resolve(cwd, "node_modules/.cache/og"),
   };
 }
 

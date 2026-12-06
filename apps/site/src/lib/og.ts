@@ -3,12 +3,14 @@
  * JetBrains Mono; Chinese uses Noto Sans SC, loading only the unicode-range chunks of the
  * Fontsource package that the card's text needs.
  */
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 import satori, { type Font } from "satori";
 import type { ResolvedTheme } from "@blog/document/themes";
+import { siteEnv } from "./env";
 
 const require = createRequire(import.meta.url);
 const monoPath =
@@ -94,12 +96,31 @@ export interface CardInput {
   theme: ResolvedTheme;
 }
 
-export async function renderCard({
-  site,
-  title,
-  footer,
-  theme,
-}: CardInput): Promise<Uint8Array<ArrayBuffer>> {
+/**
+ * A card as PNG. Drawing the SVG takes about a millisecond, turning it into a PNG about fifty, so
+ * PNGs are kept in `cacheDir` under the SHA-256 of their SVG: a card whose title, theme, fonts
+ * or design did not change is not rasterized again, across builds too.
+ */
+export async function renderCard(
+  input: CardInput,
+  cacheDir: string = siteEnv().ogCacheDir,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const svg = await cardSvg(input);
+  const file = join(cacheDir, `${createHash("sha256").update(svg).digest("hex")}.png`);
+  try {
+    return new Uint8Array(readFileSync(file));
+  } catch {
+    const png = new Uint8Array(new Resvg(svg).render().asPng());
+    mkdirSync(cacheDir, { recursive: true });
+    // Write then rename, so a cache file is always whole.
+    const partial = `${file}.${process.pid}.tmp`;
+    writeFileSync(partial, png);
+    renameSync(partial, file);
+    return png;
+  }
+}
+
+async function cardSvg({ site, title, footer, theme }: CardInput): Promise<string> {
   const { fonts, family } = fontsFor(`${site}${title}${footer}`);
   const bg = theme.tokens.canvas ?? "#000";
   const fg = theme.tokens.fg ?? "#fff";
@@ -136,10 +157,9 @@ export async function renderCard({
       el("div", { display: "flex", fontSize: 28, color: blend(fg, bg, 0.65) }, footer),
     ],
   );
-  const svg = await satori(tree as unknown as Parameters<typeof satori>[0], {
+  return satori(tree as unknown as Parameters<typeof satori>[0], {
     width: 1200,
     height: 630,
     fonts,
   });
-  return new Uint8Array(new Resvg(svg).render().asPng());
 }

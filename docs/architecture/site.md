@@ -62,6 +62,16 @@ flowchart LR
 4. 目录由 `lib/toc.ts` 的 `tocHtml()` 生成。普通文章通过 `Toc.astro` 输出这段 HTML；加密文章把它放进密文。
 5. 构建完成后 `pagefind --site dist` 建立搜索索引。加密文章不进索引：它没有 `data-pagefind-body`。
 
+### 3.1.1 构建时的缓存
+
+| 缓存 | 位置 | key | 作用 |
+| --- | --- | --- | --- |
+| 渲染结果 | `lib/render.ts`，进程内存 | 文章 id、更新时间、语言、链接形式、内容版本、代码主题 | 同一篇文章、同一个语言版本只渲染一次 |
+| 代码高亮、公式、Mermaid | `@blog/document` 的渲染器，进程内存，最多各 2000 条，超出时淘汰最久没用的 | 代码、语言和主题；公式源码；图表源码 | 一篇文章的中文、英文、RSS 三次渲染共用这些结果，后两次几乎不花时间 |
+| OG 分享图 | `OG_CACHE_DIR`（默认 `apps/site/node_modules/.cache/og`；CI 里是 `.cache/og`，用 actions/cache 恢复） | SVG 的 SHA-256 | 生成 SVG 不到 1 ms，转成 PNG 约 50 ms。标题、主题、字体、卡片设计都没变的分享图，跨构建也不会再画一次 |
+
+OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。要清理的话，直接删掉这个目录。
+
 ### 3.2 加密文章
 
 1. 构建时，`lock()` 把 `LockedBody`（正文 HTML、目录 HTML、字数、阅读时间）序列化后加密：

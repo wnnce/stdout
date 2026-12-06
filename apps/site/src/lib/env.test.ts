@@ -10,6 +10,7 @@ describe("site environment", () => {
       host: "localhost",
       port: 4321,
       allowedHosts: [],
+      ogCacheDir: "/repo/apps/site/node_modules/.cache/og",
     });
   });
 

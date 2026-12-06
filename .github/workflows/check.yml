@@ -34,10 +34,19 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # OG cards are kept by the SHA-256 of their SVG: unchanged cards are not drawn again.
+      - name: Restore rendered OG cards
+        uses: actions/cache@v4
+        with:
+          path: .cache/og
+          key: og-${{ github.sha }}
+          restore-keys: og-
+
       - name: Check
         run: bun run check
         env:
           ENCRYPTION_GROUPS: ${{ secrets.ENCRYPTION_GROUPS }}
+          OG_CACHE_DIR: ${{ github.workspace }}/.cache/og
 
       # Deployment is not decided yet; keep the built site for download meanwhile.
       - name: Upload the built site
