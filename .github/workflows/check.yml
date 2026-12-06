@@ -1,0 +1,48 @@
+name: check
+
+# The same command as local development: format, lint, typecheck, tests, both builds, and the
+# checks on the built site. The browser tests (e2e) need obscura and run only locally.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push supersedes an unfinished run on a branch; every commit on main is checked.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check:
+    name: Format, lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check
+        run: bun run check
+        env:
+          ENCRYPTION_GROUPS: ${{ secrets.ENCRYPTION_GROUPS }}
+
+      # Deployment is not decided yet; keep the built site for download meanwhile.
+      - name: Upload the built site
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: apps/site/dist
+          retention-days: 7

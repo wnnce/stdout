@@ -1,0 +1,33 @@
+{
+  "name": "astro-blog",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --filter @blog/site dev",
+    "studio": "bun run --filter @blog/studio dev",
+    "build": "bun run --filter @blog/site build && bun run --filter @blog/studio build",
+    "typecheck": "tsc --noEmit && bun run --filter @blog/site typecheck",
+    "lint": "biome lint --diagnostic-level=error",
+    "format": "prettier --write .",
+    "formatCheck": "prettier --check .",
+    "test": "bun test",
+    "test:dist": "bun test ./test/build/site.check.ts",
+    "check": "bun run formatCheck && bun run lint && bun run typecheck && bun test && bun run build && bun run test:dist",
+    "e2e": "bun test --timeout 120000 ./e2e/site.e2e.ts ./e2e/studio.e2e.ts"
+  },
+  "devDependencies": {
+    "@astrojs/compiler-rs": "^0.5.3",
+    "@biomejs/biome": "^2.6.10",
+    "@blog/content": "workspace:*",
+    "@blog/document": "workspace:*",
+    "@types/bun": "^1.4.5",
+    "prettier": "^3.10.2",
+    "prettier-plugin-astro": "^1.1.2",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "typescript": "^6"
+  }
+}

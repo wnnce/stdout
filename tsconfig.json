@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "paths": { "@/*": ["./apps/studio/src/client/*"] }
+  },
+  "include": [
+    "packages/**/*.ts",
+    "packages/**/*.tsx",
+    "apps/studio/**/*.ts",
+    "apps/studio/**/*.tsx",
+    "test/**/*.ts",
+    "*.ts"
+  ],
+  "exclude": ["node_modules", "**/dist"]
+}

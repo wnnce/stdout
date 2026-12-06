@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.astro/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+data/
+test-results/
+playwright-report/
+.DS_Store
+
+# Local working notes (see docs/README.md)
+docs/memory/
