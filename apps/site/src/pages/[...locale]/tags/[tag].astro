@@ -35,5 +35,5 @@ const t = translator(locale);
     </span>
     <span class="text-fg-faint">{t("tags.count", { count: tag.posts.length })}</span>
   </h1>
-  <PostList locale={locale} posts={tag.posts} />
+  <PostList locale={locale} posts={tag.posts} hideTag={tag.slug} />
 </Base>

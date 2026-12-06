@@ -112,6 +112,20 @@ describe("reading site", () => {
     );
     expect(titles.some((t) => t.includes("你好，世界"))).toBe(true);
     expect(titles.some((t) => t.includes("只给朋友看的一篇"))).toBe(true);
+    // Each row: the summary when there is one (never for a locked post), and linked tags.
+    const rows = await page.evaluate<
+      { title: string; summary: string | null; tags: string[] }[]
+    >(`[...document.querySelectorAll('[data-post-row]')].map((row) => ({
+      title: row.querySelector('a[href^="/posts/"]').textContent.trim(),
+      summary: row.querySelector('[data-post-summary]')?.textContent.trim() ?? null,
+      tags: [...row.querySelectorAll('[data-post-tags] a')].map((a) => a.getAttribute('href')),
+    }))`);
+    const hello = rows.find((row) => row.title.includes("你好，世界"));
+    expect(hello?.summary).toBeTruthy();
+    expect(hello?.tags).toContain("/tags/博客");
+    const locked = rows.find((row) => row.title.includes("只给朋友看的一篇"));
+    expect(locked?.summary).toBeNull();
+    expect(locked?.tags.length).toBeGreaterThan(0);
     expect(await page.evaluate("!!document.querySelector('[data-heatmap-scroll]')")).toBe(true);
     expect(
       await page.evaluate("document.querySelectorAll('.heatmap-day[title]').length"),

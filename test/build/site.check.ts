@@ -60,7 +60,9 @@ describe("built site", () => {
     }
     const leaks: string[] = [];
     for (const post of locked) {
-      const lines = plainText(post.doc)
+      // The summary is part of what the password protects too.
+      const lines = [plainText(post.doc), post.summary]
+        .join("\n")
         .split("\n")
         .map((line) => line.trim())
         .filter((line) => line.length >= 6);

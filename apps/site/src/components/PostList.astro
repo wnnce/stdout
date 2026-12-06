@@ -1,6 +1,6 @@
 ---
 import type { Post } from "@blog/content";
-import { groupBy } from "@blog/content";
+import { groupBy, tagSlug } from "@blog/content";
 import { type Locale, translator } from "../i18n/messages";
 import { localePath } from "../i18n/routing";
 import { getContent } from "../lib/content";
@@ -11,9 +11,11 @@ interface Props {
   posts: Post[];
   /** Group under year headings (archive style). */
   byYear?: boolean;
+  /** The slug of the tag a tag page lists: every post has it, so it is not repeated. */
+  hideTag?: string;
 }
 
-const { locale, posts, byYear = true } = Astro.props;
+const { locale, posts, byYear = true, hideTag } = Astro.props;
 const t = translator(locale);
 const { site } = await getContent();
 const year = (post: Post) =>
@@ -27,29 +29,57 @@ const groups = byYear ? groupBy(posts, year) : [{ key: "", items: posts }];
   <section>
     {group.key && <h2 class="section-title">{group.key}</h2>}
     <ul class="flex flex-col">
-      {group.items.map((post) => (
-        <li>
-          <a
-            href={localePath(locale, `/posts/${post.slug}`)}
-            class="group flex items-baseline gap-4 rounded-md py-2 transition-colors"
-          >
+      {group.items.map((post) => {
+        // A locked post's summary is part of what the password protects, as on its page.
+        const summary = post.encryption ? "" : post.summary;
+        const tags = post.tags.filter((tag) => tagSlug(tag) !== hideTag);
+        return (
+          <li class="flex items-baseline gap-4 py-2" data-post-row>
             <time
               datetime={post.publishedAt}
               class="shrink-0 font-mono text-small text-fg-faint tabular-nums"
             >
               {monthDay(post.publishedAt, site.timezone)}
             </time>
-            <span class="min-w-0 flex-1 text-fg transition-colors group-hover:text-accent">
-              {post.title}
-            </span>
-            {post.encryption && (
-              <span class="shrink-0 font-mono text-caption text-yellow-text">
-                [{t("encrypted.badge")}]
-              </span>
-            )}
-          </a>
-        </li>
-      ))}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-baseline gap-3">
+                <a
+                  href={localePath(locale, `/posts/${post.slug}`)}
+                  class="min-w-0 text-fg transition-colors hover:text-accent"
+                >
+                  {post.title}
+                </a>
+                {post.encryption && (
+                  <span class="shrink-0 font-mono text-caption text-yellow-text">
+                    [{t("encrypted.badge")}]
+                  </span>
+                )}
+              </div>
+              {(summary || tags.length > 0) && (
+                <div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-small text-fg-faint">
+                  {summary && (
+                    <p class="min-w-0 basis-full truncate sm:basis-0 sm:grow" data-post-summary>
+                      {summary}
+                    </p>
+                  )}
+                  {tags.length > 0 && (
+                    <span class="flex shrink-0 flex-wrap gap-x-2 font-mono" data-post-tags>
+                      {tags.map((tag) => (
+                        <a
+                          href={localePath(locale, `/tags/${tagSlug(tag)}`)}
+                          class="transition-colors hover:text-accent"
+                        >
+                          #{tag}
+                        </a>
+                      ))}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   </section>
 ))}
