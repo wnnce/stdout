@@ -1,11 +1,4 @@
-interface ThemeConfig {
-  mode: "single" | "select" | "light-dark-auto";
-  fallback: string;
-  ids: string[];
-  types: Record<string, "light" | "dark">;
-  light: string;
-  dark: string;
-}
+import type { ThemeConfig } from "./contracts";
 
 declare global {
   interface Window {
@@ -22,6 +15,16 @@ function save(value: string | null): void {
   } catch {
     // Private mode: the choice lasts for this page only.
   }
+}
+
+/** The order the light/dark toggle cycles through. */
+const CHOICES = ["auto", "light", "dark"] as const;
+export type ThemeChoice = (typeof CHOICES)[number];
+
+/** The toggle's next choice: auto → light → dark → auto. Anything unknown starts over. */
+export function nextChoice(current: string | undefined): ThemeChoice {
+  const index = CHOICES.indexOf(current as ThemeChoice);
+  return CHOICES[(index + 1) % CHOICES.length] ?? "auto";
 }
 
 /** Applies a theme id and tells listeners (Giscus) about it. */
@@ -55,11 +58,9 @@ export function setupTheme(): void {
   const resolve = (choice: string) =>
     choice === "dark" || (choice === "auto" && media.matches) ? config.dark : config.light;
   for (const toggle of toggles) {
-    // auto → light → dark → auto; the icons and labels follow `data-theme-choice` via CSS.
+    // The icons and labels follow `data-theme-choice` via CSS.
     toggle.addEventListener("click", () => {
-      const order = ["auto", "light", "dark"];
-      const current = root.dataset.themeChoice ?? "auto";
-      const next = order[(order.indexOf(current) + 1) % order.length] ?? "auto";
+      const next = nextChoice(root.dataset.themeChoice ?? "auto");
       root.dataset.themeChoice = next;
       save(next === "auto" ? null : next);
       applyTheme(resolve(next));

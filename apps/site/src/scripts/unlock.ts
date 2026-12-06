@@ -6,18 +6,17 @@ import {
   isPayload,
   toBase64,
 } from "@blog/crypto";
+import type { LockedBody } from "./contracts";
 import { enhanceCode } from "./copy";
 import { setupToc } from "./toc";
 import { enhanceZoom } from "./zoom";
 
-interface Body {
-  html: string;
-  toc: { id: string; level: number; text: string }[];
-  wordCount: number;
-  readingMinutes: number;
-}
-
 const keyName = (group: string) => `blog-key:${group}`;
+
+/** The decrypted body. AES-GCM authenticated it, so it is what our own build wrote. */
+function parseBody(text: string): LockedBody {
+  return JSON.parse(text) as LockedBody;
+}
 
 function remembered(group: string): Uint8Array<ArrayBuffer> | null {
   try {
@@ -44,40 +43,14 @@ function forget(): void {
   } catch {}
 }
 
-function buildToc(root: HTMLElement, body: Body): void {
-  const slot = document.querySelector<HTMLElement>("[data-toc-slot]");
-  if (!slot || body.toc.length < 2) return;
-  const top = Math.min(...body.toc.map((entry) => entry.level));
-  const nav = document.createElement("nav");
-  nav.dataset.toc = "";
-  nav.className = "toc";
-  nav.setAttribute("aria-label", root.dataset.tocLabel ?? "");
-  const title = document.createElement("p");
-  title.className = "mb-2 font-mono text-caption text-fg-faint";
-  title.textContent = root.dataset.tocLabel ?? "";
-  const list = document.createElement("ul");
-  list.className = "flex flex-col gap-1 border-l border-border-subtle text-small";
-  for (const entry of body.toc) {
-    const item = document.createElement("li");
-    item.style.paddingLeft = `${(entry.level - top) * 0.75 + 0.75}rem`;
-    const link = document.createElement("a");
-    link.href = `#${entry.id}`;
-    link.textContent = entry.text;
-    link.className =
-      "-ml-px block border-l border-transparent py-0.5 pl-3 text-fg-faint transition-colors hover:text-fg aria-[current=true]:border-accent aria-[current=true]:text-accent";
-    item.append(link);
-    list.append(item);
-  }
-  nav.append(title, list);
-  slot.replaceChildren(nav);
-}
-
-function show(root: HTMLElement, body: Body): void {
+function show(root: HTMLElement, body: LockedBody): void {
   root.querySelector("[data-unlock-form]")?.remove();
   const content = root.querySelector<HTMLElement>("[data-locked-content]");
   if (!content) return;
   // The HTML was rendered by our own renderer at build time and is authenticated by AES-GCM.
   content.innerHTML = body.html;
+  const tocSlot = document.querySelector<HTMLElement>("[data-toc-slot]");
+  if (tocSlot) tocSlot.innerHTML = body.tocHtml;
   const words = document.querySelector<HTMLElement>("[data-word-count]");
   if (words)
     words.textContent = (root.dataset.words ?? "").replace("{count}", String(body.wordCount));
@@ -90,7 +63,6 @@ function show(root: HTMLElement, body: Body): void {
   }
   const forgetButton = root.querySelector<HTMLButtonElement>("[data-forget]");
   if (forgetButton) forgetButton.hidden = false;
-  buildToc(root, body);
   enhanceCode(content);
   enhanceZoom(content);
   setupToc();
@@ -114,7 +86,7 @@ export async function setupUnlock(): Promise<void> {
   const saved = remembered(payload.group);
   if (saved) {
     const text = await decryptWithKey(payload, saved).catch(() => null);
-    if (text) return show(root, JSON.parse(text) as Body);
+    if (text) return show(root, parseBody(text));
   }
 
   const form = root.querySelector<HTMLFormElement>("[data-unlock-form]");
@@ -135,6 +107,6 @@ export async function setupUnlock(): Promise<void> {
       return;
     }
     remember(payload.group, opened.groupKey);
-    show(root, JSON.parse(opened.plaintext) as Body);
+    show(root, parseBody(opened.plaintext));
   });
 }

@@ -18,7 +18,6 @@ const json = JSON.stringify(payload).replace(/</g, "\\u003c");
   data-locked
   data-words={t("post.words", { count: "{count}" })}
   data-minutes={t("post.readingTime", { minutes: "{minutes}" })}
-  data-toc-label={t("post.toc")}
 >
   <script type="application/json" data-payload set:html={json} />
   <form

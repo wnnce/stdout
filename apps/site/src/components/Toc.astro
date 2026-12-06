@@ -1,6 +1,7 @@
 ---
 import type { TocEntry } from "@blog/document";
 import { type Locale, translator } from "../i18n/messages";
+import { tocHtml } from "../lib/toc";
 
 interface Props {
   locale: Locale;
@@ -9,23 +10,6 @@ interface Props {
 
 const { locale, toc } = Astro.props;
 const t = translator(locale);
-const top = Math.min(...toc.map((entry) => entry.level));
 ---
 
-{toc.length > 1 && (
-  <nav aria-label={t("post.toc")} data-toc class="toc">
-    <p class="mb-2 font-mono text-caption text-fg-faint">{t("post.toc")}</p>
-    <ul class="flex flex-col gap-1 border-l border-border-subtle text-small">
-      {toc.map((entry) => (
-        <li style={`padding-left: ${(entry.level - top) * 0.75 + 0.75}rem`}>
-          <a
-            href={`#${entry.id}`}
-            class="-ml-px block border-l border-transparent py-0.5 pl-3 text-fg-faint transition-colors hover:text-fg aria-[current=true]:border-accent aria-[current=true]:text-accent"
-          >
-            {entry.text}
-          </a>
-        </li>
-      ))}
-    </ul>
-  </nav>
-)}
+<Fragment set:html={tocHtml(toc, t("post.toc"))} />

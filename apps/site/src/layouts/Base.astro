@@ -9,6 +9,7 @@ import { HTML_LANG, type Locale } from "../i18n/messages";
 import { getContent, getThemes } from "../lib/content";
 import { absolute, alternates } from "../lib/seo";
 import { themeCss } from "@blog/document/themes";
+import type { ThemeConfig } from "../scripts/contracts";
 
 interface Props {
   locale: Locale;
@@ -33,13 +34,15 @@ const pageDescription = description || site.description;
 const canonical = absolute(site, path);
 const ogImage = image ?? absolute(site, "/og/site.png");
 
-const themeConfig = {
+// light-dark-auto lists exactly a light and a dark theme (checked by the site schema).
+const [light = site.themes.default, dark = light] = site.themes.include;
+const themeConfig: ThemeConfig = {
   mode: site.themes.mode,
   fallback: site.themes.default,
   ids: themes.map((theme) => theme.id),
   types: Object.fromEntries(themes.map((theme) => [theme.id, theme.type])),
-  light: site.themes.include[0],
-  dark: site.themes.include[1] ?? site.themes.include[0],
+  light,
+  dark,
 };
 const defaultType = themeConfig.types[site.themes.default] ?? "light";
 ---

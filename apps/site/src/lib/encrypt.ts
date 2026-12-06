@@ -13,6 +13,7 @@ import {
   PBKDF2_ITERATIONS,
 } from "@blog/crypto";
 import { z } from "zod";
+import type { LockedBody } from "../scripts/contracts";
 
 /**
  * Used when a group has no password and `BLOG_DEV_PASSWORDS=1` is set (only the `dev` script
@@ -71,14 +72,6 @@ function groupKeys(site: Site, group: string) {
     keys.set(group, entry);
   }
   return entry;
-}
-
-/** What an unlocked page receives. */
-export interface LockedBody {
-  html: string;
-  toc: { id: string; level: number; text: string }[];
-  wordCount: number;
-  readingMinutes: number;
 }
 
 export async function lock(site: Site, group: string, body: LockedBody): Promise<EncryptedPayload> {

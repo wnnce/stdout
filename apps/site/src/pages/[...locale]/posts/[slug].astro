@@ -12,6 +12,7 @@ import Base from "../../../layouts/Base.astro";
 import { getContent } from "../../../lib/content";
 import { lock } from "../../../lib/encrypt";
 import { render } from "../../../lib/render";
+import { tocHtml } from "../../../lib/toc";
 import { absolute, postJsonLd } from "../../../lib/seo";
 
 export const getStaticPaths = (async () => {
@@ -42,7 +43,7 @@ const payload =
   locked && post.encryption
     ? await lock(site, post.encryption.group, {
         html: rendered.html,
-        toc: rendered.toc,
+        tocHtml: tocHtml(rendered.toc, t("post.toc")),
         wordCount: rendered.wordCount,
         readingMinutes: rendered.readingMinutes,
       })
