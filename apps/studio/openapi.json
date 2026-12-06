@@ -341,6 +341,40 @@
           "doc"
         ]
       },
+      "AuthSession": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "github",
+              "off"
+            ]
+          },
+          "user": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "login": {
+                "type": "string"
+              },
+              "githubId": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "login",
+              "githubId"
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "user"
+        ]
+      },
       "SiteFile": {
         "type": "object",
         "properties": {
@@ -824,6 +858,56 @@
     "parameters": {}
   },
   "paths": {
+    "/api/auth/callback": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Where GitHub sends the browser back after authorizing",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "code",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "state",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "error",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "To the page that asked for login, or /login?error=…",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "required": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notes": {
       "post": {
         "tags": [
@@ -1695,6 +1779,26 @@
         }
       }
     },
+    "/api/auth/session": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Whether login is on, and who is logged in",
+        "responses": {
+          "200": {
+            "description": "The login state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSession"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/site": {
       "get": {
         "tags": [
@@ -1954,6 +2058,64 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Start logging in with GitHub (a page navigation, not a fetch)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "required": false,
+            "name": "next",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "To GitHub, or to `next` when login is off",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "required": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout-everywhere": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "End every session, on every device",
+        "responses": {
+          "204": {
+            "description": "Done, no body"
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "End this browser's session",
+        "responses": {
+          "204": {
+            "description": "Done, no body"
           }
         }
       }

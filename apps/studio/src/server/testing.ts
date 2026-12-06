@@ -12,7 +12,9 @@ import { openDb } from "./platform/db/client";
 import { Drafts } from "./platform/drafts";
 import { Logger } from "./platform/logger";
 import type { MediaStorage } from "./platform/media/s3";
+import { Sessions } from "./platform/sessions";
 import { AboutService } from "./services/about";
+import { AuthService, type AuthServiceDeps } from "./services/auth";
 import { ContentCatalog } from "./services/catalog";
 import { MediaService } from "./services/media";
 import { NoteService } from "./services/notes";
@@ -75,7 +77,13 @@ export const silentLogger = () => new Logger({ sink: () => {} });
  */
 export function createStudio(
   root: string,
-  options: { now?: Clock; storage?: MediaStorage | null; store?: ContentStore } = {},
+  options: {
+    now?: Clock;
+    storage?: MediaStorage | null;
+    store?: ContentStore;
+    /** The GitHub login; without it, STUDIO_AUTH=off. */
+    github?: AuthServiceDeps["github"];
+  } = {},
 ) {
   const now = options.now ?? steppingClock();
   const store = options.store ?? new LocalStore(root, true);
@@ -86,8 +94,15 @@ export function createStudio(
   const settings = new SettingsService({ store });
   const catalog = new ContentCatalog({ store, index });
   const references = new ReferenceService({ catalog });
+  const auth = new AuthService({
+    sessions: new Sessions(db),
+    github: options.github ?? null,
+    now,
+    logger,
+  });
   const media = new MediaService({ storage: options.storage ?? null, prefix: "media", now });
   return {
+    auth,
     store,
     drafts,
     logger,
@@ -106,5 +121,5 @@ export type TestStudio = ReturnType<typeof createStudio>;
 
 /** The HTTP app over `studio`, accepting the host `studio.test`. */
 export function createTestApp(studio: TestStudio) {
-  return createApp({ ...studio, hosts: ["studio.test"] });
+  return createApp({ ...studio, https: false, hosts: ["studio.test"] });
 }

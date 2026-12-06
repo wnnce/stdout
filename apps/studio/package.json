@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun run --parallel dev:server dev:client",
-    "dev:server": "bun --watch src/server/main.ts",
+    "dev:server": "STUDIO_AUTH=off bun --watch src/server/main.ts",
     "dev:client": "vite",
     "build": "vite build",
     "start": "NODE_ENV=production bun src/server/main.ts",

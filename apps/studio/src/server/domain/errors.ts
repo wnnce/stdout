@@ -1,11 +1,14 @@
 import type { z } from "zod";
 
-export type HttpErrorStatus = 400 | 403 | 404 | 409 | 500 | 503;
+export type HttpErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503;
 
 /** Machine-readable error codes; the client tells failures apart by these, never by message. */
 export const ErrorCode = {
   VALIDATION_ERROR: "validation_error",
+  /** No valid session: the client sends the author to the login page. */
+  UNAUTHORIZED: "unauthorized",
   FORBIDDEN: "forbidden",
+  TOO_MANY_REQUESTS: "too_many_requests",
   NOT_FOUND: "not_found",
   CONFLICT: "conflict",
   INTERNAL_ERROR: "internal_error",
@@ -24,6 +27,10 @@ export const ErrorCode = {
   MEDIA_DISABLED: "media_disabled",
   /** Published content may reference only published posts. */
   UNPUBLISHED_REFERENCE: "unpublished_reference",
+  /** A GitHub account other than the configured one tried to log in. */
+  LOGIN_NOT_ALLOWED: "login_not_allowed",
+  /** The login with GitHub did not complete (state mismatch, code exchange failed, ...). */
+  LOGIN_FAILED: "login_failed",
 } as const;
 
 export type ErrorCodeValue = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -47,6 +54,18 @@ export class AppError extends Error {
 export class ValidationError extends AppError {
   constructor(message: string, code: ErrorCodeValue = ErrorCode.VALIDATION_ERROR) {
     super(400, code, message);
+  }
+}
+
+export class UnauthorizedError extends AppError {
+  constructor(message: string, code: ErrorCodeValue = ErrorCode.UNAUTHORIZED) {
+    super(401, code, message);
+  }
+}
+
+export class TooManyRequestsError extends AppError {
+  constructor(message: string, code: ErrorCodeValue = ErrorCode.TOO_MANY_REQUESTS) {
+    super(429, code, message);
   }
 }
 

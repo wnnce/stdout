@@ -12,10 +12,13 @@ import { GitHubStore } from "./platform/content/github";
 import { LocalStore } from "./platform/content/local";
 import type { ContentStore } from "./platform/content/types";
 import { openDb } from "./platform/db/client";
+import { GitHubOAuth } from "./platform/github-oauth";
 import { Drafts } from "./platform/drafts";
 import { Logger } from "./platform/logger";
 import { S3Storage } from "./platform/media/s3";
+import { Sessions } from "./platform/sessions";
 import { AboutService } from "./services/about";
+import { AuthService, type AuthServiceDeps } from "./services/auth";
 import { ContentCatalog } from "./services/catalog";
 import { MediaService } from "./services/media";
 import { NoteService } from "./services/notes";
@@ -56,6 +59,26 @@ const storage =
       })
     : null;
 
+/** The GitHub login, when STUDIO_AUTH=github (`parseEnv` has checked its settings are there). */
+function githubLogin(): AuthServiceDeps["github"] {
+  const clientId = env.GITHUB_OAUTH_CLIENT_ID;
+  const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
+  const allowedUserId = env.STUDIO_GITHUB_USER_ID;
+  const publicUrl = env.STUDIO_PUBLIC_URL;
+  if (env.STUDIO_AUTH !== "github") return null;
+  if (!clientId || !clientSecret || !allowedUserId || !publicUrl) {
+    throw new Error("STUDIO_AUTH=github is missing its settings");
+  }
+  const oauth = new GitHubOAuth({
+    clientId,
+    clientSecret,
+    githubUrl: env.GITHUB_URL,
+    apiUrl: env.GITHUB_API_URL,
+  });
+  return { oauth, allowedUserId, publicUrl };
+}
+
+const auth = new AuthService({ sessions: new Sessions(db), github: githubLogin(), now, logger });
 const drafts = new Drafts(db, now);
 const index = new ContentIndex({ db, store, logger });
 const settings = new SettingsService({ store });
@@ -68,8 +91,12 @@ const names = [env.HOST, ...env.ALLOWED_HOSTS.split(",")].map((h) => h.trim()).f
 // In development the browser talks to the Vite server on :5173, which proxies /api here.
 const ports = env.NODE_ENV === "development" ? [port, 5173] : [port];
 const hosts = names.flatMap((name) => [name, ...ports.map((p) => `${name}:${p}`)]);
+// Requests through the public URL (a tunnel or proxy) carry its host.
+if (env.STUDIO_PUBLIC_URL) hosts.push(new URL(env.STUDIO_PUBLIC_URL).host);
 
 const app = createApp({
+  auth,
+  https: env.STUDIO_PUBLIC_URL?.startsWith("https:") ?? false,
   posts: new PostService({ store, drafts, catalog, references, settings, now }),
   notes: new NoteService({ store, catalog, references, settings, now }),
   about: new AboutService({ store, drafts, references, now }),
@@ -85,7 +112,11 @@ const app = createApp({
 if (env.NODE_ENV === "production") serveClient(app, resolve(import.meta.dir, "../../dist"));
 
 Bun.serve({ hostname: env.HOST, port, fetch: app.fetch, maxRequestBodySize: 12 * 1024 * 1024 });
+if (auth.mode === "off") {
+  logger.warn("login is off: use the studio on a trusted network only", { auth: auth.mode });
+}
 logger.info("studio started", {
+  auth: auth.mode,
   url: `http://${env.HOST}:${port}`,
   content: target.store,
   repo: target.repo,

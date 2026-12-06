@@ -29,3 +29,19 @@ export const contentIndex = sqliteTable("content_index", {
   /** JSON: the summary for this kind of file. */
   data: text("data").notNull(),
 });
+
+/**
+ * Login sessions (STUDIO_AUTH=github). Only a hash of each token is stored: the database alone
+ * does not let anyone in. `expiresAt` slides with use, up to 90 days after `createdAt`.
+ */
+export const sessions = sqliteTable("sessions", {
+  /** SHA-256 of the session token, hex. */
+  tokenHash: text("token_hash").primaryKey(),
+  githubId: integer("github_id").notNull(),
+  login: text("login").notNull(),
+  createdAt: integer("created_at").notNull(),
+  renewedAt: integer("renewed_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+});
+
+export type SessionRow = typeof sessions.$inferSelect;

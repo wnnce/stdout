@@ -35,6 +35,22 @@ const schema = z
     MEDIA_BASE_URL: z.url().optional(),
     /** Path prefix inside the bucket. */
     S3_PREFIX: z.string().default("media"),
+
+    /**
+     * Login. "github": only the GitHub account STUDIO_GITHUB_USER_ID may use the studio. "off":
+     * no login, for a trusted network only. Required in production, so it is always a choice.
+     */
+    STUDIO_AUTH: z.enum(["github", "off"]).optional(),
+    /** The studio's public origin, e.g. https://studio.example.com; the OAuth callback is under it. */
+    STUDIO_PUBLIC_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /** The numeric id of the one GitHub account allowed in (ids, unlike logins, never change). */
+    STUDIO_GITHUB_USER_ID: z.coerce.number().int().positive().optional(),
+    /** A GitHub OAuth App whose callback URL is STUDIO_PUBLIC_URL + /api/auth/callback. */
+    GITHUB_OAUTH_CLIENT_ID: z.string().optional(),
+    GITHUB_OAUTH_CLIENT_SECRET: z.string().optional(),
+    /** GitHub's web and API origins (another value only for GitHub Enterprise or tests). */
+    GITHUB_URL: z.url().default("https://github.com"),
+    GITHUB_API_URL: z.url().default("https://api.github.com"),
   })
   .superRefine((env, ctx) => {
     if (env.CONTENT_STORE === "github" && (!env.GITHUB_TOKEN || !env.GITHUB_REPO)) {
@@ -42,6 +58,25 @@ const schema = z
         code: "custom",
         message: "CONTENT_STORE=github needs GITHUB_TOKEN and GITHUB_REPO",
       });
+    }
+    if (env.NODE_ENV === "production" && !env.STUDIO_AUTH) {
+      ctx.addIssue({
+        code: "custom",
+        message: "STUDIO_AUTH must be set in production: github, or off on a trusted network only",
+      });
+    }
+    if (env.STUDIO_AUTH === "github") {
+      const missing = (
+        [
+          "STUDIO_PUBLIC_URL",
+          "STUDIO_GITHUB_USER_ID",
+          "GITHUB_OAUTH_CLIENT_ID",
+          "GITHUB_OAUTH_CLIENT_SECRET",
+        ] as const
+      ).filter((key) => !env[key]);
+      if (missing.length > 0) {
+        ctx.addIssue({ code: "custom", message: `STUDIO_AUTH=github needs ${missing.join(", ")}` });
+      }
     }
   });
 

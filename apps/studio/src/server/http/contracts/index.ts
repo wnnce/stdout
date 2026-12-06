@@ -1,4 +1,5 @@
 export * from "./about";
+export * from "./auth";
 export * from "./media";
 export * from "./notes";
 export * from "./posts";

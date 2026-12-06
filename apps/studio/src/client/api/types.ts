@@ -21,3 +21,4 @@ export type Notices = Schemas["Notices"];
 export type ReferableItem = Schemas["ReferableItem"];
 export type ResolvedReference = Schemas["ResolvedReference"];
 export type Backlink = Schemas["Backlink"];
+export type AuthSession = Schemas["AuthSession"];

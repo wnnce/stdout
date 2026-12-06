@@ -2,8 +2,8 @@ import type { MiddlewareHandler } from "hono";
 import { ErrorCode } from "../domain/errors";
 
 /**
- * The studio has no login: it listens only on the Tailscale address. Two checks still matter
- * because a browser on the tailnet also visits other sites:
+ * Checks every API request passes, with or without login (`session.ts` comes after), because
+ * the author's browser also visits other sites:
  *   - Host must be one of ours (stops DNS rebinding);
  *   - browsers send Origin on writes, and it must be one of our hosts too;
  *   - writes need the `X-Studio: 1` header, which a cross-site page cannot send without a CORS

@@ -33,6 +33,7 @@ export async function unwrap<R extends { data?: unknown; error?: unknown; respon
     throw new ApiError("无法连接 studio 服务", 0);
   }
   const { data, error, response } = result;
+  if (response.status === 401) sendToLogin();
   if (error !== undefined || !response.ok) {
     const body = (error ?? {}) as { error?: string; message?: string };
     throw new ApiError(
@@ -42,6 +43,16 @@ export async function unwrap<R extends { data?: unknown; error?: unknown; respon
     );
   }
   return data as Data<R>;
+}
+
+/** The login page's address, coming back to the current page afterwards. */
+export function loginPath(): string {
+  return `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+}
+
+/** No session (STUDIO_AUTH=github): leave for the login page, unless already there. */
+function sendToLogin(): void {
+  if (location.pathname !== "/login") location.assign(loginPath());
 }
 
 /** The message to show for any failure. */

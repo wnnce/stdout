@@ -1,10 +1,13 @@
 import { FileText, Info, Link2, Megaphone, Moon, NotebookPen, Settings, Sun } from "lucide-react";
 import { useState } from "react";
+import { AccountStatus, LoginOffBanner } from "./components/AccountStatus";
 import { DeployStatus } from "./components/DeployStatus";
 import { cn } from "./lib/cn";
 import { Link, match, usePath } from "./lib/router";
+import { useSession } from "./lib/useSession";
 import { AboutPage } from "./pages/AboutPage";
 import { LinksPage } from "./pages/LinksPage";
+import { LoginPage } from "./pages/LoginPage";
 import { NotesPage } from "./pages/NotesPage";
 import { NoticesPage } from "./pages/NoticesPage";
 import { PostEditPage } from "./pages/PostEditPage";
@@ -70,7 +73,30 @@ function Page({ path }: { path: string }) {
 
 export function App() {
   const path = usePath();
+  if (path.split("?")[0] === "/login") return <LoginPage />;
+  return <Shell path={path} />;
+}
+
+function Shell({ path }: { path: string }) {
+  const session = useSession();
   const editing = match("/posts/:id", path) !== null;
+  return (
+    <>
+      <LoginOffBanner session={session} />
+      <Layout path={path} editing={editing} session={session} />
+    </>
+  );
+}
+
+function Layout({
+  path,
+  editing,
+  session,
+}: {
+  path: string;
+  editing: boolean;
+  session: ReturnType<typeof useSession>;
+}) {
   return (
     <div className="flex min-h-dvh">
       <nav
@@ -98,6 +124,7 @@ export function App() {
           );
         })}
         <div className="mt-auto space-y-2 border-t border-border-subtle pt-3">
+          <AccountStatus session={session} />
           <DeployStatus />
           <ThemeToggle />
         </div>

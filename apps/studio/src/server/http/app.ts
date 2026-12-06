@@ -2,6 +2,7 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { Logger } from "../platform/logger";
 import type { AboutService } from "../services/about";
+import type { AuthService } from "../services/auth";
 import type { MediaService } from "../services/media";
 import type { NoteService } from "../services/notes";
 import type { PostService } from "../services/posts";
@@ -12,13 +13,19 @@ import type { StatusService } from "../services/status";
 import { studioGuard } from "./guard";
 import { API_PREFIX, createOpenAPIApp, handleError, openAPIDocument } from "./openapi";
 import { createAboutRouter } from "./routes/about";
+import { createAuthRouter } from "./routes/auth";
 import { createNoteRouter } from "./routes/notes";
 import { createPostRouter } from "./routes/posts";
 import { createReferenceRouter } from "./routes/references";
 import { createSettingsRouter } from "./routes/settings";
 import { createSystemRouter } from "./routes/system";
+import { securityHeaders } from "./security";
+import { requireSession } from "./session";
 
 export interface AppDeps {
+  readonly auth: AuthService;
+  /** Cookies are Secure, and HSTS is sent, when the studio's public URL is https. */
+  readonly https: boolean;
   readonly posts: PostService;
   readonly notes: NoteService;
   readonly about: AboutService;
@@ -35,9 +42,13 @@ export interface AppDeps {
 export function createApp(deps: AppDeps): OpenAPIHono {
   const app = createOpenAPIApp();
   app.onError((err, c) => handleError(err, c, deps.logger));
+  const cookies = { secure: deps.https };
+  app.use("*", securityHeaders({ https: deps.https }));
   app.use(`${API_PREFIX}/*`, studioGuard(deps.hosts));
+  app.use(`${API_PREFIX}/*`, requireSession(deps.auth, cookies));
 
   const api = createOpenAPIApp();
+  api.route("/", createAuthRouter({ auth: deps.auth, cookies }));
   api.route("/", createPostRouter(deps));
   api.route("/", createReferenceRouter(deps));
   api.route("/", createNoteRouter(deps));

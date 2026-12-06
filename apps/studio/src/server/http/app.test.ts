@@ -142,6 +142,7 @@ describe("studio API", () => {
     const studio = createStudio(root);
     const app = createApp({
       ...studio,
+      https: false,
       hosts: ["studio.test"],
       preview: {
         render: async () => {

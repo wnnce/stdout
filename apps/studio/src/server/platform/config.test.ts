@@ -1,0 +1,26 @@
+import { describe, expect, test } from "bun:test";
+import { parseEnv } from "./config";
+
+const github = {
+  STUDIO_AUTH: "github",
+  STUDIO_PUBLIC_URL: "https://studio.test",
+  STUDIO_GITHUB_USER_ID: "42",
+  GITHUB_OAUTH_CLIENT_ID: "client",
+  GITHUB_OAUTH_CLIENT_SECRET: "secret",
+};
+
+describe("config", () => {
+  test("production must choose its login explicitly", () => {
+    expect(() => parseEnv({ NODE_ENV: "production" })).toThrow("STUDIO_AUTH must be set");
+    expect(parseEnv({ NODE_ENV: "production", STUDIO_AUTH: "off" }).STUDIO_AUTH).toBe("off");
+    expect(parseEnv({}).STUDIO_AUTH).toBeUndefined();
+  });
+
+  test("GitHub login needs every one of its settings", () => {
+    expect(parseEnv({ NODE_ENV: "production", ...github }).STUDIO_GITHUB_USER_ID).toBe(42);
+    expect(() => parseEnv({ ...github, GITHUB_OAUTH_CLIENT_SECRET: undefined })).toThrow(
+      "GITHUB_OAUTH_CLIENT_SECRET",
+    );
+    expect(() => parseEnv({ ...github, STUDIO_PUBLIC_URL: "ftp://studio.test" })).toThrow();
+  });
+});

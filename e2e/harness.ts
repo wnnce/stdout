@@ -99,6 +99,38 @@ export function fakeS3(): {
   return { url: `http://127.0.0.1:${server.port}`, puts, stop: () => server.stop(true) };
 }
 
+/**
+ * A stand-in for GitHub's OAuth web flow on `localhost` (another site than a studio on
+ * 127.0.0.1, as github.com is in real use): authorizing sends the browser straight back with a
+ * code for the current account, which the token and user endpoints then report.
+ */
+export function fakeGitHubOAuth(): {
+  url: string;
+  account: { id: number; login: string };
+  stop(): void;
+} {
+  const account = { id: 42, login: "author" };
+  const server = Bun.serve({
+    port: 0,
+    hostname: "localhost",
+    fetch(request) {
+      const url = new URL(request.url);
+      if (url.pathname === "/login/oauth/authorize") {
+        const back = new URL(url.searchParams.get("redirect_uri") ?? "");
+        back.searchParams.set("code", `code-${account.id}`);
+        back.searchParams.set("state", url.searchParams.get("state") ?? "");
+        return Response.redirect(back.href, 302);
+      }
+      if (url.pathname === "/login/oauth/access_token") {
+        return Response.json({ access_token: `token-${account.id}`, token_type: "bearer" });
+      }
+      if (url.pathname === "/user") return Response.json({ ...account });
+      return new Response("not found", { status: 404 });
+    },
+  });
+  return { url: `http://localhost:${server.port}`, account, stop: () => server.stop(true) };
+}
+
 export async function waitForHttp(url: string): Promise<void> {
   for (let i = 0; i < 100; i++) {
     try {

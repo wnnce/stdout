@@ -12,13 +12,21 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { type Page, openPage } from "./cdp";
 import { loadContent } from "@blog/content/load";
-import { fakeS3, ROOT, startObscura, tempContentRepo, waitForHttp } from "./harness";
+import {
+  fakeGitHubOAuth,
+  fakeS3,
+  ROOT,
+  startObscura,
+  tempContentRepo,
+  waitForHttp,
+} from "./harness";
 
 const STUDIO = path.join(ROOT, "apps/studio");
 let repo = "";
 let studioUrl = "";
 let page: Page;
 let s3: ReturnType<typeof fakeS3>;
+let github: ReturnType<typeof fakeGitHubOAuth>;
 let studio: ReturnType<typeof Bun.spawn>;
 let browser: { port: number; stop(): void };
 
@@ -31,6 +39,7 @@ beforeAll(async () => {
   if (build.exitCode !== 0) throw new Error(build.stderr.toString());
   repo = await tempContentRepo();
   s3 = fakeS3();
+  github = fakeGitHubOAuth();
   const port = 4400 + Math.floor(Math.random() * 400);
   studioUrl = `http://127.0.0.1:${port}`;
   studio = Bun.spawn(["bun", "src/server/main.ts"], {
@@ -50,11 +59,18 @@ beforeAll(async () => {
       S3_ACCESS_KEY_ID: "AKIDE2E",
       S3_SECRET_ACCESS_KEY: "secret",
       MEDIA_BASE_URL: `${s3.url}/blog`,
+      STUDIO_AUTH: "github",
+      STUDIO_PUBLIC_URL: studioUrl,
+      STUDIO_GITHUB_USER_ID: String(github.account.id),
+      GITHUB_OAUTH_CLIENT_ID: "client",
+      GITHUB_OAUTH_CLIENT_SECRET: "secret",
+      GITHUB_URL: github.url,
+      GITHUB_API_URL: github.url,
     },
     stdout: "ignore",
     stderr: "inherit",
   });
-  await waitForHttp(`${studioUrl}/api/status`);
+  await waitForHttp(`${studioUrl}/api/auth/session`);
   browser = await startObscura();
   page = await openPage(browser.port);
 }, 180_000);
@@ -64,6 +80,7 @@ afterAll(async () => {
   browser?.stop();
   studio?.kill();
   s3?.stop();
+  github?.stop();
   if (repo) await rm(repo, { recursive: true, force: true });
 });
 
@@ -87,6 +104,22 @@ const clickButton = (text: string) =>
   })()`);
 
 describe("studio", () => {
+  test("asks for login, logs in with GitHub, and lands on the page it was going to", async () => {
+    await page.navigate(`${studioUrl}/notes`);
+    await page.waitFor("location.pathname === '/login'");
+    expect(await page.evaluate<string>("location.search")).toBe("?next=%2Fnotes");
+    await page.evaluate(
+      "[...document.querySelectorAll('a')].find((a) => a.textContent.includes('用 GitHub 登录')).click()",
+    );
+    await page.waitFor(
+      "location.pathname === '/notes' && !!document.querySelector('.ProseMirror')",
+    );
+    const session = await page.evaluate<{ user: { login: string } | null }>(
+      "fetch('/api/auth/session').then((r) => r.json())",
+    );
+    expect(session.user?.login).toBe("author");
+  });
+
   test("lists the posts in the repository", async () => {
     await page.navigate(`${studioUrl}/`);
     await page.waitFor(
@@ -252,6 +285,21 @@ describe("studio", () => {
     expect(await dist("index.html")).toContain("e2e blog");
     expect(await dist("notes/index.html")).toContain("e2e 随记");
   }, 180_000);
+
+  test("refuses another GitHub account after logging out", async () => {
+    await page.navigate(`${studioUrl}/`);
+    await page.waitFor("document.body.textContent.includes('退出登录')");
+    await page.evaluate(
+      "fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Studio': '1' } })",
+    );
+    expect(await page.evaluate<number>("fetch('/api/posts').then((r) => r.status)")).toBe(401);
+    github.account.id = 7;
+    github.account.login = "someone";
+    await page.navigate(`${studioUrl}/api/auth/login`);
+    await page.waitFor("location.pathname === '/login' && location.search.includes('error=')");
+    expect(await page.evaluate<string>("location.search")).toBe("?error=login_not_allowed");
+    await page.waitFor("document.body.textContent.includes('这个 GitHub 账号不能登录')");
+  });
 
   test("no script errors", () => {
     expect(page.errors).toEqual([]);
