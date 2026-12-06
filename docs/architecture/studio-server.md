@@ -1,0 +1,104 @@
+# studio 服务端
+
+| 字段 | 值 |
+| --- | --- |
+| **状态** | `Stable` |
+| **对应源码** | `apps/studio/src/server/`, `apps/studio/src/client/api/` |
+| **最后更新** | `2026-12-06` |
+| **相关文档** | [Design 02](../designs/02-studio-server-layering/README.md) · [ADR-0001](../designs/adrs/ADR-0001-studio-api-contracts.md) |
+
+> studio 服务端是跑在 Bun 上的 Hono 应用，只监听 Tailscale 地址，没有登录。它把编辑器里的草稿存在 SQLite，发布时把 `content/` 下的 JSON 文件作为一次 commit 写进内容仓库（GitHub API 或本地目录），图片上传到 S3。代码分为 domain、platform、services、http 四层，由 `main.ts` 组装。
+
+## 1. 职责与边界
+
+- **负责**：
+  - 草稿的保存和冲突检测。
+  - 把内容校验后发布成 commit。
+  - 列出文章和随记，并缓存摘要。
+  - 读写设置文件。
+  - 渲染预览。
+  - 上传图片。
+  - 报告部署状态。
+- **不负责**：
+  - 构建阅读端：CI 在每次 commit 后构建。
+  - 内容格式：由 `@blog/content` 的 schema 定义。
+  - 文档渲染：由 `@blog/document` 负责。
+  - 界面：由 `apps/studio/src/client` 负责，两边只通过 HTTP 交互。
+- **依赖方向**：`http → services → platform → domain`，每层只能依赖更低的层（`test/layers.ts`）。路由和契约不能直接用 `platform`。
+
+| 层 | 内容 | 规则 |
+| --- | --- | --- |
+| `domain/` | `AppError` 和错误码、`Clock`、`postDraftSchema`、`COMMIT_PATTERN`、部署状态 | 不依赖服务端的其他代码 |
+| `platform/` | `config`、`Logger`、`db/`、`Drafts`、`content/`（`ContentStore`、`GitHubStore`、`LocalStore`、`ContentIndex`、`readJson`、`jsonChange`）、`media/s3` | 只有这一层能调用 `fetch`；只有 `logger.ts` 能写 console |
+| `services/` | 每个领域一个服务类，依赖通过一个 `deps` 对象传入 | 业务规则写在这里，不依赖 Hono 也能测试 |
+| `http/` | `guard.ts`、`contracts/`、`routes/`、`openapi.ts`、`app.ts`、`spa.ts` | 一个路由只调用一个服务方法 |
+
+## 2. 核心概念与状态
+
+| 概念 | 说明 | 存储位置 | 维护方 |
+| --- | --- | --- | --- |
+| 草稿 | 编辑器里的副本。键为 `post:<id>` 或 `about`，带 `baseSha`（草稿开始时那个文件的 blob sha）和严格递增的 `updatedAt` | SQLite 表 `drafts` | `Drafts` |
+| 已发布内容 | `content/` 下的 JSON 文件，每次改动是一次 commit | git（GitHub 或本地仓库） | `ContentStore` |
+| 摘要缓存 | 按路径和 blob sha 缓存的文章、随记摘要；删掉表只会让下一次列表变慢 | SQLite 表 `content_index` | `ContentIndex` |
+| blob sha | git 对文件内容的哈希值，两种存储算出来的结果相同，用来检测冲突 | — | `blobSha` |
+
+## 3. 运行流程
+
+```mermaid
+sequenceDiagram
+  participant C as 界面（openapi-fetch）
+  participant H as http（guard → 契约校验 → 路由）
+  participant S as PostService
+  participant D as Drafts（SQLite）
+  participant G as ContentStore
+  C->>H: PUT /api/posts/{id}/draft { post, expectedUpdatedAt }
+  H->>S: saveDraft(id, post, expectedUpdatedAt)
+  S->>D: save(key, post, { expectedUpdatedAt, baseSha })
+  D-->>C: { updatedAt }，或 409 draft_conflict
+  C->>H: POST /api/posts/{id}/publish
+  H->>S: publish(id, message)
+  S->>G: commit([posts/<id>.json], { path: baseSha })
+  G-->>C: { commit }，或 409 content_conflict
+```
+
+### 3.1 主流程
+
+1. `studioGuard` 依次检查 Host、Origin 和写请求的 `X-Studio: 1` 请求头，不通过返回 403 `forbidden`。
+2. 契约校验路径参数、查询参数和请求体，不通过返回 400 `validation_error`。
+3. 路由调用一个服务方法，把结果按契约返回：创建返回 201，没有返回内容的操作返回 204，其他返回 200。
+4. 服务抛出的 `AppError` 由 `handleError` 映射成 `{ error, message }`，状态码用错误自带的；其他错误记录日志后返回 500 `internal_error`。
+
+### 3.2 关键分支
+
+- **第一次编辑已发布的文章**：`saveDraft` 读取当前文件，把它的 sha 记为草稿的 `baseSha`。发布时用这个 sha 检查文件是否在别处被改过。
+- **撤回发布**：删除文件后把草稿的 `baseSha` 设为 null，下次发布会重新创建文件。
+- **恢复旧版本**：把旧版本放进草稿。已有草稿的保留原来的 `baseSha`，没有草稿的用当前文件的 sha。
+- **随记**：没有草稿，每次修改直接是一次 commit。列表按月份从新到旧读取，读满一页就停下。
+
+## 4. 关键约束
+
+1. **一个规则只写在一个地方。** 校验和冲突检测写在服务或 `Drafts` 里，路由里不放业务规则。
+2. **契约是前后端唯一的类型来源。** 改了契约要运行 `bun run generate:api`，`openapi.json` 和 `schema.gen.ts` 要一起提交。
+3. **schema 的名字用 `.meta({ id })` 声明**，不用 `.openapi()`，原因见 Design 02 §5。
+4. **依赖通过构造函数注入。** 时钟（`Clock`）、`fetch`、`Logger` 都可以替换，测试不依赖真实的时间和网络。
+5. **发布前用 `@blog/content` 的 schema 校验。** 草稿可以不完整，发布出去的文件必须能通过阅读端构建时的校验。
+
+## 5. 并发、失败与恢复
+
+- **并发控制**：
+  - 草稿用 `updatedAt` 做乐观锁：编辑器保存时带上它最后看到的值，不一致返回 `draft_conflict`。
+  - 文件用 blob sha 做乐观锁，不一致返回 `content_conflict`，并且什么都不写。
+  - `GitHubStore` 发现分支在提交过程中被推进（422）时，会在新的 head 上重建提交，最多重试三次。
+- **失败处理**：
+  - 内容文件不符合 schema 时返回 400 `invalid_content`，并指出是哪个文件。
+  - 列表里解析失败的文件会被跳过并记录 warn 日志，留给阅读端构建去报错。
+  - 读取部署状态失败只记录日志，徽标不显示。
+- **重启恢复**：服务本身没有需要恢复的状态。草稿在 SQLite 里，已发布的内容在 git 里，摘要缓存可以随时重建。
+
+## 6. 已知限制与历史资料
+
+- **已知限制**：
+  - `GitHubStore` 每次读取都要拉一次整个仓库的文件树。树过大（GitHub 会截断）时会直接报错。
+  - blob 缓存只增不减，没有上限。
+- **相关设计**：[Design 01 §11 和 §15.4](../designs/01-astro-blog/README.md)、[Design 02](../designs/02-studio-server-layering/README.md)
+- **相关决策**：[ADR-0001](../designs/adrs/ADR-0001-studio-api-contracts.md)
