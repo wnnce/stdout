@@ -45,7 +45,7 @@ really spans them.
 | Site build-time helpers | The function in `apps/site/src/lib/` | `apps/site/src/lib/encrypt.test.ts` |
 | Layers, boundaries, token-only styling, i18n keys, content files | The convention tests | `test/*.test.ts` |
 | What the built site contains | `test/build/site.check.ts` after `bun run build` | |
-| Behavior only a browser shows: unlocking, search, theme, the editor | `e2e/*.e2e.ts` through obscura | |
+| Behavior only a browser shows on the site: unlocking, search, theme | `e2e/site.e2e.ts` through obscura | |
 
 A business rule enforced in a service is tested on the service, and once through HTTP when the
 HTTP layer adds something (a status code, an error code, input validation).
@@ -87,8 +87,8 @@ Go through the list that matches the change:
   reaches the built site in plaintext (`site.check.ts`).
 - **Site pages and scripts**: both locales; reader-facing text in `i18n/zh.ts` and `en.ts`;
   browser behavior in `e2e/` only when it cannot be checked on the built HTML.
-- **Studio client**: pure logic (helpers in `lib/`) gets a unit test; UI behavior in `e2e/` through
-  obscura. obscura has no layout and no `IntersectionObserver`, so do not test scrolling there.
+- **Studio client**: pure logic (helpers in `lib/`) gets a unit test. There are no browser tests for
+  the studio; its pages are checked by the author in a browser.
 
 ## Running tests
 

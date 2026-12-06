@@ -58,7 +58,7 @@ implementation notes.
 | `packages/crypto` | Locked posts: AES-GCM + PBKDF2, Web Crypto only (build and browser) |
 | `packages/styles` | Token contract (`theme.css`), `base.css`, `content.css`, `terminal.css` |
 | `test/` | Architecture, convention, content and i18n tests; checks on the built site (`test/build/`) |
-| `e2e/` | Browser tests driven through obscura over CDP |
+| `e2e/` | Browser tests of the reading site, driven through obscura over CDP |
 | `docs/` | Documentation (Chinese); see `docs/README.md` |
 | `.agents/skills/` | `blog-review`, `blog-testing`, `blog-docs`: how to review, test, and document |
 
@@ -221,7 +221,7 @@ bun run e2e           # browser tests (obscura); not part of check
 ```
 
 Before handoff, run every check the change affects (always `bun run check`; `bun run e2e` for
-anything a browser shows: site scripts, studio pages, the editor). Report commands that could not
+what the reading site's browser scripts do). Report commands that could not
 be run. Never claim a check passed unless it was actually executed.
 
 ## Documentation
