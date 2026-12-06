@@ -1,7 +1,7 @@
 /** Rendering a document the way the site does, with the site's default theme. */
 import type { Doc } from "@blog/document";
 import { renderDocument } from "@blog/document/render";
-import { codeThemes, resolveTheme, themeCss } from "@blog/document/themes";
+import { resolveTheme, themeCss } from "@blog/document/themes";
 import type { ContentCatalog } from "./catalog";
 import type { SettingsService } from "./settings";
 
@@ -31,7 +31,6 @@ export class PreviewService {
     // References point to the live site: the preview has no pages of its own.
     const posts = new Map((await this.deps.catalog.posts()).map((post) => [post.id, post]));
     const rendered = await renderDocument(doc, {
-      codeThemes: codeThemes([theme]),
       resolvePost: (id) => {
         const post = posts.get(id);
         return post

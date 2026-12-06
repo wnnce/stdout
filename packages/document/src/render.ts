@@ -7,9 +7,9 @@
  */
 import { renderMermaidSVG } from "beautiful-mermaid";
 import katex from "katex";
-import { createHighlighter, type Highlighter } from "shiki";
 import { LruCache } from "./cache";
-import { CODE_LANGUAGES, DEFAULT_CALLOUT, isBlockColor, isCodeLanguage } from "./constants";
+import { type CodeLanguage, DEFAULT_CALLOUT, isBlockColor, isCodeLanguage } from "./constants";
+import { highlightCode } from "./highlight";
 import { escapeHtml } from "./html";
 import { POST_REF } from "./refs";
 import { countWords, headingSlug, type PostTitle, plainText, readingMinutes } from "./text";
@@ -35,20 +35,10 @@ export interface RenderLabels {
 export type ResolvePost = (id: string) => { title: string; href: string } | null;
 
 export interface RenderOptions {
-  /**
-   * Shiki themes keyed by an id. Each token gets one CSS variable per id (`--shiki-<id>`) and
-   * the page picks the active one, so switching themes never re-renders.
-   */
-  codeThemes?: Record<string, string>;
   labels?: RenderLabels;
   /** Resolves post references; without it every reference renders as unavailable. */
   resolvePost?: ResolvePost;
 }
-
-export const DEFAULT_CODE_THEMES: Record<string, string> = {
-  light: "github-light",
-  dark: "github-dark",
-};
 
 const DEFAULT_LABELS: RenderLabels = {
   copy: "Copy",
@@ -70,30 +60,15 @@ const MERMAID_COLORS = {
   border: "var(--tk-border-strong)",
 };
 
-const highlighters = new Map<string, Promise<Highlighter>>();
-
 /**
- * The expensive parts of a render, which do not depend on the locale or the labels: highlighted
- * code, typeset math, and diagram SVGs. A post is rendered once per locale and once for the feed,
- * and the studio previews the same blocks again and again. Bounded, as the studio runs for long.
+ * The expensive parts of a render, which do not depend on the locale or the labels: typeset math
+ * and diagram SVGs (highlighted code is cached in `highlight.ts`). A post is rendered once per
+ * locale and once for the feed, and the studio previews the same blocks again and again.
+ * Bounded, as the studio runs for long.
  */
 const CACHED_BLOCKS = 2000;
-const highlighted = new LruCache<string>(CACHED_BLOCKS);
 const typeset = new LruCache<string>(CACHED_BLOCKS);
 const diagrams = new LruCache<string | null>(CACHED_BLOCKS);
-
-function getHighlighter(themes: string[]): Promise<Highlighter> {
-  const key = [...themes].sort().join(",");
-  let highlighter = highlighters.get(key);
-  if (!highlighter) {
-    highlighter = createHighlighter({
-      themes,
-      langs: CODE_LANGUAGES.filter((lang) => lang !== "plaintext"),
-    });
-    highlighters.set(key, highlighter);
-  }
-  return highlighter;
-}
 
 // --- escaping and URLs -------------------------------------------------------------------------
 
@@ -136,15 +111,13 @@ function positiveInt(value: unknown): number | null {
 // --- rendering -----------------------------------------------------------------------------------
 
 interface Context {
-  highlighter: Highlighter;
-  codeThemes: Record<string, string>;
+  /** Highlighted code blocks by language and source (`codeKey`). */
+  code: ReadonlyMap<string, string>;
   labels: RenderLabels;
   toc: TocEntry[];
   usedIds: Map<string, number>;
   resolvePost: ResolvePost;
   postTitle: PostTitle;
-  /** Identifies `codeThemes` in cache keys. */
-  themesKey: string;
 }
 
 function renderMarks(node: DocNode, inner: string): string {
@@ -192,21 +165,20 @@ function renderChildren(node: DocNode, ctx: Context): string {
   return (node.content ?? []).map((child) => renderNode(child, ctx)).join("");
 }
 
-function highlight(code: string, lang: string | null, ctx: Context): string {
-  return highlighted.get(`${ctx.themesKey}\u0000${lang ?? "text"}\u0000${code}`, () =>
-    ctx.highlighter.codeToHtml(code, {
-      lang: lang ?? "text",
-      themes: ctx.codeThemes,
-      defaultColor: false,
-    }),
-  );
+function codeKey(language: CodeLanguage, code: string): string {
+  return `${language}\u0000${code}`;
+}
+
+/** A `<pre>` of code highlighted before the walk (see `renderDocument`), or escaped plain text. */
+function highlight(code: string, language: CodeLanguage, ctx: Context): string {
+  const html = ctx.code.get(codeKey(language, code)) ?? escapeHtml(code);
+  return `<pre><code>${html}</code></pre>`;
 }
 
 function renderCode(code: string, language: unknown, ctx: Context): string {
-  const lang = isCodeLanguage(language) && language !== "plaintext" ? language : null;
-  const name = lang ?? "plaintext";
+  const name = codeLanguage(language);
   const header = `<div class="code-header"><span class="code-language">${name}</span><button type="button" class="code-copy" data-copy${attr("aria-label", ctx.labels.copy)}${attr("title", ctx.labels.copy)}></button></div>`;
-  return `<figure class="code-block"${attr("data-language", name)}>${header}${highlight(code, lang, ctx)}</figure>`;
+  return `<figure class="code-block"${attr("data-language", name)}>${header}${highlight(code, name, ctx)}</figure>`;
 }
 
 function renderMath(latex: unknown, displayMode: boolean): string {
@@ -240,7 +212,7 @@ function drawMermaid(code: string): string | null {
 
 function renderDiagram(attrs: Record<string, unknown>, ctx: Context): string {
   const code = typeof attrs.code === "string" ? attrs.code : "";
-  const source = `<details class="mermaid-source"><summary>${escapeHtml(ctx.labels.diagramSource)}</summary>${highlight(code, null, ctx)}</details>`;
+  const source = `<details class="mermaid-source"><summary>${escapeHtml(ctx.labels.diagramSource)}</summary>${highlight(code, "plaintext", ctx)}</details>`;
   const svg = renderMermaid(code);
   if (svg) {
     return `<figure class="mermaid"><div class="zoomable" data-zoom>${svg}</div>${source}</figure>`;
@@ -350,18 +322,42 @@ function renderPostRef(value: unknown, ctx: Context): string {
   return `<a class="post-ref"${attr("href", post.href)}${attr("data-post-ref", id)}>${escapeHtml(post.title)}</a>`;
 }
 
+function codeLanguage(value: unknown): CodeLanguage {
+  return isCodeLanguage(value) ? value : "plaintext";
+}
+
+/** Every code block's highlighted HTML, by language and source: highlighting is asynchronous. */
+async function highlightBlocks(doc: Doc): Promise<Map<string, string>> {
+  const blocks: { language: CodeLanguage; code: string }[] = [];
+  const walk = (node: DocNode) => {
+    if (node.type === "codeBlock") {
+      blocks.push({
+        language: codeLanguage(node.attrs?.language),
+        code: plainText(node).replace(/\n$/, ""),
+      });
+      return;
+    }
+    for (const child of node.content ?? []) walk(child);
+  };
+  walk(doc);
+  const entries = await Promise.all(
+    blocks.map(
+      async ({ language, code }) =>
+        [codeKey(language, code), await highlightCode(code, language)] as const,
+    ),
+  );
+  return new Map(entries);
+}
+
 export async function renderDocument(
   doc: Doc,
   options: RenderOptions = {},
 ): Promise<RenderedDocument> {
-  const codeThemes = options.codeThemes ?? DEFAULT_CODE_THEMES;
   const resolvePost: ResolvePost = options.resolvePost ?? (() => null);
   const ctx: Context = {
-    themesKey: JSON.stringify(Object.entries(codeThemes).sort()),
+    code: await highlightBlocks(doc),
     resolvePost,
     postTitle: (id) => linkedPost(resolvePost, id)?.title ?? null,
-    highlighter: await getHighlighter(Object.values(codeThemes)),
-    codeThemes,
     labels: options.labels ?? DEFAULT_LABELS,
     toc: [],
     usedIds: new Map(),

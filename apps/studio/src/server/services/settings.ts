@@ -73,7 +73,7 @@ export class SettingsService {
     return this.save(NOTICES_FILE, notices, expectedSha, "update notices");
   }
 
-  /** The code themes the site can use (every Shiki bundled theme). */
+  /** The themes the site can use: every Shiki bundled theme, as a source of page colors. */
   themes(): ThemeInfo[] {
     return bundledThemesInfo.map((t) => ({ id: t.id, name: t.displayName, type: t.type }));
   }

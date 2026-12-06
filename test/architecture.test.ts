@@ -71,7 +71,8 @@ const AREAS: Area[] = [
 ];
 
 /**
- * Package entry points that pull build-time libraries (Shiki, KaTeX, beautiful-mermaid, the
+ * Package entry points that pull build-time libraries (Shiki theme data, speed-highlight, KaTeX,
+ * beautiful-mermaid, the
  * filesystem) into a bundle. Browser code may import their types, never their values.
  */
 const HEAVY_ENTRIES = [

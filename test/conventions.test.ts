@@ -41,7 +41,7 @@ export const RULES: Rule[] = [
     name: "literal color in CSS",
     pattern: /:\s*[^;]*(#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\()/i,
     only: [".css"],
-    allowedIn: ["apps/studio/src/client/styles/tokens.css"],
+    allowedIn: ["apps/studio/src/client/styles/tokens.css", "packages/styles/code.css"],
   },
 ];
 

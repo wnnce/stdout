@@ -4,7 +4,7 @@
  */
 import { type Content, loadContent } from "@blog/content/load";
 import { type Post, tagSlug } from "@blog/content";
-import { codeThemes, type ResolvedTheme, resolveTheme } from "@blog/document/themes";
+import { type ResolvedTheme, resolveTheme } from "@blog/document/themes";
 import { siteEnv } from "./env";
 
 let cached: Promise<Content> | undefined;
@@ -42,10 +42,6 @@ export async function getThemes(): Promise<ResolvedTheme[]> {
     themes = Promise.all(site.themes.include.map(resolveTheme));
   }
   return themes;
-}
-
-export async function getCodeThemes(): Promise<Record<string, string>> {
-  return codeThemes(await getThemes());
 }
 
 export interface TagEntry {

@@ -6,6 +6,7 @@
 @import "./tokens.css";
 @import "@blog/styles/theme.css";
 @import "@blog/styles/base.css";
+@import "@blog/styles/code.css";
 @import "@blog/styles/content.css";
 @import "@blog/styles/terminal.css";
 

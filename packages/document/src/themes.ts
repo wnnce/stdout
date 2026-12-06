@@ -134,12 +134,6 @@ export function themeCss(themes: ResolvedTheme[], scope = ":root"): string {
       .map(([name, value]) => `--tk-${name}:${value};`)
       .join("");
     lines.push(`${selector}{${values}color-scheme:${theme.type};}`);
-    lines.push(`${selector} .shiki span{color:var(--shiki-${theme.id});}`);
   }
   return lines.join("\n");
-}
-
-/** `{ id: shikiName }` for the renderer: the CSS variables are named after the theme ids. */
-export function codeThemes(themes: ResolvedTheme[]): Record<string, string> {
-  return Object.fromEntries(themes.map((theme) => [theme.id, theme.id]));
 }

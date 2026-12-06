@@ -4,7 +4,7 @@ import { type RenderedDocument, type ResolvePost, renderDocument } from "@blog/d
 import type { Locale } from "../i18n/messages";
 import { translator } from "../i18n/messages";
 import { localePath } from "../i18n/routing";
-import { contentVersion, getCodeThemes, getContent } from "./content";
+import { contentVersion, getContent } from "./content";
 import { absolute } from "./seo";
 
 /** Links in pages are site-relative; feeds need absolute URLs. */
@@ -24,9 +24,7 @@ export async function render(
   locale: Locale,
   links: LinkStyle = "relative",
 ): Promise<RenderedDocument> {
-  const codeThemes = await getCodeThemes();
-  const themes = Object.keys(codeThemes).join(",");
-  const cacheKey = `${key}:${locale}:${links}:${contentVersion()}:${themes}`;
+  const cacheKey = `${key}:${locale}:${links}:${contentVersion()}`;
   let rendered = cache.get(cacheKey);
   if (!rendered) {
     const t = translator(locale);
@@ -45,7 +43,6 @@ export async function render(
       return post ? { title: post.title, href: href(post) } : null;
     };
     rendered = renderDocument(doc, {
-      codeThemes,
       resolvePost,
       labels: {
         copy: t("content.copy"),

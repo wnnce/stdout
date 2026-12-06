@@ -5,6 +5,7 @@
     "./theme.css": "./theme.css",
     "./base.css": "./base.css",
     "./content.css": "./content.css",
-    "./terminal.css": "./terminal.css"
+    "./terminal.css": "./terminal.css",
+    "./code.css": "./code.css"
   }
 }

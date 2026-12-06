@@ -77,22 +77,39 @@ describe("renderDocument", () => {
       content: [text("const a = 1;")],
     });
     expect(out).toStartWith(
-      '<figure class="code-block" data-language="typescript"><div class="code-header"><span class="code-language">typescript</span><button type="button" class="code-copy" data-copy aria-label="Copy" title="Copy"></button></div><pre class="shiki',
+      '<figure class="code-block" data-language="typescript"><div class="code-header"><span class="code-language">typescript</span><button type="button" class="code-copy" data-copy aria-label="Copy" title="Copy"></button></div><pre><code><span class="shj-syn-kwd">const</span>',
     );
-    expect(out).toContain("--shiki-dark");
+    expect(out).toEndWith("</code></pre></figure>");
   });
 
-  test("code themes and labels are configurable", async () => {
+  test("code is escaped, inside tokens and out", async () => {
+    const out = await html({
+      type: "codeBlock",
+      attrs: { language: "typescript" },
+      content: [text('const s = "<script>&"; // </pre>')],
+    });
+    expect(out).toContain('<span class="shj-syn-str">"&lt;script&gt;&#38;"</span>');
+    expect(out).not.toContain("<script>");
+    expect(out).not.toContain("</pre> ");
+    expect(out.match(/<\/pre>/g)).toHaveLength(1);
+  });
+
+  test("languages without a grammar of their own borrow one or stay plain", async () => {
+    const block = (language: string, code: string) =>
+      html({ type: "codeBlock", attrs: { language }, content: [text(code)] });
+    // TSX reads with the TypeScript grammar.
+    expect(await block("tsx", "const a = 1;")).toContain('<span class="shj-syn-kwd">const</span>');
+    // Kotlin has none: plain, escaped text under its own label.
+    const kotlin = await block("kotlin", 'val s = "<x>"');
+    expect(kotlin).toContain('data-language="kotlin"');
+    expect(kotlin).toContain("<pre><code>val s = &quot;&lt;x&gt;&quot;</code></pre>");
+  });
+
+  test("labels are configurable", async () => {
     const result = await renderDocument(
       doc({ type: "codeBlock", attrs: { language: "go" }, content: [text("x := 1")] }),
-      {
-        codeThemes: { nord: "nord", "rose-pine": "rose-pine" },
-        labels: { copy: "复制", diagramSource: "源码", unavailablePost: "文章不可用" },
-      },
+      { labels: { copy: "复制", diagramSource: "源码", unavailablePost: "文章不可用" } },
     );
-    expect(result.html).toContain("--shiki-nord");
-    expect(result.html).toContain("--shiki-rose-pine");
-    expect(result.html).not.toContain("--shiki-dark");
     expect(result.html).toContain('aria-label="复制"');
   });
 
@@ -103,7 +120,7 @@ describe("renderDocument", () => {
       content: [text("<a>")],
     });
     expect(out).toContain('data-language="plaintext"');
-    expect(out).toContain("&#x3C;a>");
+    expect(out).toContain("&lt;a&gt;");
   });
 
   test("callouts, images, tasks and tables", async () => {
@@ -236,7 +253,7 @@ describe("URL and SVG safety", () => {
     expect(await html(p(ref("a")))).toContain("post-ref-missing");
   });
 
-  test("cached blocks keep each render's labels and code themes apart", async () => {
+  test("cached blocks keep each render's labels apart", async () => {
     const code: DocNode = {
       type: "codeBlock",
       attrs: { language: "ts" },
@@ -248,8 +265,5 @@ describe("URL and SVG safety", () => {
     expect(zh).toContain('aria-label="复制"');
     expect(en).toContain('aria-label="Copy"');
     expect(zh.replace("复制", "Copy").replace("复制", "Copy")).toBe(en);
-    const nord = (await renderDocument(doc(code), { codeThemes: { nord: "nord" } })).html;
-    expect(nord).toContain("--shiki-nord");
-    expect(nord).not.toContain("--shiki-light");
   });
 });

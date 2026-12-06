@@ -7,6 +7,7 @@
 @import "katex/dist/katex.min.css";
 @import "@blog/styles/theme.css";
 @import "@blog/styles/base.css";
+@import "@blog/styles/code.css";
 @import "@blog/styles/content.css";
 @import "@blog/styles/terminal.css";
 
@@ -20,11 +21,6 @@
 
   body {
     transition: background-color 150ms;
-  }
-
-  /* Shiki writes its own background; code blocks use the surface token instead. */
-  .shiki {
-    background-color: transparent !important;
   }
 }
 

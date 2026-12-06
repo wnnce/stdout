@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { codeThemes, resolveTheme, themeCss } from "./themes";
+import { resolveTheme, themeCss } from "./themes";
 
 describe("themes", () => {
   test("resolves tokens from a Shiki theme", async () => {
@@ -21,15 +21,11 @@ describe("themes", () => {
     await expect(resolveTheme("nope")).rejects.toThrow("Unknown Shiki theme");
   });
 
-  test("css and code theme map", async () => {
+  test("theme css, at the root or scoped", async () => {
     const themes = [await resolveTheme("github-light"), await resolveTheme("rose-pine")];
     const css = themeCss(themes);
     expect(css).toContain(':root[data-theme="github-light"]{--tk-canvas:#fff;');
-    expect(css).toContain(".shiki span{color:var(--shiki-rose-pine);}");
+    expect(css).not.toContain("shiki");
     expect(themeCss(themes, ".preview")).toContain('.preview[data-theme="rose-pine"]{');
-    expect(codeThemes(themes)).toEqual({
-      "github-light": "github-light",
-      "rose-pine": "rose-pine",
-    });
   });
 });

@@ -2,8 +2,8 @@
  * Styles for rendered documents (`@blog/document` render output) and the studio's Tiptap editor;
  * both wrap content in `.content`. Only tokens are referenced, and as `--tk-*` (not Tailwind's
  * `--color-*`, which resolve once at :root), so a theme scoped to an element, like the studio's
- * preview box, applies inside it. Shiki token colors are set by each app, because the
- * CSS variable names follow its theme ids (`--shiki-<id>`).
+ * preview box, applies inside it. Code blocks are the exception: one fixed dark palette
+ * (`code.css`, `--code-*`) whatever the theme, with speed-highlight's `shj-syn-*` token classes.
  */
 @layer components {
   .content {
@@ -103,9 +103,10 @@
 
     & :where(pre) {
       overflow-x: auto;
-      border: 1px solid var(--tk-border-subtle);
+      border: 1px solid var(--code-border);
       border-radius: var(--radius-lg);
-      background-color: var(--tk-surface);
+      background-color: var(--code-bg);
+      color: var(--code-fg);
       padding: 1em 1.25em;
       font-family: var(--tk-font-mono);
       font-size: var(--text-prose-sm);
@@ -310,13 +311,13 @@
     opacity: 1;
   }
 
-  /* Code blocks: a header with the language and a copy button, then Shiki's <pre> */
+  /* Code blocks: a header with the language and a copy button, then the highlighted <pre> */
   .content figure.code-block {
     position: relative;
     overflow: hidden;
-    border: 1px solid var(--tk-border-subtle);
+    border: 1px solid var(--code-border);
     border-radius: var(--radius-lg);
-    background-color: var(--tk-surface);
+    background-color: var(--code-bg);
     & pre {
       border: 0;
       border-radius: 0;
@@ -328,12 +329,12 @@
     height: 2rem;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid var(--tk-border-subtle);
+    border-bottom: 1px solid var(--code-border);
     padding: 0 0.25rem 0 0.75rem;
     font-family: var(--tk-font-mono);
     font-size: var(--text-caption);
     line-height: var(--text-caption--line-height);
-    color: var(--tk-fg-faint);
+    color: var(--code-faint);
   }
   .content .code-copy {
     display: inline-flex;
@@ -342,7 +343,7 @@
     align-items: center;
     justify-content: center;
     border-radius: var(--radius-sm);
-    color: var(--tk-fg-faint);
+    color: var(--code-faint);
     cursor: pointer;
     /* The icon is a mask so it takes the current text color. */
     &::before {
@@ -353,11 +354,39 @@
       mask: var(--icon-copy) center / contain no-repeat;
     }
     &:hover {
-      background-color: var(--tk-surface-hover);
-      color: var(--tk-fg);
+      background-color: var(--code-hover);
+      color: var(--code-fg);
     }
     &[data-copied]::before {
       mask-image: var(--icon-check);
+    }
+  }
+  /* speed-highlight's token classes */
+  .content {
+    & .shj-syn-cmnt {
+      color: var(--code-comment);
+      font-style: italic;
+    }
+    & :is(.shj-syn-kwd, .shj-syn-section, .shj-syn-oper) {
+      color: var(--code-keyword);
+    }
+    & :is(.shj-syn-str, .shj-syn-func) {
+      color: var(--code-string);
+    }
+    & :is(.shj-syn-num, .shj-syn-bool) {
+      color: var(--code-number);
+    }
+    & .shj-syn-type {
+      color: var(--code-type);
+    }
+    & .shj-syn-class {
+      color: var(--code-class);
+    }
+    & :is(.shj-syn-var, .shj-syn-deleted, .shj-syn-err) {
+      color: var(--code-variable);
+    }
+    & .shj-syn-insert {
+      color: var(--code-insert);
     }
   }
   .content {

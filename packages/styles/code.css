@@ -1,0 +1,20 @@
+/*
+ * The one palette of code blocks: speed-highlight's atom-dark (CC0-1.0), the same on every page
+ * theme, light or dark. Like a token file, this is where its literal colors live; `content.css`
+ * refers to them only through these variables.
+ */
+:root {
+  --code-bg: #161b22;
+  --code-fg: #abb2bf;
+  --code-border: #30363d;
+  --code-faint: #76839a;
+  --code-hover: #21262d;
+  --code-comment: #76839a;
+  --code-keyword: #c678dd;
+  --code-string: #61afef;
+  --code-number: #d19a66;
+  --code-type: #56b6c2;
+  --code-class: #e5c07b;
+  --code-variable: #e06c75;
+  --code-insert: #98c379;
+}
