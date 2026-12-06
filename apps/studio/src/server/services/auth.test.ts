@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ErrorCode } from "../domain/errors";
-import { openDb } from "../platform/db/client";
+import { openDb } from "../platform/db/sqlite";
 import { Sessions } from "../platform/sessions";
 import { silentLogger } from "../testing";
 import { AuthService, SESSION_IDLE_MS, SESSION_MAX_MS, SESSION_RENEW_MS, safeNext } from "./auth";
