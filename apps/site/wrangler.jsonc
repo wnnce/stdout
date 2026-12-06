@@ -1,0 +1,15 @@
+// The reading site on Cloudflare: a Worker that only serves the built files in dist/ (no code).
+// Deployed by .github/workflows/ci.yml with `wrangler deploy`; attach the site's domain to the
+// Worker in the Cloudflare dashboard (until then it answers on *.workers.dev).
+{
+  "name": "astro-blog-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths get the site's own 404 page, with status 404.
+    "not_found_handling": "404-page",
+    // Pages are dist/<path>/index.html and links have no trailing slash: serve /posts/x as is,
+    // and redirect /posts/x/ to it, matching the canonical URLs.
+    "html_handling": "drop-trailing-slash",
+  },
+}
