@@ -2,6 +2,7 @@
  * Choices shared by the editor (menus), the server renderer and `styles/content.css`.
  * The colors are the content tints defined in `styles/tokens.css`.
  */
+import type { ShjBuiltinLanguage } from "@speed-highlight/core";
 export const BLOCK_COLORS = ["gray", "blue", "green", "yellow", "orange", "red", "purple"] as const;
 export type BlockColor = (typeof BLOCK_COLORS)[number];
 
@@ -43,3 +44,35 @@ export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
 export function isCodeLanguage(value: unknown): value is CodeLanguage {
   return typeof value === "string" && (CODE_LANGUAGES as readonly string[]).includes(value);
 }
+
+/**
+ * The grammar for each language the editor offers. speed-highlight has none for C++, JSX/TSX,
+ * Kotlin, Swift or Vue: the nearest one stands in where it reads well (C, JS/TS, HTML), and the
+ * rest are shown as plain text.
+ */
+export const GRAMMARS: Readonly<Record<CodeLanguage, ShjBuiltinLanguage | null>> = {
+  plaintext: null,
+  bash: "bash",
+  c: "c",
+  cpp: "c",
+  css: "css",
+  diff: "diff",
+  go: "go",
+  html: "html",
+  java: "java",
+  javascript: "js",
+  json: "json",
+  jsx: "js",
+  kotlin: null,
+  lua: "lua",
+  markdown: "md",
+  python: "py",
+  rust: "rs",
+  sql: "sql",
+  swift: null,
+  toml: "toml",
+  tsx: "ts",
+  typescript: "ts",
+  vue: "html",
+  yaml: "yaml",
+};
