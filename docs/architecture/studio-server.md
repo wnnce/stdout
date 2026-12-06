@@ -117,11 +117,15 @@ sequenceDiagram
 3. **schema 的名字用 `.meta({ id })` 声明**，不用 `.openapi()`，原因见 Design 02 §5。
 4. **依赖通过构造函数注入。** 时钟（`Clock`）、`fetch`、`Logger` 都可以替换，测试不依赖真实的时间和网络。
 5. **发布前用 `@blog/content` 的 schema 校验。** 草稿可以不完整，发布出去的文件必须能通过阅读端构建时的校验。
+6. **数据层同时兼容 SQLite 和 D1。** `Db` 是 drizzle 的异步 SQLite 类型：现在在 Bun 上，是用 `sqlite-proxy` 把 `bun:sqlite` 包成异步；以后上 Workers 就换成 D1，服务层不用改。为此有三条写法约束：
+   - 每条语句最多绑定 100 个参数（`MAX_BOUND_PARAMS`），Bun 这一侧的驱动也会拒绝超出的语句，所以长的 `IN (…)` 要分批。
+   - 不用交互式事务。
+   - 写入时在同一条语句里检查前提条件（`UPDATE … WHERE … RETURNING`、`INSERT … ON CONFLICT DO NOTHING RETURNING`），不用"先读再写"。
 
 ## 5. 并发、失败与恢复
 
 - **并发控制**：
-  - 草稿用 `updatedAt` 做乐观锁：编辑器保存时带上它最后看到的值，不一致返回 `draft_conflict`。
+  - 草稿用 `updatedAt` 做乐观锁：编辑器保存时带上它最后看到的值，不一致返回 `draft_conflict`。比对和写入在同一条语句里完成（`WHERE updated_at = ?`），所以两个同时到达的保存请求，只会有一个成功。
   - 文件用 blob sha 做乐观锁，不一致返回 `content_conflict`，并且什么都不写。每次提交只改一个文件。
   - `GitHubStore` 通过 Contents API 写入，由 GitHub 检查 sha：冲突直接报错，不重试。分支因为别的提交（比如推送代码）往前走了，不算冲突。
 - **失败处理**：

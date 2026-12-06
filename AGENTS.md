@@ -123,8 +123,13 @@ Yarn lockfiles. TypeScript stays on 6.x (Astro 7 requires it).
 1. Edit `apps/studio/src/server/platform/db/schema.ts`.
 2. Run `bun run --filter @blog/studio db:generate` and commit the new migration and its `meta/`
    snapshot together with the schema change.
-3. SQLite holds only drafts and caches: published content lives in git, so losing the database
-   loses only unpublished drafts.
+3. SQLite holds only drafts, sessions and caches: published content lives in git, so losing the
+   database loses only unpublished drafts and logins.
+4. The data layer is written for both SQLite (Bun) and D1 (Workers, later): `Db` is drizzle's
+   async SQLite database. Await every query; bind at most `MAX_BOUND_PARAMS` (100) parameters per
+   statement (the SQLite driver refuses more, as D1 does), so batch long `IN (…)` lists; use no
+   interactive transactions; and make a write check its own precondition (`UPDATE … WHERE …
+   RETURNING`, `INSERT … ON CONFLICT DO NOTHING RETURNING`) instead of reading first.
 
 ### Live verification
 
