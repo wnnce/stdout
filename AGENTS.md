@@ -10,8 +10,9 @@ A personal blog as a static site plus a private editor:
 - `apps/site`: Astro, builds static HTML from the JSON files in `content/`. Terminal-style themes
   taken from Shiki themes, bilingual interface (zh at `/`, en at `/en/`), Pagefind search,
   Giscus comments, posts encrypted at build time and decrypted in the browser.
-- `apps/studio`: the editor (Vite + React SPA, Hono API on Bun, one process). Runs only on the
-  Tailscale network, no login. Drafts in SQLite; publishing writes `content/` files as one git
+- `apps/studio`: the editor (Vite + React SPA, Hono API on Bun, one process). Login with GitHub
+  for one account (`STUDIO_AUTH=github`, required when public) or none on a trusted network
+  (`STUDIO_AUTH=off`, development). Drafts in SQLite; publishing writes `content/` files as one git
   commit through the GitHub API (or into a local directory).
 - `content/`: the blog's content. Only the studio writes here.
 
@@ -76,7 +77,7 @@ one, never from a higher one; `test/layers.ts` enforces this, together with the 
 | 1 | `domain/` | `AppError`s and error codes, `Clock`, the post draft schema, publishing types (`COMMIT_PATTERN`, deploy states) |
 | 2 | `platform/` | Infrastructure: `config`, `Logger`, `db/` (Drizzle), `Drafts` (draft table, optimistic locking), `content/` (`ContentStore` with `GitHubStore` and `LocalStore`, `ContentIndex`, `readJson`, `jsonChange`), `media/s3` |
 | 3 | `services/` | One service per area: `PostService`, `NoteService`, `AboutService`, `SettingsService`, `MediaService`, `PreviewService`, `StatusService`; shared by them: `ContentCatalog` (published summaries) and `ReferenceService` (post references) |
-| 4 | `http/` | `guard.ts` (Host, Origin, `X-Studio`), `contracts/` (OpenAPI), `routes/`, `openapi.ts` (validation and error mapping, the contract document), `app.ts`, `spa.ts` |
+| 4 | `http/` | `security.ts` (headers), `guard.ts` (Host, Origin, `X-Studio`), `session.ts` (login required), `rate-limit.ts`, `contracts/` (OpenAPI), `routes/`, `openapi.ts` (validation and error mapping, the contract document), `app.ts`, `spa.ts` |
 
 - `main.ts` is the composition root: it reads the configuration, builds the stores and services,
   and serves the app. `testing.ts` wires the same way for tests. Both sit above every layer.
@@ -159,6 +160,9 @@ Report which checks were done live and which were only covered by tests.
 
 - `bun test` sets `NODE_ENV=test`. A child `astro build` inherits it and builds in development
   mode; pass `NODE_ENV=production` when spawning builds from tests.
+- The studio refuses to start in production without `STUDIO_AUTH` (`github` or `off`); the `dev`
+  script sets `off`. With `github`, every `/api/*` route outside the login flow needs a session,
+  and the session cookie is `SameSite=Strict`: only the studio's own pages call the API.
 - Encrypted posts need `ENCRYPTION_GROUPS` (`{"group": ["password"]}`, each password at least 12
   characters) at build time. Only the `dev` script sets `BLOG_DEV_PASSWORDS=1`, which falls back
   to `dev-password-only`.

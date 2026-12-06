@@ -476,3 +476,7 @@ bun run check        # 以上全部，再加构建产物检查；CI 跑的就是
 - **studio 服务端按 [Design 02](../02-studio-server-layering/README.md) 重写**：分为 domain、platform、services、http 四层，前后端以 OpenAPI 契约连接（[ADR-0001](../adrs/ADR-0001-studio-api-contracts.md)）。§11 和 §15.4 描述的功能没有变化；现在的结构见 [architecture/studio-server.md](../../architecture/studio-server.md)。
 - **组密码强度改为在构建时检查**（覆盖 §8 里"studio 设置组密码时检查"的说法）：密码只存在于 `ENCRYPTION_GROUPS` 里，studio 根本接触不到。少于 12 个字符的密码会让构建失败；原来"4 个单词"那一条从来没有生效过，已经去掉。
 - **仓库历史在这次重写时重置**，按 `AGENTS.md` 里的提交规范重新提交。
+
+### 15.9 studio 登录（2026-12-06）
+
+- **覆盖了 §11.1"只在 Tailscale 上、不做登录"的决定**：studio 以后要放到公网，所以加了 GitHub 登录（`STUDIO_AUTH=github`），只允许一个数字 ID 的账号。会话 30 天滑动过期，最长 90 天。在受信任的网络里可以显式关掉登录（`STUDIO_AUTH=off`）。作者要求不写单独的设计文档，规则记录在 [architecture/studio-server.md §3.1.1](../../architecture/studio-server.md)。

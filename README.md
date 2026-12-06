@@ -27,17 +27,27 @@ bun run --filter @blog/site preview
 
 ## 部署 studio
 
-studio 没有登录，只能监听 Tailscale 地址。
+生产模式下必须用 `STUDIO_AUTH` 明确选择登录方式，不配就拒绝启动：
+
+- `STUDIO_AUTH=github`：用 GitHub 登录，只允许一个账号。放到公网时必须用这种方式，并且要走 HTTPS。
+- `STUDIO_AUTH=off`：不登录，界面顶部会一直显示警告。只能在受信任的网络里用，比如 Tailscale。
 
 ```bash
 cd apps/studio
 bun run build
-HOST=100.x.y.z ALLOWED_HOSTS=my-host,my-host.tailnet.ts.net \
+HOST=127.0.0.1 \
+STUDIO_AUTH=github STUDIO_PUBLIC_URL=https://studio.example.com STUDIO_GITHUB_USER_ID=12345678 \
+GITHUB_OAUTH_CLIENT_ID=... GITHUB_OAUTH_CLIENT_SECRET=... \
 CONTENT_STORE=github GITHUB_REPO=owner/astro-blog GITHUB_TOKEN=github_pat_... \
 S3_ENDPOINT=... S3_BUCKET=... S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... MEDIA_BASE_URL=... \
 bun run start
 ```
 
+- **GitHub 登录**：
+  - 在 GitHub 的 Settings → Developer settings → OAuth Apps 里新建一个 OAuth App，回调地址（Authorization callback URL）填 `STUDIO_PUBLIC_URL` 加上 `/api/auth/callback`。
+  - `STUDIO_GITHUB_USER_ID` 是允许登录的账号的**数字 ID**，可以从 `https://api.github.com/users/<用户名>` 的 `id` 字段查到。用数字 ID 而不是用户名，是因为用户名可以改，改掉之后别人就能注册走原来的名字。
+  - 会话 30 天不用就过期，期间每次使用都会续期，但从登录算起最长 90 天。侧边栏可以退出登录，也可以让所有设备上的登录都失效。
+- **公网地址**：`STUDIO_PUBLIC_URL` 可以是 Tailscale Funnel、Cloudflare Tunnel 或者反向代理提供的 HTTPS 地址。用 `https` 时，cookie 会带上 `Secure`，响应会带上 HSTS。
 - **GitHub token**：使用 fine-grained token，只授权这一个仓库，权限给 Contents 读写和 Actions 只读。
 - **S3**：存储桶里的对象需要能公开读取，`MEDIA_BASE_URL` 填对象的公开地址前缀。上传由 studio 服务端完成，所以存储桶不需要配置 CORS。
 - **可选的环境变量**：完整列表见 `.env.example`。

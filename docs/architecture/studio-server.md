@@ -7,7 +7,7 @@
 | **最后更新** | `2026-12-06` |
 | **相关文档** | [Design 02](../designs/02-studio-server-layering/README.md) · [ADR-0001](../designs/adrs/ADR-0001-studio-api-contracts.md) |
 
-> studio 服务端是跑在 Bun 上的 Hono 应用，只监听 Tailscale 地址，没有登录。它把编辑器里的草稿存在 SQLite，发布时把 `content/` 下的 JSON 文件作为一次 commit 写进内容仓库（GitHub API 或本地目录），图片上传到 S3。代码分为 domain、platform、services、http 四层，由 `main.ts` 组装。
+> studio 服务端是跑在 Bun 上的 Hono 应用。放到公网时用 GitHub 登录，只允许一个账号（`STUDIO_AUTH=github`）；在受信任的网络里也可以不登录（`STUDIO_AUTH=off`）。它把编辑器里的草稿存在 SQLite，发布时把 `content/` 下的 JSON 文件作为一次 commit 写进内容仓库（GitHub API 或本地目录），图片上传到 S3。代码分为 domain、platform、services、http 四层，由 `main.ts` 组装。
 
 ## 1. 职责与边界
 
@@ -64,10 +64,40 @@ sequenceDiagram
 
 ### 3.1 主流程
 
-1. `studioGuard` 依次检查 Host、Origin 和写请求的 `X-Studio: 1` 请求头，不通过返回 403 `forbidden`。
-2. 契约校验路径参数、查询参数和请求体，不通过返回 400 `validation_error`。
-3. 路由调用一个服务方法，把结果按契约返回：创建返回 201，没有返回内容的操作返回 204，其他返回 200。
-4. 服务抛出的 `AppError` 由 `handleError` 映射成 `{ error, message }`，状态码用错误自带的；其他错误记录日志后返回 500 `internal_error`。
+1. `securityHeaders` 给所有响应加上安全头：`nosniff`、`X-Frame-Options: DENY`、`frame-ancestors 'none'`；走 HTTPS 时再加 HSTS。
+2. `studioGuard` 依次检查 Host、Origin 和写请求的 `X-Studio: 1` 请求头，不通过返回 403 `forbidden`。
+3. `requireSession`：`STUDIO_AUTH=github` 时，除了登录相关的接口，都要求有效的会话，否则返回 401 `unauthorized`，前端随即跳到登录页。
+4. 契约校验路径参数、查询参数和请求体，不通过返回 400 `validation_error`。
+5. 路由调用一个服务方法，把结果按契约返回：创建返回 201，没有返回内容的操作返回 204，其他返回 200。
+6. 服务抛出的 `AppError` 由 `handleError` 映射成 `{ error, message }`，状态码用错误自带的；其他错误记录日志后返回 500 `internal_error`。
+
+### 3.1.1 登录（`STUDIO_AUTH=github`）
+
+```mermaid
+sequenceDiagram
+  participant B as 浏览器
+  participant S as studio
+  participant G as GitHub
+  B->>S: GET /api/auth/login?next=/notes
+  S-->>B: 302 到 GitHub（随机 state，存在 Lax cookie 里）
+  B->>G: 授权
+  G-->>B: 302 到 /api/auth/callback?code&state
+  B->>S: callback（带着 state cookie）
+  S->>G: 用 code 换 token，再查 /user
+  S-->>B: 302 到 /notes，同时发会话 cookie（HttpOnly、Strict）
+```
+
+- **允许谁登录**：只认 `STUDIO_GITHUB_USER_ID` 这个数字 ID（用户名可以改）。别的账号返回 `login_not_allowed`；`state` 对不上或者 GitHub 不认 code，返回 `login_failed`。两种情况都跳回 `/login?error=…`。
+- **会话**：
+  - 令牌是 32 字节的随机数，数据库里只存它的 SHA-256。
+  - 30 天不用就过期；使用时最多每天续期一次（避免每个请求都写库），但从登录算起最长 90 天。
+  - 可以退出当前会话，也可以让所有会话都失效。GitHub 的 token 用完就丢，不申请任何权限。
+- **cookie**：
+  - 存 `state` 的 cookie 必须用 `SameSite=Lax`：从 GitHub 跳回来是一次跨站导航，用 Strict 的话 cookie 带不过来。
+  - 会话 cookie 用 `Strict`：所有 API 都只由 studio 自己的页面调用，不需要跨站。
+  - `STUDIO_PUBLIC_URL` 是 https 时，两个 cookie 都加上 `Secure`。
+- **限速**：登录和回调两个接口合计每分钟最多 30 次，超出返回 429。
+- **`STUDIO_AUTH=off`**：不登录，启动日志打一条警告，界面顶部一直显示提示。生产模式必须显式写明这一项，否则拒绝启动；`dev` 脚本里默认是 off。
 
 ### 3.2 关键分支
 
