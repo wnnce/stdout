@@ -20,6 +20,7 @@
 | --- | --- | --- | --- |
 | 01 | [静态博客（Astro + 自写编辑器）](01-astro-blog/README.md) | Implemented | 2026-12-06 |
 | 02 | [studio 服务端分层与 API 契约](02-studio-server-layering/README.md) | Implemented | 2026-12-06 |
+| 03 | [文章引用](03-post-references/README.md) | Implemented | 2026-12-06 |
 
 ## 架构决策记录（ADR）
 

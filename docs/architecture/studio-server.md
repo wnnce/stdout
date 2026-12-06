@@ -30,7 +30,7 @@
 | --- | --- | --- |
 | `domain/` | `AppError` 和错误码、`Clock`、`postDraftSchema`、`COMMIT_PATTERN`、部署状态 | 不依赖服务端的其他代码 |
 | `platform/` | `config`、`Logger`、`db/`、`Drafts`、`content/`（`ContentStore`、`GitHubStore`、`LocalStore`、`ContentIndex`、`readJson`、`jsonChange`）、`media/s3` | 只有这一层能调用 `fetch`；只有 `logger.ts` 能写 console |
-| `services/` | 每个领域一个服务类，依赖通过一个 `deps` 对象传入 | 业务规则写在这里，不依赖 Hono 也能测试 |
+| `services/` | 每个领域一个服务类，依赖通过一个 `deps` 对象传入。`ContentCatalog`（已发布内容的摘要）和 `ReferenceService`（文章引用）被其他服务共用 | 业务规则写在这里，不依赖 Hono 也能测试；服务之间不能循环依赖 |
 | `http/` | `guard.ts`、`contracts/`、`routes/`、`openapi.ts`、`app.ts`、`spa.ts` | 一个路由只调用一个服务方法 |
 
 ## 2. 核心概念与状态
@@ -39,7 +39,8 @@
 | --- | --- | --- | --- |
 | 草稿 | 编辑器里的副本。键为 `post:<id>` 或 `about`，带 `baseSha`（草稿开始时那个文件的 blob sha）和严格递增的 `updatedAt` | SQLite 表 `drafts` | `Drafts` |
 | 已发布内容 | `content/` 下的 JSON 文件，每次改动是一次 commit | git（GitHub 或本地仓库） | `ContentStore` |
-| 摘要缓存 | 按路径和 blob sha 缓存的文章、随记摘要；删掉表只会让下一次列表变慢 | SQLite 表 `content_index` | `ContentIndex` |
+| 摘要缓存 | 按路径和 blob sha 缓存的文章、随记摘要，包括它们引用了哪些文章；删掉表只会让下一次列表变慢 | SQLite 表 `content_index` | `ContentIndex`，通过 `ContentCatalog` 读取 |
+| 文章引用 | 正文里的 `postRef` 节点，只存 id；已发布的内容只能引用已发布的文章 | 内容文件 | `ReferenceService` |
 | blob sha | git 对文件内容的哈希值，两种存储算出来的结果相同，用来检测冲突 | — | `blobSha` |
 
 ## 3. 运行流程
@@ -74,6 +75,10 @@ sequenceDiagram
 - **撤回发布**：删除文件后把草稿的 `baseSha` 设为 null，下次发布会重新创建文件。
 - **恢复旧版本**：把旧版本放进草稿。已有草稿的保留原来的 `baseSha`，没有草稿的用当前文件的 sha。
 - **随记**：没有草稿，每次修改直接是一次 commit。列表按月份从新到旧读取，读满一页就停下。
+- **文章引用**（Design 03）：
+  - 编辑器输入 `[[` 时调用 `GET /api/post-refs/search`，只能搜到已发布的文章；节点视图通过 `GET /api/post-refs?ids=` 批量取得标题。
+  - 发布文章、发布关于页、创建或修改随记之前，都要经过 `ReferenceService.assertPublished`：引用未发布的文章会返回 400 `unpublished_reference`（文章引用自己是允许的）。
+  - 撤回或删除文章时不拦着，界面会先调用 `GET /api/posts/{id}/backlinks`，在确认框里列出是哪些文章和随记引用了它。
 
 ## 4. 关键约束
 

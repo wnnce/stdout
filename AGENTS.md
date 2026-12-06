@@ -46,7 +46,7 @@ implementation notes.
 | `apps/site/src/pages/[...locale]/` | Reader pages; `[...locale]` is empty for zh and `en` for English |
 | `apps/site/src/{layouts,components}/` | Astro components (no React on the site) |
 | `apps/site/src/scripts/` | Browser scripts: theme, search, copy, zoom, unlock, Giscus, drawer, heatmap. Web APIs only. `contracts.ts` types what the build hands them (`LockedBody`, `ThemeConfig`) |
-| `apps/site/src/lib/` | Build-time code: `env` (the only reader of `process.env`), content loading, rendering per locale, encryption, TOC, SEO, OG cards |
+| `apps/site/src/lib/` | Build-time code: `env` (the only reader of `process.env`), content loading, rendering per locale (resolving post references), backlinks, encryption, TOC, SEO, OG cards |
 | `apps/site/src/i18n/` | Messages (`zh.ts` is the reference, `en.ts` must match) and routing helpers |
 | `apps/studio/src/server/` | The studio API, in layers (below) |
 | `apps/studio/src/client/` | The SPA: `api/` (typed client, generated types), `editor/` (Tiptap), `components/ui/`, `pages/`, `lib/` |
@@ -75,7 +75,7 @@ one, never from a higher one; `test/layers.ts` enforces this, together with the 
 | --- | --- | --- |
 | 1 | `domain/` | `AppError`s and error codes, `Clock`, the post draft schema, publishing types (`COMMIT_PATTERN`, deploy states) |
 | 2 | `platform/` | Infrastructure: `config`, `Logger`, `db/` (Drizzle), `Drafts` (draft table, optimistic locking), `content/` (`ContentStore` with `GitHubStore` and `LocalStore`, `ContentIndex`, `readJson`, `jsonChange`), `media/s3` |
-| 3 | `services/` | One service per area: `PostService`, `NoteService`, `AboutService`, `SettingsService`, `MediaService`, `PreviewService`, `StatusService` |
+| 3 | `services/` | One service per area: `PostService`, `NoteService`, `AboutService`, `SettingsService`, `MediaService`, `PreviewService`, `StatusService`; shared by them: `ContentCatalog` (published summaries) and `ReferenceService` (post references) |
 | 4 | `http/` | `guard.ts` (Host, Origin, `X-Studio`), `contracts/` (OpenAPI), `routes/`, `openapi.ts` (validation and error mapping, the contract document), `app.ts`, `spa.ts` |
 
 - `main.ts` is the composition root: it reads the configuration, builds the stores and services,

@@ -27,7 +27,7 @@
 | `src/pages/[...locale]/` | 读者页面：首页、文章、标签、随记（时间线和按月日历）、友链、关于。`[...locale]` 为空是中文，为 `en` 是英文 |
 | `src/pages/` 其他 | `404`、`rss.xml`、`robots.txt`、`og/*.png`（OG 图）、`giscus/[theme].css`（按主题生成的评论区样式） |
 | `src/layouts/`, `src/components/` | Astro 组件；`Base.astro` 负责 `<head>`、主题和全站脚本 |
-| `src/lib/` | 构建时代码：`env`（环境变量）、`content`（内容和主题缓存）、`render`（按语言渲染并缓存）、`encrypt`、`toc`、`seo`、`og`、`format` |
+| `src/lib/` | 构建时代码：`env`（环境变量）、`content`（内容和主题缓存）、`render`（按语言渲染并缓存，解析文章引用）、`refs`（反向链接）、`encrypt`、`toc`、`seo`、`og`、`format` |
 | `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`drawer`、`heatmap`、`notices`、`giscus`；`contracts.ts` 放构建时和浏览器共用的类型 |
 | `src/i18n/` | 文案（`zh.ts` 为准，`en.ts` 必须对齐）和路由工具 |
 
@@ -39,6 +39,7 @@
 | 内容 | 校验过的站点设置、文章、随记、友链、公告 | 构建进程内的缓存 | `lib/content.ts` 的 `getContent()` |
 | 交接数据 | 构建时生成、交给浏览器脚本的数据：加密文章解密后的内容 `LockedBody`、主题配置 `ThemeConfig` | 密文和 `window.__theme` | 类型统一定义在 `scripts/contracts.ts`，两边都从这里引用 |
 | 组密钥 | 由组密码经 PBKDF2 派生。salt 由站点地址和组名算出，同一组的所有文章共用 | 浏览器 `localStorage` 的 `blog-key:<组>` | `scripts/unlock.ts` |
+| 文章引用 | 正文里的 `postRef` 节点，只存被引用文章的 id（Design 03） | 内容文件 | `@blog/document` 的 `postRefs`、渲染器的 `resolvePost` |
 
 ## 3. 运行流程
 
@@ -70,7 +71,19 @@ flowchart LR
 3. 在浏览器里，`unlock.ts` 先尝试已经记住的组密钥，失败再等读者输入密码。解开后插入正文和目录，再对正文执行代码块和缩放的增强，并启用目录跟随滚动。
 4. 密码只来自 `ENCRYPTION_GROUPS`，每个至少 12 个字符，否则构建失败。只有 `dev` 脚本会设置 `BLOG_DEV_PASSWORDS=1`，这时没有配置密码的组会退回到 `dev-password-only`。
 
-### 3.3 主题
+### 3.3 文章引用和反向链接
+
+- **引用的解析**：`lib/render.ts` 用 `getContent().posts` 解析 `postRef`，输出被引用文章的当前标题和链接。
+  - 链接按页面语言加前缀；RSS 用绝对地址。
+  - 找不到的引用显示为"文章不可用"，构建时打印 `[refs]` 警告，但构建不失败。
+  - 渲染缓存的 key 里带着 `contentVersion()`，所以开发时改了被引用文章的标题，引用处会跟着更新。
+- **反向链接**：`lib/refs.ts` 的 `backlinks(posts)` 算出"谁引用了谁"，同一份文章列表只算一次。文章页在评论区之前列出"引用了本文的文章"（`Backlinks.astro`）。
+  - 加密文章不作为反向链接的来源：它引用了谁，属于它保密的正文。
+  - 文章引用自己不算。
+  - 随记没有自己的页面，所以不计入反向链接。
+- **构建产物检查**：每个 `a.post-ref` 都必须指向一个存在的页面，任何反向链接区块里都不能出现加密文章。
+
+### 3.4 主题
 
 `Base.astro` 把主题配置（`ThemeConfig`）和每个主题的 token CSS 内联进 `<head>`，在页面首次绘制之前就套用保存的或系统的主题。`scripts/theme.ts` 负责切换：
 
@@ -79,7 +92,7 @@ flowchart LR
 
 切换时会发出 `themechange` 事件，Giscus 评论区据此跟着换主题。
 
-### 3.4 开发服务器
+### 3.5 开发服务器
 
 `content/` 不在 Vite 的模块图里。`astro.config.ts` 里的插件 `blog-content-watch` 监听这个目录，有改动时：
 
@@ -89,7 +102,7 @@ flowchart LR
 
 ## 4. 关键约束
 
-1. **加密文章的任何内容都不能以明文进入构建产物**：正文、标题之外的文字、目录、摘要、搜索索引都不行。目录也必须放进密文。
+1. **加密文章的任何内容都不能以明文进入构建产物**：正文、标题之外的文字、目录、摘要、搜索索引都不行。目录也必须放进密文；它引用了哪些文章同样属于正文，所以加密文章不能出现在别人的反向链接里。
 2. **构建时和浏览器之间交接的数据，类型只写在 `scripts/contracts.ts` 一处。**
 3. **环境变量只在 `lib/env.ts` 里读取和校验。**
 4. **读者能看到的文案都走 `i18n`**，`zh.ts` 和 `en.ts` 的键必须一致（`test/i18n.test.ts`）；`.astro` 里不能写死文案（`test/conventions.test.ts`）。
@@ -107,4 +120,4 @@ flowchart LR
 - **已知限制**：
   - obscura 不计算排版，也不支持 `IntersectionObserver`，所以视觉效果和滚动相关的行为只能在真实浏览器里看。
   - 加密文章的图片不加密，只是用随机文件名（Design 01 §8.3）。
-- **相关设计**：[Design 01](../designs/01-astro-blog/README.md)（§10 阅读端、§8 加密、§15 实现备注）
+- **相关设计**：[Design 01](../designs/01-astro-blog/README.md)（§10 阅读端、§8 加密、§15 实现备注）、[Design 03](../designs/03-post-references/README.md)（文章引用）
