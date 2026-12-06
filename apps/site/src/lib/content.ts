@@ -2,13 +2,10 @@
  * Build-time access to `content/`, loaded once. In development the cache is dropped whenever the
  * content watcher in `astro.config.ts` sees a change, so edits show up without a restart.
  */
-import { resolve } from "node:path";
 import { type Content, loadContent } from "@blog/content/load";
 import { type Post, tagSlug } from "@blog/content";
 import { codeThemes, type ResolvedTheme, resolveTheme } from "@blog/document/themes";
-
-/** The repository root that holds `content/`. */
-export const CONTENT_ROOT = process.env.CONTENT_ROOT ?? resolve(process.cwd(), "../..");
+import { siteEnv } from "./env";
 
 let cached: Promise<Content> | undefined;
 let cachedVersion = 0;
@@ -17,7 +14,7 @@ export function getContent(): Promise<Content> {
   const version = (globalThis as { __blogContentVersion?: number }).__blogContentVersion ?? 0;
   if (!cached || version !== cachedVersion) {
     cachedVersion = version;
-    cached = loadContent(CONTENT_ROOT);
+    cached = loadContent(siteEnv().contentRoot);
     // A failed load (invalid content) is retried on the next request instead of being cached.
     cached.catch(() => {
       cached = undefined;
@@ -65,7 +62,7 @@ export function tagIndex(posts: readonly Post[]): TagEntry[] {
   );
 }
 
-/** Pinned posts first, then newest first. */
+/** Pinned posts, then the rest; each group keeps the given order (newest first from the loader). */
 export function homeOrder(posts: readonly Post[]): { pinned: Post[]; rest: Post[] } {
   return { pinned: posts.filter((p) => p.pinned), rest: posts.filter((p) => !p.pinned) };
 }

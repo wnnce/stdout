@@ -1,7 +1,7 @@
 /**
  * Build-time encryption of locked posts. Passwords come only from the `ENCRYPTION_GROUPS`
- * environment variable (a GitHub Actions secret in CI): `{"friends": ["password", ...]}`.
- * They are never part of the repository.
+ * environment variable (a GitHub Actions secret in CI), read by `siteEnv()`. They are never part
+ * of the repository.
  */
 import type { Site } from "@blog/content";
 import {
@@ -9,11 +9,10 @@ import {
   type EncryptedPayload,
   encrypt,
   groupSalt,
-  MIN_PASSWORD_LENGTH,
   PBKDF2_ITERATIONS,
 } from "@blog/crypto";
-import { z } from "zod";
 import type { LockedBody } from "../scripts/contracts";
+import { siteEnv } from "./env";
 
 /**
  * Used when a group has no password and `BLOG_DEV_PASSWORDS=1` is set (only the `dev` script
@@ -22,40 +21,15 @@ import type { LockedBody } from "../scripts/contracts";
  */
 export const DEV_PASSWORD = "dev-password-only";
 
-const groupsSchema = z.record(
-  z.string(),
-  z
-    .array(
-      z.string().min(MIN_PASSWORD_LENGTH, {
-        message: `passwords need at least ${MIN_PASSWORD_LENGTH} characters`,
-      }),
-    )
-    .min(1),
-);
-
-/** Group passwords from `ENCRYPTION_GROUPS`; throws when it is malformed or a password is weak. */
-export function parsePasswords(raw: string | undefined): Record<string, string[]> {
-  if (!raw) return {};
-  const parsed = groupsSchema.safeParse(JSON.parse(raw));
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const where = issue?.path.length ? ` (group "${String(issue.path[0])}")` : "";
-    throw new Error(
-      `ENCRYPTION_GROUPS must be {"group": ["password", ...]}: ${issue?.message ?? "invalid"}${where}`,
-    );
-  }
-  return parsed.data;
-}
-
 const keys = new Map<string, Promise<{ salt: string; keys: Uint8Array<ArrayBuffer>[] }>>();
 
 function groupKeys(site: Site, group: string) {
   let entry = keys.get(group);
   if (!entry) {
     entry = (async () => {
-      let passwords = parsePasswords(process.env.ENCRYPTION_GROUPS)[group];
+      let passwords = siteEnv().passwords[group];
       if (!passwords) {
-        if (process.env.BLOG_DEV_PASSWORDS !== "1") {
+        if (!siteEnv().devPasswords) {
           throw new Error(
             `No password for encryption group "${group}". Set ENCRYPTION_GROUPS, e.g. {"${group}": ["..."]}.`,
           );

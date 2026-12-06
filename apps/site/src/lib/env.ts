@@ -1,0 +1,80 @@
+/**
+ * The site's environment, read and validated in one place. Build-time code and
+ * `astro.config.ts` take their settings from `siteEnv()`; nothing else reads `process.env`.
+ */
+import { resolve } from "node:path";
+import { MIN_PASSWORD_LENGTH } from "@blog/crypto";
+import { z } from "zod";
+
+const passwordsSchema = z.record(
+  z.string(),
+  z
+    .array(
+      z.string().min(MIN_PASSWORD_LENGTH, {
+        message: `passwords need at least ${MIN_PASSWORD_LENGTH} characters`,
+      }),
+    )
+    .min(1),
+);
+
+/** Group passwords from `ENCRYPTION_GROUPS`; throws when it is malformed or a password is weak. */
+export function parsePasswords(raw: string | undefined): Record<string, string[]> {
+  if (!raw) return {};
+  const parsed = passwordsSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const where = issue?.path.length ? ` (group "${String(issue.path[0])}")` : "";
+    throw new Error(
+      `ENCRYPTION_GROUPS must be {"group": ["password", ...]}: ${issue?.message ?? "invalid"}${where}`,
+    );
+  }
+  return parsed.data;
+}
+
+const schema = z.object({
+  /** The repository root that holds `content/`; defaults to this repository. */
+  CONTENT_ROOT: z.string().optional(),
+  /** `{"group": ["password", ...]}`, a GitHub Actions secret in CI. */
+  ENCRYPTION_GROUPS: z.string().optional(),
+  /** "1" only in the `dev` script: groups without a password use the dev password. */
+  BLOG_DEV_PASSWORDS: z.enum(["0", "1"]).default("0"),
+  HOST: z.string().default("localhost"),
+  PORT: z.coerce.number().int().positive().default(4321),
+  /** Extra names for the dev server, e.g. a Tailscale MagicDNS name: "host,host.tailnet.ts.net". */
+  ALLOWED_HOSTS: z.string().default(""),
+});
+
+export interface SiteEnv {
+  readonly contentRoot: string;
+  readonly passwords: Readonly<Record<string, readonly string[]>>;
+  readonly devPasswords: boolean;
+  readonly host: string;
+  readonly port: number;
+  readonly allowedHosts: readonly string[];
+}
+
+/** Parses an environment; `cwd` is where the site runs (`apps/site`). */
+export function parseSiteEnv(
+  source: Record<string, string | undefined>,
+  cwd: string = process.cwd(),
+): SiteEnv {
+  const env = schema.parse(source);
+  return {
+    contentRoot: env.CONTENT_ROOT ?? resolve(cwd, "../.."),
+    passwords: parsePasswords(env.ENCRYPTION_GROUPS),
+    devPasswords: env.BLOG_DEV_PASSWORDS === "1",
+    host: env.HOST,
+    port: env.PORT,
+    allowedHosts: env.ALLOWED_HOSTS.split(",")
+      .map((name) => name.trim())
+      .filter(Boolean),
+  };
+}
+
+let current: SiteEnv | undefined;
+
+/** This process's environment, parsed on first use. */
+export function siteEnv(): SiteEnv {
+  current ??= parseSiteEnv(process.env);
+  return current;
+}

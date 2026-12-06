@@ -1,19 +1,22 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { siteSchema } from "@blog/content";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
+import { siteEnv } from "./src/lib/env";
 
-const contentRoot = process.env.CONTENT_ROOT ?? resolve(process.cwd(), "../..");
-const site = JSON.parse(readFileSync(resolve(contentRoot, "content/site.json"), "utf8")) as {
-  url: string;
-};
+const env = siteEnv();
+const contentRoot = env.contentRoot;
+const site = siteSchema.parse(
+  JSON.parse(readFileSync(resolve(contentRoot, "content/site.json"), "utf8")),
+);
 
 export default defineConfig({
   site: site.url,
   trailingSlash: "ignore",
   prefetch: { prefetchAll: true, defaultStrategy: "hover" },
-  server: { host: process.env.HOST ?? "localhost", port: Number(process.env.PORT ?? 4321) },
+  server: { host: env.host, port: env.port },
   integrations: [
     sitemap({
       i18n: { defaultLocale: "zh", locales: { zh: "zh-CN", en: "en" } },
@@ -50,8 +53,7 @@ export default defineConfig({
     ],
     server: {
       fs: { allow: [contentRoot] },
-      // Extra names for the dev server, e.g. a Tailscale MagicDNS name: "host,host.tailnet.ts.net".
-      allowedHosts: (process.env.ALLOWED_HOSTS ?? "").split(",").filter(Boolean),
+      allowedHosts: [...env.allowedHosts],
     },
   },
 });
