@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createApp } from "./app";
+import { serveClient } from "./spa";
 import { ErrorCode, ServiceUnavailableError } from "../domain/errors";
 import type { MediaStorage } from "../platform/media/s3";
 import { createStudio, createTestApp, doc, tempRepo } from "../testing";
@@ -39,6 +42,21 @@ async function setup() {
 const json = (value: unknown) => JSON.stringify(value);
 
 describe("studio API", () => {
+  test("an unknown API path is a JSON 404, not the client's page", async () => {
+    const { app, call } = await setup();
+    const client = await mkdtemp(join(tmpdir(), "studio-client-"));
+    try {
+      await writeFile(join(client, "index.html"), "<!doctype html>");
+      serveClient(app, client);
+      const missing = await call("/api/no-such-route");
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toMatchObject({ error: ErrorCode.NOT_FOUND });
+      expect(await (await call("/posts/abc")).text()).toBe("<!doctype html>");
+    } finally {
+      await rm(client, { recursive: true, force: true });
+    }
+  });
+
   test("rejects unknown hosts, cross-site origins and writes without the header", async () => {
     const { app, call } = await setup();
     const evil = await app.request("http://evil.test/api/posts", {

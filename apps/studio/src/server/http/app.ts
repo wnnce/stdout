@@ -1,5 +1,6 @@
 /** The studio's HTTP API: the guard, the routers under `/api`, and the OpenAPI document. */
 import type { OpenAPIHono } from "@hono/zod-openapi";
+import { NotFoundError } from "../domain/errors";
 import type { Logger } from "../platform/logger";
 import type { AboutService } from "../services/about";
 import type { AuthService } from "../services/auth";
@@ -57,5 +58,9 @@ export function createApp(deps: AppDeps): OpenAPIHono {
   api.route("/", createSystemRouter(deps));
   app.route(API_PREFIX, api);
   app.get(`${API_PREFIX}/openapi.json`, (c) => c.json(openAPIDocument(app)));
+  // Anything else under /api is a JSON 404, never the client's index.html.
+  app.all(`${API_PREFIX}/*`, (c) => {
+    throw new NotFoundError(`没有这个接口：${c.req.method} ${c.req.path}`);
+  });
   return app;
 }
