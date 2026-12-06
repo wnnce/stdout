@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "katex/dist/katex.min.css";
+@import "./tokens.css";
+@import "@blog/styles/theme.css";
+@import "@blog/styles/base.css";
+@import "@blog/styles/content.css";
+@import "@blog/styles/terminal.css";
+
+@source "../../../../../packages/document/src";
+
+/* The preview box takes the site's terminal tokens (inlined per request) and its fonts. */
+.site-preview {
+  background-color: var(--tk-canvas);
+  color: var(--tk-fg);
+  font-family: var(--tk-font-sans);
+}

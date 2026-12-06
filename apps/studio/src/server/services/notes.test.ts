@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { ErrorCode } from "../domain/errors";
+import { createStudio, doc, tempRepo } from "../testing";
+
+let root = "";
+afterEach(async () => {
+  if (root) await rm(root, { recursive: true, force: true });
+});
+
+describe("notes", () => {
+  test("are filed by month in the site time zone and edited in place", async () => {
+    root = await tempRepo();
+    const { notes } = createStudio(root);
+    const note = await notes.create({ doc: doc("随手记"), tags: ["想法"] });
+    // The clock starts at 2026-12-06T02:00Z: the 6th in Shanghai.
+    expect(await Bun.file(join(root, `content/notes/2026/12/${note.id}.json`)).exists()).toBe(true);
+    await notes.update(note.id, { doc: doc("改过了"), tags: [] });
+    expect((await notes.list()).items[0]?.excerpt).toBe("改过了");
+    expect((await notes.get(note.id)).doc).toEqual(doc("改过了"));
+    await notes.remove(note.id);
+    expect(await notes.list()).toEqual({ items: [], next: null });
+    await expect(notes.get(note.id)).rejects.toMatchObject({ code: ErrorCode.NOTE_NOT_FOUND });
+  });
+
+  test("page across months by cursor, reading only the months needed", async () => {
+    const files: Record<string, unknown> = {};
+    // Shanghai time: two in December, three in November, two in October.
+    const times = [
+      ["note0001", "2026-12-05T02:00:00Z"],
+      ["note0002", "2026-12-01T02:00:00Z"],
+      ["note0003", "2026-11-20T02:00:00Z"],
+      ["note0004", "2026-11-10T02:00:00Z"],
+      ["note0005", "2026-11-10T02:00:00Z"],
+      ["note0006", "2026-10-20T02:00:00Z"],
+      ["note0007", "2026-10-01T02:00:00Z"],
+    ] as const;
+    for (const [id, createdAt] of times) {
+      const month = createdAt.slice(0, 7).replace("-", "/");
+      files[`content/notes/${month}/${id}.json`] = {
+        id,
+        createdAt,
+        tags: [],
+        doc: doc(`随记 ${id}`),
+      };
+    }
+    root = await tempRepo(files);
+    const { store, notes } = createStudio(root);
+    const loads: string[] = [];
+    const load = store.load.bind(store);
+    store.load = (file) => {
+      loads.push(file.path);
+      return load(file);
+    };
+    const first = await notes.list({ limit: 3 });
+    expect(first.items.map((n) => n.id)).toEqual(["note0001", "note0002", "note0003"]);
+    expect(first.next).toBe("2026-11-20T02:00:00Z~note0003");
+    expect(loads.some((path) => path.includes("/2026/10/"))).toBe(false);
+    const second = await notes.list({ limit: 3, cursor: first.next ?? undefined });
+    // Same timestamp: ordered by id, descending.
+    expect(second.items.map((n) => n.id)).toEqual(["note0005", "note0004", "note0006"]);
+    const third = await notes.list({ limit: 3, cursor: second.next ?? undefined });
+    expect(third.items.map((n) => n.id)).toEqual(["note0007"]);
+    expect(third.next).toBeNull();
+    expect(first.items[0]?.excerpt).toBe("随记 note0001");
+  });
+});

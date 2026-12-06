@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
+import { createApp } from "./app";
+import { ErrorCode, ServiceUnavailableError } from "../domain/errors";
+import type { MediaStorage } from "../platform/media/s3";
+import { createStudio, createTestApp, doc, tempRepo } from "../testing";
+
+let root = "";
+afterEach(async () => {
+  if (root) await rm(root, { recursive: true, force: true });
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+async function setup() {
+  root = await tempRepo();
+  const puts: string[] = [];
+  const storage: MediaStorage = {
+    async put(key) {
+      puts.push(key);
+      return `https://img.test/${key}`;
+    },
+  };
+  const studio = createStudio(root, { storage });
+  const app = createTestApp(studio);
+  const call = (path: string, init: RequestInit & { headers?: Record<string, string> } = {}) =>
+    app.request(`http://studio.test${path}`, {
+      ...init,
+      headers: {
+        host: "studio.test",
+        "x-studio": "1",
+        ...(typeof init.body === "string" ? { "content-type": "application/json" } : {}),
+        ...init.headers,
+      },
+    });
+  return { app, studio, call, puts };
+}
+
+const json = (value: unknown) => JSON.stringify(value);
+
+describe("studio API", () => {
+  test("rejects unknown hosts, cross-site origins and writes without the header", async () => {
+    const { app, call } = await setup();
+    const evil = await app.request("http://evil.test/api/posts", {
+      headers: { host: "evil.test" },
+    });
+    expect(evil.status).toBe(403);
+    expect(await evil.json()).toMatchObject({ error: ErrorCode.FORBIDDEN });
+    const crossSite = await call("/api/posts", {
+      method: "POST",
+      headers: { origin: "https://evil.test" },
+    });
+    expect(crossSite.status).toBe(403);
+    expect((await call("/api/posts", { method: "POST", headers: { "x-studio": "" } })).status).toBe(
+      403,
+    );
+    expect((await call("/api/posts")).status).toBe(200);
+    const sameSite = await call("/api/posts", {
+      method: "POST",
+      headers: { origin: "http://studio.test" },
+    });
+    expect(sameSite.status).toBe(201);
+  });
+
+  test("a post's lifecycle over HTTP, with status and error codes", async () => {
+    const { call } = await setup();
+    const { id } = (await (await call("/api/posts", { method: "POST" })).json()) as { id: string };
+    const detail = (await (await call(`/api/posts/${id}`)).json()) as {
+      post: Record<string, unknown>;
+      draftUpdatedAt: number;
+    };
+    const save = await call(`/api/posts/${id}/draft`, {
+      method: "PUT",
+      body: json({
+        post: { ...detail.post, title: "T", slug: "t", doc: doc("x") },
+        expectedUpdatedAt: detail.draftUpdatedAt,
+      }),
+    });
+    expect(save.status).toBe(200);
+
+    const stale = await call(`/api/posts/${id}/draft`, {
+      method: "PUT",
+      body: json({ post: detail.post, expectedUpdatedAt: detail.draftUpdatedAt }),
+    });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: ErrorCode.DRAFT_CONFLICT });
+
+    const bad = await call(`/api/posts/${id}/draft`, {
+      method: "PUT",
+      body: json({ post: { ...detail.post, doc: { type: "nope" } }, expectedUpdatedAt: null }),
+    });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: ErrorCode.VALIDATION_ERROR });
+
+    const published = await call(`/api/posts/${id}/publish`, { method: "POST", body: "{}" });
+    expect(published.status).toBe(200);
+    expect(await published.json()).toMatchObject({ commit: expect.any(String) });
+
+    const missing = await call("/api/posts/missing00");
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ error: ErrorCode.POST_NOT_FOUND });
+    expect((await call("/api/posts/NOT-AN-ID")).status).toBe(400);
+    expect((await call(`/api/posts/${id}`, { method: "DELETE" })).status).toBe(204);
+  });
+
+  test("preview renders with the site's default theme", async () => {
+    const { call } = await setup();
+    const response = await call("/api/preview", {
+      method: "POST",
+      body: json({ doc: doc("预览") }),
+    });
+    const data = (await response.json()) as { html: string; css: string; theme: string };
+    expect(data.html).toBe("<p>预览</p>");
+    expect(data.theme).toBe("github-light");
+    expect(data.css).toContain('.site-preview[data-theme="github-light"]');
+  });
+
+  test("uploads: images by content hash, random names for private ones, no SVG", async () => {
+    const { call, puts } = await setup();
+    const upload = (bytes: Uint8Array<ArrayBuffer>, extra: Record<string, string> = {}) => {
+      const form = new FormData();
+      form.set("file", new File([bytes], "x"));
+      for (const [k, v] of Object.entries(extra)) form.set(k, v);
+      return call("/api/media", { method: "POST", body: form });
+    };
+    const first = await upload(PNG, { width: "10", height: "20" });
+    expect(first.status).toBe(201);
+    const image = (await first.json()) as { url: string; width: number; height: number };
+    expect(image.url).toMatch(/^https:\/\/img\.test\/media\/\d{4}\/\d{2}\/[0-9a-f]{32}\.png$/);
+    expect([image.width, image.height]).toEqual([10, 20]);
+    const again = (await (await upload(PNG)).json()) as { url: string };
+    expect(again.url).toBe(image.url);
+    const hidden = (await (await upload(PNG, { private: "1" })).json()) as { url: string };
+    expect(hidden.url).not.toBe(image.url);
+    const svg = await upload(new TextEncoder().encode("<svg onload=alert(1)>"));
+    expect(svg.status).toBe(400);
+    expect(puts).toHaveLength(3);
+  });
+
+  test("errors: app errors keep their status and code, anything else is a 500", async () => {
+    root = await tempRepo();
+    const studio = createStudio(root);
+    const app = createApp({
+      ...studio,
+      hosts: ["studio.test"],
+      preview: {
+        render: async () => {
+          throw new ServiceUnavailableError("down");
+        },
+      } as unknown as typeof studio.preview,
+      status: {
+        status: async () => {
+          throw new Error("boom");
+        },
+      } as unknown as typeof studio.status,
+    });
+    const headers = { host: "studio.test", "x-studio": "1", "content-type": "application/json" };
+    const unavailable = await app.request("http://studio.test/api/preview", {
+      method: "POST",
+      headers,
+      body: json({ doc: doc("x") }),
+    });
+    expect(unavailable.status).toBe(503);
+    expect(await unavailable.json()).toEqual({
+      error: ErrorCode.SERVICE_UNAVAILABLE,
+      message: "down",
+    });
+    const crashed = await app.request("http://studio.test/api/status", { headers });
+    expect(crashed.status).toBe(500);
+    expect(await crashed.json()).toMatchObject({ error: ErrorCode.INTERNAL_ERROR });
+  });
+});

@@ -1,0 +1,260 @@
+/**
+ * Posts: drafts live in the draft table, published posts are `content/posts/<id>.json`.
+ * Publishing validates the draft against the published schema and commits it in one commit.
+ */
+import { normalizeTags, newId, type Post, POSTS_DIR, postFile, postSchema } from "@blog/content";
+import type { Clock } from "../domain/clock";
+import { describeIssues, ErrorCode, NotFoundError, ValidationError } from "../domain/errors";
+import { emptyPostDraft, type PostDraft, postDraftSchema, type PostStatus } from "../domain/post";
+import type { ContentIndex } from "../platform/content/content-index";
+import { jsonChange } from "../platform/content/files";
+import type { Revision } from "../domain/publishing";
+import type { ContentStore } from "../platform/content/types";
+import type { Drafts } from "../platform/drafts";
+import type { SettingsService } from "./settings";
+
+export interface PostSummary {
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly status: PostStatus;
+  readonly publishedAt: string | null;
+  /** When the post or its draft was last edited. */
+  readonly editedAt: string;
+  readonly pinned: boolean;
+  readonly encrypted: boolean;
+  readonly tags: readonly string[];
+}
+
+export interface PostPage {
+  readonly items: PostSummary[];
+  /** Matching posts in total, for "showing n of total". */
+  readonly total: number;
+}
+
+export interface PostQuery {
+  readonly q?: string | undefined;
+  readonly status?: PostStatus | "all" | undefined;
+  readonly offset?: number | undefined;
+  readonly limit?: number | undefined;
+}
+
+export interface PostDetail {
+  readonly post: PostDraft;
+  readonly status: PostStatus;
+  /** Timestamp of the saved draft, sent back on the next save; null without a draft. */
+  readonly draftUpdatedAt: number | null;
+}
+
+export const POST_PAGE_DEFAULT = 30;
+export const POST_PAGE_MAX = 100;
+
+export interface PostServiceDeps {
+  readonly store: ContentStore;
+  readonly drafts: Drafts;
+  readonly index: ContentIndex;
+  readonly settings: Pick<SettingsService, "site">;
+  readonly now: Clock;
+}
+
+const draftKey = (id: string) => `post:${id}`;
+
+function toDraft(post: Post): PostDraft {
+  const { updatedAt: _updated, ...rest } = post;
+  return rest;
+}
+
+export class PostService {
+  constructor(private readonly deps: PostServiceDeps) {}
+
+  /** Posts and drafts, most recently edited first, filtered and paged. */
+  async list(query: PostQuery = {}): Promise<PostPage> {
+    const published = new Map((await this.published()).map((p) => [p.id, p]));
+    const summaries = new Map(published);
+    for (const record of this.deps.drafts.list("post:")) {
+      const draft = postDraftSchema.parse(record.data);
+      const live = published.get(draft.id);
+      summaries.set(draft.id, {
+        id: draft.id,
+        slug: draft.slug,
+        title: draft.title,
+        status: live ? "changed" : "draft",
+        publishedAt: live?.publishedAt ?? draft.publishedAt,
+        editedAt: new Date(record.updatedAt).toISOString(),
+        pinned: draft.pinned,
+        encrypted: draft.encryption !== null,
+        tags: draft.tags,
+      });
+    }
+    const q = query.q?.trim().toLowerCase() ?? "";
+    const status = query.status ?? "all";
+    const matches = [...summaries.values()]
+      .filter((post) => status === "all" || post.status === status)
+      .filter(
+        (post) =>
+          !q ||
+          post.title.toLowerCase().includes(q) ||
+          post.slug.includes(q) ||
+          post.tags.some((tag) => tag.toLowerCase().includes(q)),
+      )
+      .sort((a, b) => Date.parse(b.editedAt) - Date.parse(a.editedAt));
+    const offset = Math.max(0, query.offset ?? 0);
+    const limit = Math.min(POST_PAGE_MAX, Math.max(1, query.limit ?? POST_PAGE_DEFAULT));
+    return { items: matches.slice(offset, offset + limit), total: matches.length };
+  }
+
+  /** A new, empty draft; returns its id. */
+  create(): string {
+    const id = newId();
+    this.deps.drafts.save(draftKey(id), emptyPostDraft(id), {
+      expectedUpdatedAt: null,
+      baseSha: null,
+    });
+    return id;
+  }
+
+  async get(id: string): Promise<PostDetail> {
+    const record = this.deps.drafts.get(draftKey(id));
+    const file = await this.deps.store.read(postFile(id));
+    if (record) {
+      return {
+        post: postDraftSchema.parse(record.data),
+        status: file ? "changed" : "draft",
+        draftUpdatedAt: record.updatedAt,
+      };
+    }
+    if (!file) throw new NotFoundError("文章不存在", ErrorCode.POST_NOT_FOUND);
+    return {
+      post: toDraft(postSchema.parse(JSON.parse(file.content))),
+      status: "published",
+      draftUpdatedAt: null,
+    };
+  }
+
+  /** Saves the editor's copy; `expectedUpdatedAt` is the draft timestamp the editor last saw. */
+  async saveDraft(id: string, post: PostDraft, expectedUpdatedAt: number | null): Promise<number> {
+    if (post.id !== id) throw new ValidationError("文章 id 不一致");
+    const key = draftKey(id);
+    let baseSha: string | null = null;
+    if (!this.deps.drafts.get(key)) {
+      // The first edit of a published post: remember which version it started from.
+      const file = await this.deps.store.read(postFile(id));
+      if (!file) throw new NotFoundError("文章不存在", ErrorCode.POST_NOT_FOUND);
+      baseSha = file.sha;
+    }
+    return this.deps.drafts.save(
+      key,
+      { ...post, tags: normalizeTags(post.tags) },
+      { expectedUpdatedAt, baseSha },
+    );
+  }
+
+  async discardDraft(id: string): Promise<void> {
+    if (!(await this.deps.store.read(postFile(id)))) {
+      throw new ValidationError("从未发布的文章不能丢弃草稿，请直接删除");
+    }
+    this.deps.drafts.delete(draftKey(id));
+  }
+
+  /** Validates the draft and commits it; returns the commit id. */
+  async publish(id: string, message?: string): Promise<string> {
+    const record = this.deps.drafts.get(draftKey(id));
+    if (!record) throw new ValidationError("没有需要发布的修改");
+    const draft = postDraftSchema.parse(record.data);
+    const now = this.deps.now().toISOString();
+    const parsed = postSchema.safeParse({
+      ...draft,
+      publishedAt: draft.publishedAt ?? now,
+      updatedAt: now,
+    });
+    if (!parsed.success) throw new ValidationError(describeIssues(parsed.error));
+    const post = parsed.data;
+    const others = (await this.published()).filter((p) => p.id !== id);
+    if (others.some((p) => p.slug === post.slug)) {
+      throw new ValidationError(`链接名“${post.slug}”已被其他文章使用`);
+    }
+    if (post.encryption) {
+      const { data: site } = await this.deps.settings.site();
+      const group = post.encryption.group;
+      if (!site.encryptionGroups.some((g) => g.id === group)) {
+        throw new ValidationError(`加密分组“${group}”不存在，请先在设置里添加`);
+      }
+    }
+    const path = postFile(id);
+    const commit = await this.deps.store.commit(
+      `content: ${message?.trim() || `publish ${post.slug}`}`,
+      [jsonChange(path, post)],
+      { [path]: record.baseSha },
+    );
+    this.deps.drafts.delete(draftKey(id));
+    return commit;
+  }
+
+  /** Removes the published file but keeps the post as a draft. */
+  async unpublish(id: string): Promise<void> {
+    const path = postFile(id);
+    const file = await this.deps.store.read(path);
+    if (!file) throw new ValidationError("文章还没有发布");
+    const record = this.deps.drafts.get(draftKey(id));
+    const post = record
+      ? postDraftSchema.parse(record.data)
+      : toDraft(postSchema.parse(JSON.parse(file.content)));
+    await this.deps.store.commit(`content: unpublish ${post.slug}`, [{ path, content: null }], {
+      [path]: file.sha,
+    });
+    this.deps.drafts.put(draftKey(id), post, { baseSha: null });
+  }
+
+  /** Deletes the published file (one commit) and the draft. */
+  async remove(id: string): Promise<void> {
+    const path = postFile(id);
+    const file = await this.deps.store.read(path);
+    if (file) {
+      await this.deps.store.commit(`content: delete post ${id}`, [{ path, content: null }], {
+        [path]: file.sha,
+      });
+    }
+    this.deps.drafts.delete(draftKey(id));
+  }
+
+  revisions(id: string): Promise<Revision[]> {
+    return this.deps.store.history(postFile(id));
+  }
+
+  /** Puts an old published version into the draft; history itself is never rewritten. */
+  async restore(id: string, commit: string): Promise<void> {
+    const path = postFile(id);
+    const content = await this.deps.store.readAt(path, commit);
+    if (!content) throw new NotFoundError("找不到这个版本", ErrorCode.REVISION_NOT_FOUND);
+    const post = toDraft(postSchema.parse(JSON.parse(content)));
+    const key = draftKey(id);
+    if (this.deps.drafts.get(key)) {
+      this.deps.drafts.put(key, post);
+    } else {
+      const file = await this.deps.store.read(path);
+      this.deps.drafts.put(key, post, { baseSha: file?.sha ?? null });
+    }
+  }
+
+  /** Summaries of all published posts. */
+  private async published(): Promise<PostSummary[]> {
+    const files = await this.deps.store.list(POSTS_DIR);
+    this.deps.index.prune(POSTS_DIR, files);
+    return this.deps.index.summaries(files, (raw) => {
+      const parsed = postSchema.safeParse(raw);
+      if (!parsed.success) return null;
+      const post = parsed.data;
+      return {
+        id: post.id,
+        slug: post.slug,
+        title: post.title,
+        status: "published",
+        publishedAt: post.publishedAt,
+        editedAt: post.updatedAt,
+        pinned: post.pinned,
+        encrypted: post.encryption !== null,
+        tags: post.tags,
+      } satisfies PostSummary;
+    });
+  }
+}

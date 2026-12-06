@@ -1,0 +1,61 @@
+import { ID_PATTERN } from "@blog/content";
+import { type ZodType, z } from "zod";
+import { isDoc } from "@blog/document/validate";
+
+export const errorResponseSchema = z
+  .object({
+    error: z.string().meta({ description: "Machine-readable error code" }),
+    message: z.string().meta({ description: "What went wrong, for the author (Chinese)" }),
+  })
+  .meta({ id: "ErrorResponse" });
+
+export function jsonContent<T extends ZodType>(schema: T, description: string) {
+  return { description, content: { "application/json": { schema } } } as const;
+}
+
+export function jsonBody<T extends ZodType>(schema: T) {
+  return { required: true, content: { "application/json": { schema } } } as const;
+}
+
+export const noContentResponse = { description: "Done, no body" } as const;
+export const badRequestResponse = jsonContent(errorResponseSchema, "Invalid input or content");
+export const notFoundResponse = jsonContent(errorResponseSchema, "No such resource");
+export const conflictResponse = jsonContent(
+  errorResponseSchema,
+  "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+);
+export const unavailableResponse = jsonContent(errorResponseSchema, "Not configured");
+
+const attrsSchema = z.record(z.string(), z.unknown());
+
+/** One node of a Tiptap / ProseMirror document. */
+export const docNodeSchema = z
+  .object({
+    type: z.string(),
+    attrs: attrsSchema.optional(),
+    get content() {
+      return z.array(docNodeSchema).optional();
+    },
+    marks: z.array(z.object({ type: z.string(), attrs: attrsSchema.optional() })).optional(),
+    text: z.string().optional(),
+  })
+  .meta({ id: "DocNode" });
+
+/**
+ * A whole document: a `doc` node at the root. The shape is described for the generated types;
+ * `isDoc` adds the limits (depth, size) every stored document must keep.
+ */
+export const docContract = z
+  .object({
+    type: z.literal("doc"),
+    attrs: attrsSchema.optional(),
+    content: z.array(docNodeSchema).optional(),
+  })
+  .refine((value) => isDoc(value), { message: "内容格式无效" })
+  .meta({ id: "Doc" });
+
+export const idParamSchema = z.object({
+  id: z.string().regex(ID_PATTERN).meta({ description: "A post or note id" }),
+});
+
+export const tagsSchema = z.array(z.string()).readonly();

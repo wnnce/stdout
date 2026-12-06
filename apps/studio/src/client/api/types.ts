@@ -1,0 +1,20 @@
+/** Names for the API's shapes, all generated from the server's contracts. */
+import type { components } from "./schema.gen";
+
+type Schemas = components["schemas"];
+
+export type PostDraft = Schemas["PostDraft"];
+export type PostDetail = Schemas["PostDetail"];
+export type PostSummary = Schemas["PostSummary"];
+export type PostStatus = PostSummary["status"];
+export type Revision = Schemas["Revision"];
+export type Note = Schemas["Note"];
+export type NoteSummary = Schemas["NoteSummary"];
+export type AboutPage = Schemas["AboutPage"];
+export type Preview = Schemas["Preview"];
+export type ThemeInfo = Schemas["ThemeInfo"];
+export type StudioStatus = Schemas["StudioStatus"];
+export type UploadedImage = Schemas["UploadedImage"];
+export type Site = Schemas["Site"];
+export type Links = Schemas["Links"];
+export type Notices = Schemas["Notices"];

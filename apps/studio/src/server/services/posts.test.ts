@@ -1,0 +1,193 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { AppError, ContentConflictError, ErrorCode } from "../domain/errors";
+import { createStudio, doc, tempRepo } from "../testing";
+
+let root = "";
+afterEach(async () => {
+  if (root) await rm(root, { recursive: true, force: true });
+});
+
+async function setup(files?: Record<string, unknown>) {
+  root = await tempRepo(files);
+  return createStudio(root);
+}
+
+const file = (path: string) => Bun.file(join(root, path));
+
+const post = (id: string, slug: string, title: string, updatedAt: string, tags: string[] = []) => ({
+  id,
+  slug,
+  title,
+  tags,
+  publishedAt: "2026-01-01T00:00:00Z",
+  updatedAt,
+  doc: doc(title),
+});
+
+describe("post drafts and publishing", () => {
+  test("draft → publish → edit → publish again → restore an old version", async () => {
+    const { posts } = await setup();
+    const id = posts.create();
+    const created = await posts.get(id);
+    expect(created.status).toBe("draft");
+    await posts.saveDraft(
+      id,
+      {
+        ...created.post,
+        title: "你好",
+        slug: "hello",
+        tags: ["Go", "go", " Rust "],
+        doc: doc("正文"),
+      },
+      created.draftUpdatedAt,
+    );
+    expect((await posts.list()).items[0]).toMatchObject({ id, status: "draft", title: "你好" });
+
+    await posts.publish(id);
+    const published = JSON.parse(await file(`content/posts/${id}.json`).text());
+    expect(published).toMatchObject({ slug: "hello", title: "你好", tags: ["Go", "Rust"] });
+    expect(published.publishedAt).toBeString();
+    expect((await posts.get(id)).status).toBe("published");
+
+    const again = await posts.get(id);
+    await posts.saveDraft(id, { ...again.post, title: "你好 2" }, null);
+    expect((await posts.get(id)).status).toBe("changed");
+    await posts.publish(id, "retitle");
+    const second = JSON.parse(await file(`content/posts/${id}.json`).text());
+    expect(second.title).toBe("你好 2");
+    expect(second.publishedAt).toBe(published.publishedAt);
+
+    const revisions = await posts.revisions(id);
+    expect(revisions.map((r) => r.message)).toEqual(["content: retitle", "content: publish hello"]);
+    await posts.restore(id, revisions[1]?.commit ?? "");
+    const restored = await posts.get(id);
+    expect(restored.status).toBe("changed");
+    expect(restored.post.title).toBe("你好");
+  });
+
+  test("a stale draft save and a file changed elsewhere are conflicts", async () => {
+    const { posts } = await setup();
+    const id = posts.create();
+    const { post, draftUpdatedAt } = await posts.get(id);
+    await posts.saveDraft(id, { ...post, title: "a" }, draftUpdatedAt);
+    const stale = posts.saveDraft(id, { ...post, title: "b" }, draftUpdatedAt);
+    await expect(stale).rejects.toMatchObject({ status: 409, code: ErrorCode.DRAFT_CONFLICT });
+
+    const latest = (await posts.get(id)).draftUpdatedAt;
+    await posts.saveDraft(id, { ...post, title: "a", slug: "a" }, latest);
+    await posts.publish(id);
+    await posts.saveDraft(id, { ...(await posts.get(id)).post, title: "mine" }, null);
+    // Someone edits the published file directly.
+    const path = join(root, `content/posts/${id}.json`);
+    const edited = JSON.parse(await Bun.file(path).text());
+    await Bun.write(path, JSON.stringify({ ...edited, title: "theirs" }));
+    await expect(posts.publish(id)).rejects.toBeInstanceOf(ContentConflictError);
+  });
+
+  test("publishing checks the title, the slug and the encryption group", async () => {
+    const { posts } = await setup({
+      "content/posts/other123.json": post("other123", "taken", "Other", "2026-01-01T00:00:00Z"),
+    });
+    const id = posts.create();
+    const { post: draft } = await posts.get(id);
+    let at = (await posts.get(id)).draftUpdatedAt;
+    const save = async (patch: object) => {
+      at = await posts.saveDraft(id, { ...draft, title: "T", ...patch }, at);
+    };
+    await save({ title: "" });
+    await expect(posts.publish(id)).rejects.toThrow("title");
+    await save({ slug: "taken" });
+    await expect(posts.publish(id)).rejects.toThrow("已被其他文章使用");
+    await save({ slug: "Bad Slug" });
+    await expect(posts.publish(id)).rejects.toThrow("slug");
+    await save({ slug: "ok", encryption: { group: "nobody" } });
+    await expect(posts.publish(id)).rejects.toThrow("加密分组");
+    await save({ slug: "ok", encryption: { group: "friends" } });
+    await posts.publish(id);
+  });
+
+  test("unpublishing keeps a draft; deleting removes everything", async () => {
+    const { posts } = await setup();
+    const id = posts.create();
+    const { post: draft, draftUpdatedAt } = await posts.get(id);
+    await posts.saveDraft(id, { ...draft, title: "T", slug: "t" }, draftUpdatedAt);
+    await posts.publish(id);
+    await posts.unpublish(id);
+    expect(await file(`content/posts/${id}.json`).exists()).toBe(false);
+    expect((await posts.get(id)).status).toBe("draft");
+    // The draft is based on nothing again: publishing creates the file anew.
+    await posts.publish(id);
+    expect(await file(`content/posts/${id}.json`).exists()).toBe(true);
+    await posts.remove(id);
+    await expect(posts.get(id)).rejects.toMatchObject({ code: ErrorCode.POST_NOT_FOUND });
+  });
+
+  test("a never-published draft cannot be discarded, and an unknown revision is not found", async () => {
+    const { posts } = await setup();
+    const id = posts.create();
+    await expect(posts.discardDraft(id)).rejects.toBeInstanceOf(AppError);
+    await expect(posts.restore(id, "abcdef0")).rejects.toMatchObject({
+      code: ErrorCode.REVISION_NOT_FOUND,
+    });
+  });
+});
+
+describe("post listing", () => {
+  test("filtered by text and status, paged, newest edit first", async () => {
+    const files: Record<string, unknown> = {};
+    for (let n = 1; n <= 7; n++) {
+      const id = `post000${n}`;
+      files[`content/posts/${id}.json`] = post(
+        id,
+        `p${n}`,
+        `文章 ${n}`,
+        `2026-0${n}-01T00:00:00Z`,
+        n % 2 ? ["Go"] : [],
+      );
+    }
+    const { posts } = await setup(files);
+    const first = await posts.list({ limit: 3 });
+    expect(first.total).toBe(7);
+    expect(first.items.map((p) => p.id)).toEqual(["post0007", "post0006", "post0005"]);
+    const second = await posts.list({ limit: 3, offset: 3 });
+    expect(second.items.map((p) => p.id)).toEqual(["post0004", "post0003", "post0002"]);
+    expect((await posts.list({ q: "go" })).total).toBe(4);
+    expect((await posts.list({ q: "文章 3" })).items.map((p) => p.id)).toEqual(["post0003"]);
+
+    const id = posts.create();
+    expect((await posts.list({ status: "draft" })).items.map((p) => p.id)).toEqual([id]);
+    expect((await posts.list({ status: "published" })).total).toBe(7);
+  });
+
+  test("each file version is read from the store once", async () => {
+    const studio = await setup({
+      "content/posts/post0001.json": post("post0001", "a", "A", "2026-01-01T00:00:00Z"),
+      "content/posts/post0002.json": post("post0002", "b", "B", "2026-01-02T00:00:00Z"),
+    });
+    const loads: string[] = [];
+    const load = studio.store.load.bind(studio.store);
+    studio.store.load = (stored) => {
+      loads.push(stored.path);
+      return load(stored);
+    };
+    await studio.posts.list();
+    await studio.posts.list();
+    expect(loads).toHaveLength(2);
+    // An outside edit changes the sha: only that file is read again.
+    await Bun.write(
+      join(root, "content/posts/post0002.json"),
+      JSON.stringify(post("post0002", "b", "B 改", "2026-01-03T00:00:00Z")),
+    );
+    expect((await studio.posts.list()).items[0]?.title).toBe("B 改");
+    expect(loads).toEqual([
+      "content/posts/post0001.json",
+      "content/posts/post0002.json",
+      "content/posts/post0002.json",
+    ]);
+    // A deleted file disappears from the list.
+    await Bun.file(join(root, "content/posts/post0001.json")).delete();
+    expect((await studio.posts.list()).items.map((p) => p.id)).toEqual(["post0002"]);
+  });
+});

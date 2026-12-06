@@ -1,0 +1,66 @@
+import type { OpenAPIHono } from "@hono/zod-openapi";
+import type { PostService } from "../../services/posts";
+import {
+  createPostRoute,
+  deletePostRoute,
+  discardPostDraftRoute,
+  getPostRoute,
+  listPostRevisionsRoute,
+  listPostsRoute,
+  publishPostRoute,
+  restorePostRoute,
+  savePostDraftRoute,
+  unpublishPostRoute,
+} from "../contracts/posts";
+import { createOpenAPIApp } from "../openapi";
+
+export interface PostRouteDeps {
+  readonly posts: PostService;
+}
+
+export function createPostRouter({ posts }: PostRouteDeps): OpenAPIHono {
+  const router = createOpenAPIApp();
+
+  router.openapi(listPostsRoute, async (c) => c.json(await posts.list(c.req.valid("query")), 200));
+
+  router.openapi(createPostRoute, (c) => c.json({ id: posts.create() }, 201));
+
+  router.openapi(getPostRoute, async (c) => c.json(await posts.get(c.req.valid("param").id), 200));
+
+  router.openapi(savePostDraftRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const { post, expectedUpdatedAt } = c.req.valid("json");
+    return c.json({ updatedAt: await posts.saveDraft(id, post, expectedUpdatedAt) }, 200);
+  });
+
+  router.openapi(discardPostDraftRoute, async (c) => {
+    await posts.discardDraft(c.req.valid("param").id);
+    return c.body(null, 204);
+  });
+
+  router.openapi(publishPostRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    return c.json({ commit: await posts.publish(id, c.req.valid("json").message) }, 200);
+  });
+
+  router.openapi(unpublishPostRoute, async (c) => {
+    await posts.unpublish(c.req.valid("param").id);
+    return c.body(null, 204);
+  });
+
+  router.openapi(deletePostRoute, async (c) => {
+    await posts.remove(c.req.valid("param").id);
+    return c.body(null, 204);
+  });
+
+  router.openapi(listPostRevisionsRoute, async (c) =>
+    c.json({ revisions: await posts.revisions(c.req.valid("param").id) }, 200),
+  );
+
+  router.openapi(restorePostRoute, async (c) => {
+    await posts.restore(c.req.valid("param").id, c.req.valid("json").commit);
+    return c.body(null, 204);
+  });
+
+  return router;
+}
