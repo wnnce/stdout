@@ -53,7 +53,7 @@ implementation notes.
 | `apps/studio/src/client/` | The SPA: `api/` (typed client, generated types), `editor/` (Tiptap), `components/ui/`, `pages/`, `lib/` |
 | `apps/studio/scripts/` | `generate-api.ts`: writes `openapi.json` and the client's `schema.gen.ts` |
 | `apps/studio/drizzle/` | SQLite migrations (generated) |
-| `packages/document` | Document model, validation, renderer (Shiki, KaTeX, beautiful-mermaid), terminal themes |
+| `packages/document` | Document model, validation, renderer (speed-highlight, KaTeX, beautiful-mermaid), terminal themes (palettes taken from Shiki themes) |
 | `packages/content` | Schemas and paths for `content/`, loader (Node), stats for the heatmap |
 | `packages/crypto` | Locked posts: AES-GCM + PBKDF2, Web Crypto only (build and browser) |
 | `packages/styles` | Token contract (`theme.css`), `base.css`, `content.css`, `terminal.css` |

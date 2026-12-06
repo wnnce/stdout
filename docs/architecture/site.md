@@ -14,7 +14,7 @@
 - **负责**：页面和路由、文档渲染结果的排版、主题、搜索、评论、加密文章的加密和解锁、SEO（canonical、hreflang、JSON-LD、站点地图、RSS、OG 图）。
 - **不负责**：
   - 内容格式和读取：由 `@blog/content` 负责。
-  - 文档渲染：由 `@blog/document` 负责（Shiki、KaTeX、beautiful-mermaid）。
+  - 文档渲染：由 `@blog/document` 负责（speed-highlight、KaTeX、beautiful-mermaid）。
   - 加密算法：由 `@blog/crypto` 负责。
   - 写内容：只有 studio 会写 `content/`。
 - **依赖方向**：
@@ -67,7 +67,7 @@ flowchart LR
 | 缓存 | 位置 | key | 作用 |
 | --- | --- | --- | --- |
 | 渲染结果 | `lib/render.ts`，进程内存 | 文章 id、更新时间、语言、链接形式、内容版本、代码主题 | 同一篇文章、同一个语言版本只渲染一次 |
-| 代码高亮、公式、Mermaid | `@blog/document` 的渲染器，进程内存，最多各 2000 条，超出时淘汰最久没用的 | 代码、语言和主题；公式源码；图表源码 | 一篇文章的中文、英文、RSS 三次渲染共用这些结果，后两次几乎不花时间 |
+| 代码高亮、公式、Mermaid | `@blog/document` 的渲染器，进程内存，最多各 2000 条，超出时淘汰最久没用的 | 语法和代码；公式源码；图表源码 | 一篇文章的中文、英文、RSS 三次渲染共用这些结果，后两次几乎不花时间 |
 | OG 分享图 | `OG_CACHE_DIR`（默认 `apps/site/node_modules/.cache/og`；CI 里是 `.cache/og`，用 actions/cache 恢复） | SVG 的 SHA-256 | 生成 SVG 不到 1 ms，转成 PNG 约 50 ms。标题、主题、字体、卡片设计都没变的分享图，跨构建也不会再画一次 |
 
 OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。要清理的话，直接删掉这个目录。

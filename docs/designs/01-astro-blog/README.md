@@ -484,3 +484,9 @@ bun run check        # 以上全部，再加构建产物检查；CI 跑的就是
 ### 15.10 阅读端部署（2026-12-06）
 
 - **定下了 §14 里"托管和域名暂不决定"那一项**：阅读端部署到 Cloudflare，形式是一个只托管静态文件的 Worker（Workers Static Assets）。CI 在 `main` 上、阅读端会受影响的文件有改动时才部署。studio 暂时不由 CI 部署。
+
+### 15.11 代码高亮换成 speed-highlight（2026-12-06）
+
+- **覆盖了 §3"代码高亮用 Shiki 多主题输出"**：改用 speed-highlight，在构建时输出 `shj-syn-*` 标记。代码块不再跟着站点主题变化，固定使用一套暗色配色（speed-highlight 的 atom-dark，写在 `@blog/styles/code.css`）。这样做是为了让渲染器足够轻，studio 以后搬到 Cloudflare Workers 时，预览也能在服务端渲染。
+- **代价**：高亮的精确度不如 Shiki；speed-highlight 不支持的语言中，cpp 用 c 的规则，jsx、tsx 用 js、ts 的规则，vue 用 html 的规则，kotlin、swift 显示为纯文本。
+- **页面整体的配色不变**，仍然从 Shiki 主题里提取，`shiki` 包只作为主题配色数据保留。
