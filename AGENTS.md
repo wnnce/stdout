@@ -33,7 +33,7 @@ Where to start reading:
    working agreements, current state, open decisions, lessons learned). It may be stale; verify
    against the code, and keep it current.
 2. `docs/README.md`: the documentation map.
-3. `docs/designs/01-astro-blog/README.md` (the overall design) and
+3. `docs/designs/01-astro-blog/README.md` (the overall design), `docs/architecture/site.md` and
    `docs/architecture/studio-server.md`.
 
 When code and a design disagree, the code wins; record the divergence in the design's
@@ -45,8 +45,8 @@ implementation notes.
 | --- | --- |
 | `apps/site/src/pages/[...locale]/` | Reader pages; `[...locale]` is empty for zh and `en` for English |
 | `apps/site/src/{layouts,components}/` | Astro components (no React on the site) |
-| `apps/site/src/scripts/` | Browser scripts: theme, search, copy, zoom, unlock, Giscus, drawer, heatmap. Web APIs only |
-| `apps/site/src/lib/` | Build-time code: content loading, rendering per locale, encryption, OG cards |
+| `apps/site/src/scripts/` | Browser scripts: theme, search, copy, zoom, unlock, Giscus, drawer, heatmap. Web APIs only. `contracts.ts` types what the build hands them (`LockedBody`, `ThemeConfig`) |
+| `apps/site/src/lib/` | Build-time code: `env` (the only reader of `process.env`), content loading, rendering per locale, encryption, TOC, SEO, OG cards |
 | `apps/site/src/i18n/` | Messages (`zh.ts` is the reference, `en.ts` must match) and routing helpers |
 | `apps/studio/src/server/` | The studio API, in layers (below) |
 | `apps/studio/src/client/` | The SPA: `api/` (typed client, generated types), `editor/` (Tiptap), `components/ui/`, `pages/`, `lib/` |

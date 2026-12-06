@@ -1,0 +1,110 @@
+# 阅读端
+
+| 字段 | 值 |
+| --- | --- |
+| **状态** | `Stable` |
+| **对应源码** | `apps/site/`, `packages/document/`, `packages/content/`, `packages/crypto/` |
+| **最后更新** | `2026-12-06` |
+| **相关文档** | [Design 01](../designs/01-astro-blog/README.md) · [前端速查](../references/frontend.md) |
+
+> 阅读端是 Astro 构建的纯静态站点。构建时从 `content/` 读取 JSON，渲染出中英两套页面、RSS、站点地图和 OG 分享图，再由 Pagefind 生成搜索索引。加密文章在构建时整体加密，读者在浏览器里输入密码后解密显示。页面不用 React，交互由 `src/scripts/` 里的原生 TypeScript 小脚本完成。
+
+## 1. 职责与边界
+
+- **负责**：页面和路由、文档渲染结果的排版、主题、搜索、评论、加密文章的加密和解锁、SEO（canonical、hreflang、JSON-LD、站点地图、RSS、OG 图）。
+- **不负责**：
+  - 内容格式和读取：由 `@blog/content` 负责。
+  - 文档渲染：由 `@blog/document` 负责（Shiki、KaTeX、beautiful-mermaid）。
+  - 加密算法：由 `@blog/crypto` 负责。
+  - 写内容：只有 studio 会写 `content/`。
+- **依赖方向**：
+  - 页面引用组件和 `lib/`。
+  - `lib/` 是构建时代码，可以用 Node。
+  - `scripts/` 是浏览器代码：只能引用 `scripts/` 内部的文件和 `@blog/crypto`，不能用 Node 或 `process.env`。这条由 `test/architecture.test.ts` 检查。
+
+| 目录 | 内容 |
+| --- | --- |
+| `src/pages/[...locale]/` | 读者页面：首页、文章、标签、随记（时间线和按月日历）、友链、关于。`[...locale]` 为空是中文，为 `en` 是英文 |
+| `src/pages/` 其他 | `404`、`rss.xml`、`robots.txt`、`og/*.png`（OG 图）、`giscus/[theme].css`（按主题生成的评论区样式） |
+| `src/layouts/`, `src/components/` | Astro 组件；`Base.astro` 负责 `<head>`、主题和全站脚本 |
+| `src/lib/` | 构建时代码：`env`（环境变量）、`content`（内容和主题缓存）、`render`（按语言渲染并缓存）、`encrypt`、`toc`、`seo`、`og`、`format` |
+| `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`drawer`、`heatmap`、`notices`、`giscus`；`contracts.ts` 放构建时和浏览器共用的类型 |
+| `src/i18n/` | 文案（`zh.ts` 为准，`en.ts` 必须对齐）和路由工具 |
+
+## 2. 核心概念与状态
+
+| 概念 | 说明 | 位置 | 维护方 |
+| --- | --- | --- | --- |
+| 站点环境 | `CONTENT_ROOT`、`ENCRYPTION_GROUPS`、`BLOG_DEV_PASSWORDS`、`HOST`、`PORT`、`ALLOWED_HOSTS`，用 zod 校验 | 进程环境变量 | `lib/env.ts` 的 `siteEnv()`；其他代码不读 `process.env` |
+| 内容 | 校验过的站点设置、文章、随记、友链、公告 | 构建进程内的缓存 | `lib/content.ts` 的 `getContent()` |
+| 交接数据 | 构建时生成、交给浏览器脚本的数据：加密文章解密后的内容 `LockedBody`、主题配置 `ThemeConfig` | 密文和 `window.__theme` | 类型统一定义在 `scripts/contracts.ts`，两边都从这里引用 |
+| 组密钥 | 由组密码经 PBKDF2 派生。salt 由站点地址和组名算出，同一组的所有文章共用 | 浏览器 `localStorage` 的 `blog-key:<组>` | `scripts/unlock.ts` |
+
+## 3. 运行流程
+
+```mermaid
+flowchart LR
+  env["siteEnv()"] --> content["getContent()<br/>读取并校验 content/"]
+  content --> pages["页面<br/>中英各一套"]
+  pages --> render["render()<br/>@blog/document"]
+  render --> plain["普通文章：HTML 和目录"]
+  render --> lock["加密文章：lock()<br/>正文、目录、字数 → AES-GCM 密文"]
+  pages --> dist["dist/"]
+  dist --> pagefind["pagefind --site dist<br/>按 html lang 建索引"]
+```
+
+### 3.1 主流程
+
+1. `astro build` 读取 `siteEnv()`：`astro.config.ts` 从这里拿内容目录，并用 `siteSchema` 校验 `site.json`，从中取出站点地址。
+2. 每个页面的 `getStaticPaths` 对 `LOCALES` 的每种语言各生成一份。文案由 `translator(locale)` 提供。
+3. 文章正文由 `render()` 渲染，按"版本、语言、代码主题"缓存。代码块上的复制按钮、图表的查看源码等文案按语言填入。
+4. 目录由 `lib/toc.ts` 的 `tocHtml()` 生成。普通文章通过 `Toc.astro` 输出这段 HTML；加密文章把它放进密文。
+5. 构建完成后 `pagefind --site dist` 建立搜索索引。加密文章不进索引：它没有 `data-pagefind-body`。
+
+### 3.2 加密文章
+
+1. 构建时，`lock()` 把 `LockedBody`（正文 HTML、目录 HTML、字数、阅读时间）序列化后加密：
+   - 每篇文章有一个随机的内容密钥。
+   - 组里的每个密码各派生一个组密钥，各自包装一份内容密钥。
+2. 页面只包含密文、组的提示语和解锁表单。描述用组的提示语，不用摘要；不显示评论；标记为 `noindex`。`test/build/site.check.ts` 检查构建产物里没有泄露任何明文。
+3. 在浏览器里，`unlock.ts` 先尝试已经记住的组密钥，失败再等读者输入密码。解开后插入正文和目录，再对正文执行代码块和缩放的增强，并启用目录跟随滚动。
+4. 密码只来自 `ENCRYPTION_GROUPS`，每个至少 12 个字符，否则构建失败。只有 `dev` 脚本会设置 `BLOG_DEV_PASSWORDS=1`，这时没有配置密码的组会退回到 `dev-password-only`。
+
+### 3.3 主题
+
+`Base.astro` 把主题配置（`ThemeConfig`）和每个主题的 token CSS 内联进 `<head>`，在页面首次绘制之前就套用保存的或系统的主题。`scripts/theme.ts` 负责切换：
+
+- `select` 模式：从下拉框里选主题。
+- `light-dark-auto` 模式：按钮按 auto → light → dark 循环切换（`nextChoice`）。
+
+切换时会发出 `themechange` 事件，Giscus 评论区据此跟着换主题。
+
+### 3.4 开发服务器
+
+`content/` 不在 Vite 的模块图里。`astro.config.ts` 里的插件 `blog-content-watch` 监听这个目录，有改动时：
+
+1. 递增 `globalThis.__blogContentVersion`，让 `getContent()` 丢掉缓存。
+2. 发送 `astro:content-changed` 事件，清掉路由缓存。
+3. 刷新已经打开的页面。
+
+## 4. 关键约束
+
+1. **加密文章的任何内容都不能以明文进入构建产物**：正文、标题之外的文字、目录、摘要、搜索索引都不行。目录也必须放进密文。
+2. **构建时和浏览器之间交接的数据，类型只写在 `scripts/contracts.ts` 一处。**
+3. **环境变量只在 `lib/env.ts` 里读取和校验。**
+4. **读者能看到的文案都走 `i18n`**，`zh.ts` 和 `en.ts` 的键必须一致（`test/i18n.test.ts`）；`.astro` 里不能写死文案（`test/conventions.test.ts`）。
+5. **样式只用 token 工具类。** 共享样式里引用 `--tk-*`，见[前端速查](../references/frontend.md)。
+6. **插入页面的 HTML 只能来自我们自己的渲染器**（加密文章的正文还经过 AES-GCM 认证）。搜索摘要只保留 `<mark>`，其余内容全部转义（`safeExcerpt`）。
+
+## 5. 失败与恢复
+
+- **内容不合法**：`getContent()` 会失败，构建随之失败。开发服务器不会缓存这次失败，下一次请求会重新读取。
+- **缺少密码或密码太短**：构建失败，并报出是哪个组。
+- **浏览器端的失败**：`localStorage` 不可用（隐私模式）时，主题和组密钥只在当前页面有效；解锁失败会提示密码错误；Pagefind 只在构建之后才存在，开发服务器上搜索会显示提示。
+
+## 6. 已知限制与历史资料
+
+- **已知限制**：
+  - obscura 不计算排版，也不支持 `IntersectionObserver`，所以视觉效果和滚动相关的行为只能在真实浏览器里看。
+  - 加密文章的图片不加密，只是用随机文件名（Design 01 §8.3）。
+- **相关设计**：[Design 01](../designs/01-astro-blog/README.md)（§10 阅读端、§8 加密、§15 实现备注）

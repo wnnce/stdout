@@ -35,6 +35,7 @@
 
 | 文档 | 对应源码 | 说明 |
 | --- | --- | --- |
+| [阅读端](architecture/site.md) | `apps/site/` | 构建流程、中英路由、加密和解锁、主题、构建时与浏览器之间的交接 |
 | [studio 服务端](architecture/studio-server.md) | `apps/studio/src/server/` | 四层结构、草稿和发布的流程、API 契约、冲突检测 |
 
 ## 参考文档
