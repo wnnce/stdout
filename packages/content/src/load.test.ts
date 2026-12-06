@@ -1,0 +1,98 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { ContentError, loadContent } from "./load";
+import { serialize } from "./paths";
+
+const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }] };
+const site = {
+  title: "Blog",
+  description: "",
+  author: "Me",
+  url: "https://blog.test",
+  timezone: "Asia/Shanghai",
+  themes: { mode: "single", include: ["nord"], default: "nord" },
+  encryptionGroups: [{ id: "friends" }],
+};
+const post = (id: string, slug: string, publishedAt: string, extra = {}) => ({
+  id,
+  slug,
+  title: id,
+  publishedAt,
+  updatedAt: publishedAt,
+  doc,
+  ...extra,
+});
+
+let root = "";
+afterEach(async () => {
+  if (root) await rm(root, { recursive: true, force: true });
+});
+
+async function repo(files: Record<string, unknown>): Promise<string> {
+  root = await mkdtemp(join(tmpdir(), "content-"));
+  for (const [path, value] of Object.entries(files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), typeof value === "string" ? value : serialize(value));
+  }
+  return root;
+}
+
+describe("loadContent", () => {
+  test("loads and sorts by instant", async () => {
+    const dir = await repo({
+      "content/site.json": site,
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", "2026-12-01T10:00:00+08:00"),
+      "content/posts/bbbbbbbb.json": post("bbbbbbbb", "b", "2026-12-01T03:00:00Z"),
+      "content/notes/2026/12/cccccccc.json": {
+        id: "cccccccc",
+        createdAt: "2026-11-30T16:30:00Z",
+        doc,
+      },
+    });
+    const content = await loadContent(dir);
+    expect(content.posts.map((p) => p.id)).toEqual(["bbbbbbbb", "aaaaaaaa"]);
+    expect(content.notes).toHaveLength(1);
+    expect(content.links).toEqual([]);
+    expect(content.about).toBeNull();
+    expect(content.posts[0]?.comments).toBe(true);
+  });
+
+  test("reports every problem with its file", async () => {
+    const dir = await repo({
+      "content/site.json": site,
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "same", "2026-12-01T10:00:00Z"),
+      "content/posts/bbbbbbbb.json": post("bbbbbbbb", "same", "2026-12-01T10:00:00Z", {
+        encryption: { group: "nobody" },
+      }),
+      "content/posts/wrongname.json": post("cccccccc", "c", "2026-12-01T10:00:00Z"),
+      "content/posts/broken.json": "{",
+      "content/notes/2026/01/dddddddd.json": {
+        id: "dddddddd",
+        createdAt: "2026-12-01T10:00:00Z",
+        doc,
+      },
+    });
+    const error = await loadContent(dir).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ContentError);
+    const problems = (error as ContentError).problems.join("\n");
+    expect(problems).toContain('slug "same" is also used');
+    expect(problems).toContain('encryption group "nobody"');
+    expect(problems).toContain("file name must be content/posts/cccccccc.json");
+    expect(problems).toContain("content/posts/broken.json");
+    expect(problems).toContain("file name must be content/notes/2026/12/dddddddd.json");
+  });
+
+  test("rejects an invalid document and site settings", async () => {
+    const dir = await repo({
+      "content/site.json": { ...site, themes: { mode: "light-dark-auto", include: ["a"], default: "b" } },
+      "content/posts/aaaaaaaa.json": { ...post("aaaaaaaa", "a", "2026-12-01T10:00:00Z"), doc: { type: "x" } },
+    });
+    const error = (await loadContent(dir).catch((e: unknown) => e)) as ContentError;
+    const problems = error.problems.join("\n");
+    expect(problems).toContain("themes.default: not in include");
+    expect(problems).toContain("light-dark-auto needs");
+    expect(problems).toContain("doc: invalid document");
+  });
+});

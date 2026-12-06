@@ -1,0 +1,139 @@
+/*
+ * The token contract shared by the site and the studio. Each app defines the `--tk-*` values
+ * (the studio a fixed light and dark pair, the site one set per terminal theme) and imports
+ * this file, which maps them onto the only names Tailwind knows about. Tailwind's default
+ * palette and font sizes are cleared, so off-token utilities produce nothing; the convention
+ * tests also reject arbitrary values and default palette names in source.
+ *
+ * Required values: canvas, surface, surface-hover, surface-active, muted, overlay,
+ * border-subtle, border, border-strong, fg, fg-muted, fg-faint, accent, accent-hover, on-accent,
+ * focus, shadow-popover, font-sans, font-mono, and soft / line / solid / text for each tint
+ * (gray, blue, green, yellow, orange, red, purple).
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-canvas: var(--tk-canvas);
+  --color-surface: var(--tk-surface);
+  --color-surface-hover: var(--tk-surface-hover);
+  --color-surface-active: var(--tk-surface-active);
+  --color-muted: var(--tk-muted);
+  --color-overlay: var(--tk-overlay);
+
+  --color-border-subtle: var(--tk-border-subtle);
+  --color-border: var(--tk-border);
+  --color-border-strong: var(--tk-border-strong);
+
+  --color-fg: var(--tk-fg);
+  --color-fg-muted: var(--tk-fg-muted);
+  --color-fg-faint: var(--tk-fg-faint);
+
+  --color-accent: var(--tk-accent);
+  --color-accent-hover: var(--tk-accent-hover);
+  --color-on-accent: var(--tk-on-accent);
+  --color-focus: var(--tk-focus);
+
+  --shadow-popover: var(--tk-shadow-popover);
+
+  --font-sans: var(--tk-font-sans);
+  --font-mono: var(--tk-font-mono);
+
+  /* Tints: soft background, line border, solid fill, readable text. Content blocks offer these seven. */
+  --color-gray-soft: var(--tk-gray-soft);
+  --color-gray-line: var(--tk-gray-line);
+  --color-gray-solid: var(--tk-gray-solid);
+  --color-gray-text: var(--tk-gray-text);
+  --color-blue-soft: var(--tk-blue-soft);
+  --color-blue-line: var(--tk-blue-line);
+  --color-blue-solid: var(--tk-blue-solid);
+  --color-blue-text: var(--tk-blue-text);
+  --color-green-soft: var(--tk-green-soft);
+  --color-green-line: var(--tk-green-line);
+  --color-green-solid: var(--tk-green-solid);
+  --color-green-text: var(--tk-green-text);
+  --color-yellow-soft: var(--tk-yellow-soft);
+  --color-yellow-line: var(--tk-yellow-line);
+  --color-yellow-solid: var(--tk-yellow-solid);
+  --color-yellow-text: var(--tk-yellow-text);
+  --color-orange-soft: var(--tk-orange-soft);
+  --color-orange-line: var(--tk-orange-line);
+  --color-orange-solid: var(--tk-orange-solid);
+  --color-orange-text: var(--tk-orange-text);
+  --color-red-soft: var(--tk-red-soft);
+  --color-red-line: var(--tk-red-line);
+  --color-red-solid: var(--tk-red-solid);
+  --color-red-text: var(--tk-red-text);
+  --color-purple-soft: var(--tk-purple-soft);
+  --color-purple-line: var(--tk-purple-line);
+  --color-purple-solid: var(--tk-purple-solid);
+  --color-purple-text: var(--tk-purple-text);
+
+  /* Semantic tones for UI states, drawn from the tints. */
+  --color-info-soft: var(--tk-blue-soft);
+  --color-info-line: var(--tk-blue-line);
+  --color-info-text: var(--tk-blue-text);
+  --color-success-soft: var(--tk-green-soft);
+  --color-success-line: var(--tk-green-line);
+  --color-success-text: var(--tk-green-text);
+  --color-warning-soft: var(--tk-yellow-soft);
+  --color-warning-line: var(--tk-yellow-line);
+  --color-warning-text: var(--tk-yellow-text);
+  --color-danger-soft: var(--tk-red-soft);
+  --color-danger-line: var(--tk-red-line);
+  --color-danger-solid: var(--tk-red-solid);
+  --color-danger-text: var(--tk-red-text);
+}
+
+@theme {
+  --text-*: initial;
+
+  /*
+   * No programming ligatures (`!=`, `=>`, `->`). Tailwind's preflight applies these to <html>
+   * and to code, kbd, samp and pre; base.css turns ligatures off for the rest.
+   */
+  --default-font-feature-settings: "liga" 0, "calt" 0;
+  --default-mono-font-feature-settings: "liga" 0, "calt" 0;
+
+  /* Interface text. */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.375rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5rem;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.625rem;
+  --text-heading: 1.5rem;
+  --text-heading--line-height: 2rem;
+  --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+
+  /* Reading text: larger on wide screens, never smaller. Line height suits Chinese. */
+  --text-prose: 1rem;
+  --text-prose--line-height: 1.8rem;
+  --text-prose-sm: 0.875rem;
+  --text-prose-sm--line-height: 1.5rem;
+
+  /* Reading width and page width (`max-w-reading`, `max-w-page`). */
+  --container-reading: 46rem;
+  --container-page: 64rem;
+
+  --spacing-control: 2.25rem;
+  --spacing-control-sm: 2rem;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+}
+
+@media (width >= 64rem) {
+  :root {
+    --text-prose: 1.0625rem;
+    --text-prose--line-height: 1.9rem;
+  }
+}

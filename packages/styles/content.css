@@ -1,0 +1,455 @@
+/*
+ * Styles for rendered documents (`@blog/document` render output) and the studio's Tiptap editor;
+ * both wrap content in `.content`. Only tokens are referenced, and as `--tk-*` (not Tailwind's
+ * `--color-*`, which resolve once at :root), so a theme scoped to an element, like the studio's
+ * preview box, applies inside it. Shiki token colors are set by each app, because the
+ * CSS variable names follow its theme ids (`--shiki-<id>`).
+ */
+@layer components {
+  .content {
+    font-size: var(--text-prose);
+    line-height: var(--text-prose--line-height);
+    color: var(--tk-fg);
+    overflow-wrap: break-word;
+
+    & > * + * {
+      margin-top: 1em;
+    }
+
+    & :where(h1, h2, h3) {
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      scroll-margin-top: 5rem;
+    }
+    & :where(h1) {
+      margin-top: 2em;
+      font-size: 1.6em;
+      line-height: 1.3;
+    }
+    & :where(h2) {
+      margin-top: 1.8em;
+      font-size: 1.35em;
+      line-height: 1.35;
+    }
+    & :where(h3) {
+      margin-top: 1.5em;
+      font-size: 1.15em;
+      line-height: 1.4;
+    }
+    & > :first-child {
+      margin-top: 0;
+    }
+
+    & :where(a) {
+      text-decoration: underline;
+      text-decoration-color: var(--tk-border-strong);
+      text-underline-offset: 3px;
+      transition: text-decoration-color 150ms;
+    }
+    & :where(a):hover {
+      text-decoration-color: var(--tk-fg);
+    }
+
+    & :where(strong) {
+      font-weight: 600;
+    }
+
+    & :where(ul, ol) {
+      padding-left: 1.5em;
+    }
+    & :where(ul) {
+      list-style: disc;
+    }
+    & :where(ol) {
+      list-style: decimal;
+    }
+    & :where(li + li) {
+      margin-top: 0.25em;
+    }
+
+    & :where(blockquote) {
+      border-left: 3px solid var(--tk-border);
+      padding-left: 1em;
+      color: var(--tk-fg-muted);
+    }
+
+    & :where(hr) {
+      margin: 2em 0;
+      border: 0;
+      border-top: 1px solid var(--tk-border);
+    }
+
+    & :where(code):not(:where(pre *)) {
+      border-radius: var(--radius-sm);
+      background-color: var(--tk-muted);
+      padding: 0.15em 0.35em;
+      font-family: var(--tk-font-mono);
+      font-size: 0.875em;
+    }
+
+    & :where(pre) {
+      overflow-x: auto;
+      border: 1px solid var(--tk-border-subtle);
+      border-radius: var(--radius-lg);
+      background-color: var(--tk-surface);
+      padding: 1em 1.25em;
+      font-family: var(--tk-font-mono);
+      font-size: var(--text-prose-sm);
+      line-height: var(--text-prose-sm--line-height);
+    }
+
+    & :where(img) {
+      max-width: 100%;
+      height: auto;
+      border-radius: var(--radius-lg);
+    }
+  }
+}
+
+/*
+ * Blocks. Selectors cover both the reader markup (`document/render.ts`) and the markup Tiptap
+ * produces while editing (task lists, table wrapper, math nodes).
+ */
+@layer components {
+  /* Callout (高亮块) */
+  .content .callout {
+    display: flex;
+    gap: 0.75em;
+    border: 1px solid var(--callout-line, var(--tk-border));
+    border-radius: var(--radius-lg);
+    background-color: var(--callout-bg, var(--tk-muted));
+    padding: 0.85em 1em;
+  }
+  .content .callout-emoji {
+    flex-shrink: 0;
+    line-height: inherit;
+    user-select: none;
+  }
+  .content .callout-body {
+    min-width: 0;
+    flex: 1;
+    & > * + * {
+      margin-top: 0.6em;
+    }
+  }
+
+  /* Palette marks and callout tints */
+  .content mark {
+    border-radius: 3px;
+    padding: 0 0.15em;
+    color: inherit;
+  }
+  .content .callout[data-color="gray"] {
+    --callout-bg: var(--tk-gray-soft);
+    --callout-line: var(--tk-gray-line);
+  }
+  .content mark[data-color="gray"] {
+    background-color: var(--tk-gray-soft);
+  }
+  .content [data-text-color="gray"] {
+    color: var(--tk-gray-text);
+  }
+  .content .callout[data-color="blue"] {
+    --callout-bg: var(--tk-blue-soft);
+    --callout-line: var(--tk-blue-line);
+  }
+  .content mark[data-color="blue"] {
+    background-color: var(--tk-blue-soft);
+  }
+  .content [data-text-color="blue"] {
+    color: var(--tk-blue-text);
+  }
+  .content .callout[data-color="green"] {
+    --callout-bg: var(--tk-green-soft);
+    --callout-line: var(--tk-green-line);
+  }
+  .content mark[data-color="green"] {
+    background-color: var(--tk-green-soft);
+  }
+  .content [data-text-color="green"] {
+    color: var(--tk-green-text);
+  }
+  .content .callout[data-color="yellow"] {
+    --callout-bg: var(--tk-yellow-soft);
+    --callout-line: var(--tk-yellow-line);
+  }
+  .content mark[data-color="yellow"] {
+    background-color: var(--tk-yellow-soft);
+  }
+  .content [data-text-color="yellow"] {
+    color: var(--tk-yellow-text);
+  }
+  .content .callout[data-color="orange"] {
+    --callout-bg: var(--tk-orange-soft);
+    --callout-line: var(--tk-orange-line);
+  }
+  .content mark[data-color="orange"] {
+    background-color: var(--tk-orange-soft);
+  }
+  .content [data-text-color="orange"] {
+    color: var(--tk-orange-text);
+  }
+  .content .callout[data-color="red"] {
+    --callout-bg: var(--tk-red-soft);
+    --callout-line: var(--tk-red-line);
+  }
+  .content mark[data-color="red"] {
+    background-color: var(--tk-red-soft);
+  }
+  .content [data-text-color="red"] {
+    color: var(--tk-red-text);
+  }
+  .content .callout[data-color="purple"] {
+    --callout-bg: var(--tk-purple-soft);
+    --callout-line: var(--tk-purple-line);
+  }
+  .content mark[data-color="purple"] {
+    background-color: var(--tk-purple-soft);
+  }
+  .content [data-text-color="purple"] {
+    color: var(--tk-purple-text);
+  }
+
+  /* Task lists */
+  .content :where(ul.task-list, ul[data-type="taskList"]) {
+    list-style: none;
+    padding-left: 0.25em;
+  }
+  .content :where(li.task-item, ul[data-type="taskList"] > li) {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6em;
+    & > :where(input, label) {
+      margin-top: 0.45em;
+      flex-shrink: 0;
+    }
+    & > div {
+      min-width: 0;
+      flex: 1;
+    }
+    & input[type="checkbox"] {
+      width: 1em;
+      height: 1em;
+      accent-color: var(--tk-fg);
+    }
+  }
+  .content
+    :where(li.task-item[data-checked="true"], ul[data-type="taskList"] > li[data-checked="true"])
+    > div {
+    color: var(--tk-fg-faint);
+    text-decoration: line-through;
+  }
+
+  /* Tables */
+  .content :where(.table-wrap, .tableWrapper) {
+    overflow-x: auto;
+  }
+  .content table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-prose-sm);
+    line-height: var(--text-prose-sm--line-height);
+  }
+  .content :where(th, td) {
+    min-width: 4em;
+    border: 1px solid var(--tk-border);
+    padding: 0.45em 0.75em;
+    text-align: left;
+    vertical-align: top;
+    & > * + * {
+      margin-top: 0.4em;
+    }
+  }
+  .content th {
+    background-color: var(--tk-surface);
+    font-weight: 600;
+  }
+  .content .selectedCell {
+    background-color: var(--tk-blue-soft);
+  }
+
+  /* Images */
+  .content figure.image {
+    text-align: center;
+    & img {
+      display: inline-block;
+    }
+  }
+  .content :where(figure.image figcaption, .image-caption) {
+    margin-top: 0.5em;
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+    color: var(--tk-fg-faint);
+  }
+  .content .image-caption {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: center;
+    outline: none;
+  }
+  .content .image-caption:placeholder-shown {
+    opacity: 0;
+  }
+  .content figure.image:hover .image-caption,
+  .content .image-caption:focus {
+    opacity: 1;
+  }
+
+  /* Code blocks: a header with the language and a copy button, then Shiki's <pre> */
+  .content figure.code-block {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--tk-border-subtle);
+    border-radius: var(--radius-lg);
+    background-color: var(--tk-surface);
+    & pre {
+      border: 0;
+      border-radius: 0;
+      background-color: transparent;
+    }
+  }
+  .content .code-header {
+    display: flex;
+    height: 2rem;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--tk-border-subtle);
+    padding: 0 0.25rem 0 0.75rem;
+    font-family: var(--tk-font-mono);
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+    color: var(--tk-fg-faint);
+  }
+  .content .code-copy {
+    display: inline-flex;
+    width: 1.75rem;
+    height: 1.5rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    color: var(--tk-fg-faint);
+    cursor: pointer;
+    /* The icon is a mask so it takes the current text color. */
+    &::before {
+      content: "";
+      width: 0.875rem;
+      height: 0.875rem;
+      background-color: currentColor;
+      mask: var(--icon-copy) center / contain no-repeat;
+    }
+    &:hover {
+      background-color: var(--tk-surface-hover);
+      color: var(--tk-fg);
+    }
+    &[data-copied]::before {
+      mask-image: var(--icon-check);
+    }
+  }
+  .content {
+    --icon-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='14' height='14' rx='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E");
+    --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  }
+  .content .code-block-toolbar {
+    position: absolute;
+    top: 0.25em;
+    right: 0.5em;
+    z-index: 1;
+  }
+
+  /* Diagrams and images: scroll inside the page; a script adds a full-screen button */
+  .content .zoomable {
+    position: relative;
+    max-height: 32rem;
+    overflow: auto;
+  }
+  .content .zoom-open {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+  .content .zoomable:hover .zoom-open,
+  .content .zoom-open:focus-visible {
+    opacity: 1;
+  }
+
+  /* Mermaid: one SVG colored by tokens, or the two SVGs the editor saved */
+  .content figure.mermaid {
+    border: 1px solid var(--tk-border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 0.75em;
+    text-align: center;
+    & svg {
+      display: inline-block;
+      max-width: 100%;
+      height: auto;
+    }
+  }
+  .content .mermaid-dark,
+  .dark .content .mermaid-light {
+    display: none;
+  }
+  .dark .content .mermaid-dark {
+    display: block;
+  }
+  .content .mermaid-source {
+    margin-top: 0.5em;
+    text-align: left;
+    & > summary {
+      cursor: pointer;
+      font-size: var(--text-caption);
+      line-height: var(--text-caption--line-height);
+      color: var(--tk-fg-faint);
+    }
+    & pre {
+      margin-top: 0.5em;
+    }
+  }
+
+  /* Math */
+  .content .math-block,
+  .content [data-type="block-math"] {
+    overflow-x: auto;
+    overflow-y: hidden;
+    text-align: center;
+  }
+  .content .tiptap-mathematics-render--editable {
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+  }
+  .content .tiptap-mathematics-render--editable:hover {
+    background-color: var(--tk-surface-hover);
+  }
+}
+
+/* Editor-only affordances. */
+@layer components {
+  .doc-editor {
+    & p.is-empty::before,
+    & :where(h1, h2, h3).is-empty::before {
+      content: attr(data-placeholder);
+      float: left;
+      height: 0;
+      color: var(--tk-fg-faint);
+      pointer-events: none;
+    }
+    & .ProseMirror-selectednode:not(figure.image) {
+      outline: 2px solid var(--tk-blue-line);
+      outline-offset: 2px;
+      border-radius: var(--radius-md);
+    }
+    & figure.mermaid.is-selected {
+      outline: 2px solid var(--tk-blue-line);
+      outline-offset: 4px;
+      border-radius: var(--radius-md);
+    }
+    & a {
+      cursor: text;
+    }
+  }
+  .drag-handle {
+    transition: opacity 150ms;
+  }
+}

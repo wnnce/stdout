@@ -1,0 +1,45 @@
+/**
+ * Choices shared by the editor (menus), the server renderer and `styles/content.css`.
+ * The colors are the content tints defined in `styles/tokens.css`.
+ */
+export const BLOCK_COLORS = ["gray", "blue", "green", "yellow", "orange", "red", "purple"] as const;
+export type BlockColor = (typeof BLOCK_COLORS)[number];
+
+export function isBlockColor(value: unknown): value is BlockColor {
+  return typeof value === "string" && (BLOCK_COLORS as readonly string[]).includes(value);
+}
+
+export const DEFAULT_CALLOUT = { color: "blue" as BlockColor, emoji: "💡" };
+
+/** Languages offered in the code block picker; anything else renders as plain text. */
+export const CODE_LANGUAGES = [
+  "plaintext",
+  "bash",
+  "c",
+  "cpp",
+  "css",
+  "diff",
+  "go",
+  "html",
+  "java",
+  "javascript",
+  "json",
+  "jsx",
+  "kotlin",
+  "lua",
+  "markdown",
+  "python",
+  "rust",
+  "sql",
+  "swift",
+  "toml",
+  "tsx",
+  "typescript",
+  "vue",
+  "yaml",
+] as const;
+export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
+
+export function isCodeLanguage(value: unknown): value is CodeLanguage {
+  return typeof value === "string" && (CODE_LANGUAGES as readonly string[]).includes(value);
+}

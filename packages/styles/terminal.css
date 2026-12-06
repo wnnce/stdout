@@ -1,0 +1,35 @@
+/*
+ * Terminal touches for rendered content: `#` markers before headings, accent-colored links,
+ * quotes and list markers. Scoped to `.terminal` so the site (on <body>) and the studio preview
+ * share them while the studio's own editor stays plain.
+ */
+@layer components {
+  .terminal .content :where(h1, h2, h3)::before {
+    margin-right: 0.4em;
+    color: var(--tk-accent);
+    font-family: var(--tk-font-mono);
+    font-weight: 400;
+  }
+  .terminal .content :where(h1)::before {
+    content: "#";
+  }
+  .terminal .content :where(h2)::before {
+    content: "##";
+  }
+  .terminal .content :where(h3)::before {
+    content: "###";
+  }
+  .terminal .content :where(a) {
+    color: var(--tk-accent);
+    text-decoration-color: color-mix(in oklab, var(--tk-accent) 40%, transparent);
+  }
+  .terminal .content :where(a):hover {
+    text-decoration-color: var(--tk-accent);
+  }
+  .terminal .content :where(blockquote) {
+    border-left-color: var(--tk-accent);
+  }
+  .terminal .content :where(ul) > li::marker {
+    color: var(--tk-accent);
+  }
+}

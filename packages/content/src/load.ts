@@ -1,0 +1,159 @@
+/**
+ * Reads and validates everything under `content/` from disk. Used by the site build and the
+ * content tests; the studio reads the same files through the GitHub API instead.
+ */
+import { readdir, readFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import type { z } from "zod";
+import { tagSlug } from "./model";
+import {
+  ABOUT_FILE,
+  LINKS_FILE,
+  NOTES_DIR,
+  NOTICES_FILE,
+  POSTS_DIR,
+  SITE_FILE,
+  noteFile,
+  postFile,
+} from "./paths";
+import {
+  type FriendLink,
+  linksSchema,
+  type Note,
+  type Notice,
+  noteSchema,
+  noticesSchema,
+  type Page,
+  type Post,
+  pageSchema,
+  postSchema,
+  type Site,
+  siteSchema,
+} from "./schema";
+
+export interface Content {
+  site: Site;
+  links: FriendLink[];
+  notices: Notice[];
+  about: Page | null;
+  /** Newest first, pinned posts not lifted (pages decide). */
+  posts: Post[];
+  /** Newest first. */
+  notes: Note[];
+}
+
+export class ContentError extends Error {
+  constructor(readonly problems: string[]) {
+    super(`Invalid content:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+    this.name = "ContentError";
+  }
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await readFile(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function jsonFiles(dir: string): Promise<string[]> {
+  try {
+    const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/** Loads `content/` under `root` (the repository root). Throws `ContentError` listing every problem. */
+export async function loadContent(root: string): Promise<Content> {
+  const problems: string[] = [];
+
+  async function parse<S extends z.ZodType>(path: string, schema: S): Promise<z.output<S> | null> {
+    const name = relative(root, path);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await readFile(path, "utf8"));
+    } catch (error) {
+      problems.push(`${name}: ${error instanceof Error ? error.message : "unreadable"}`);
+      return null;
+    }
+    const result = schema.safeParse(raw);
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        problems.push(`${name}: ${issue.path.join(".") || "(root)"}: ${issue.message}`);
+      }
+      return null;
+    }
+    return result.data;
+  }
+
+  const site = await parse(join(root, SITE_FILE), siteSchema);
+  const links = (await exists(join(root, LINKS_FILE)))
+    ? await parse(join(root, LINKS_FILE), linksSchema)
+    : [];
+  const notices = (await exists(join(root, NOTICES_FILE)))
+    ? await parse(join(root, NOTICES_FILE), noticesSchema)
+    : [];
+  const about = (await exists(join(root, ABOUT_FILE)))
+    ? await parse(join(root, ABOUT_FILE), pageSchema)
+    : null;
+
+  const posts: Post[] = [];
+  for (const file of await jsonFiles(join(root, POSTS_DIR))) {
+    const post = await parse(file, postSchema);
+    if (!post) continue;
+    if (relative(root, file) !== postFile(post.id)) {
+      problems.push(`${relative(root, file)}: file name must be ${postFile(post.id)}`);
+    }
+    posts.push(post);
+  }
+
+  const notes: Note[] = [];
+  for (const file of await jsonFiles(join(root, NOTES_DIR))) {
+    const note = await parse(file, noteSchema);
+    if (!note) continue;
+    if (site && relative(root, file) !== noteFile(note.id, note.createdAt, site.timezone)) {
+      problems.push(
+        `${relative(root, file)}: file name must be ${noteFile(note.id, note.createdAt, site.timezone)}`,
+      );
+    }
+    notes.push(note);
+  }
+
+  // Cross-file rules.
+  const slugs = new Map<string, string>();
+  for (const post of posts) {
+    const other = slugs.get(post.slug);
+    if (other) problems.push(`${postFile(post.id)}: slug "${post.slug}" is also used by ${other}`);
+    slugs.set(post.slug, postFile(post.id));
+    for (const tag of post.tags) {
+      if (!tagSlug(tag)) problems.push(`${postFile(post.id)}: tag "${tag}" has no usable characters`);
+    }
+    if (post.encryption && site) {
+      const known = site.encryptionGroups.some((group) => group.id === post.encryption?.group);
+      if (!known) {
+        problems.push(
+          `${postFile(post.id)}: encryption group "${post.encryption.group}" is not in site.json`,
+        );
+      }
+    }
+  }
+  const ids = new Set<string>();
+  for (const item of [...posts, ...notes]) {
+    if (ids.has(item.id)) problems.push(`id "${item.id}" is used more than once`);
+    ids.add(item.id);
+  }
+
+  if (problems.length > 0 || !site || !links || !notices) throw new ContentError(problems);
+
+  // Offsets may differ between files, so compare instants, not strings.
+  posts.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  notes.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return { site, links, notices, about, posts, notes };
+}

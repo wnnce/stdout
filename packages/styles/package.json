@@ -1,0 +1,10 @@
+{
+  "name": "@blog/styles",
+  "private": true,
+  "exports": {
+    "./theme.css": "./theme.css",
+    "./base.css": "./base.css",
+    "./content.css": "./content.css",
+    "./terminal.css": "./terminal.css"
+  }
+}

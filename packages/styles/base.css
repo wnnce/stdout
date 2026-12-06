@@ -1,0 +1,70 @@
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--color-canvas);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    /*
+     * No programming ligatures: JetBrains Mono (and Geist Mono) join `!=`, `=>`, `->` through
+     * contextual alternates, not only `liga`, so both are turned off. Inherited by code blocks,
+     * inline code and form fields.
+     */
+    font-variant-ligatures: none;
+    font-feature-settings:
+      "liga" 0,
+      "calt" 0;
+  }
+
+  /* Form controls do not inherit font features from body. */
+  input,
+  textarea,
+  select,
+  button {
+    font-variant-ligatures: inherit;
+    font-feature-settings: inherit;
+  }
+
+  /* KaTeX draws math with its own fonts; leave their features alone. */
+  .katex {
+    font-variant-ligatures: normal;
+    font-feature-settings: normal;
+  }
+
+  ::selection {
+    background-color: var(--color-blue-soft);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Inputs stay at 16px on phones so iOS does not zoom in on focus. */
+  input,
+  textarea,
+  select {
+    font-size: max(16px, var(--text-body));
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
