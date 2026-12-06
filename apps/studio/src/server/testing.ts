@@ -12,10 +12,12 @@ import { Drafts } from "./platform/drafts";
 import { Logger } from "./platform/logger";
 import type { MediaStorage } from "./platform/media/s3";
 import { AboutService } from "./services/about";
+import { ContentCatalog } from "./services/catalog";
 import { MediaService } from "./services/media";
 import { NoteService } from "./services/notes";
 import { PostService } from "./services/posts";
 import { PreviewService } from "./services/preview";
+import { ReferenceService } from "./services/references";
 import { SettingsService } from "./services/settings";
 import { StatusService } from "./services/status";
 
@@ -81,6 +83,8 @@ export function createStudio(
   const drafts = new Drafts(db, now);
   const index = new ContentIndex({ db, store, logger });
   const settings = new SettingsService({ store });
+  const catalog = new ContentCatalog({ store, index });
+  const references = new ReferenceService({ catalog });
   const media = new MediaService({ storage: options.storage ?? null, prefix: "media", now });
   return {
     store,
@@ -88,10 +92,11 @@ export function createStudio(
     logger,
     settings,
     media,
-    posts: new PostService({ store, drafts, index, settings, now }),
-    notes: new NoteService({ store, index, settings, now }),
-    about: new AboutService({ store, drafts, now }),
-    preview: new PreviewService({ settings }),
+    references,
+    posts: new PostService({ store, drafts, catalog, references, settings, now }),
+    notes: new NoteService({ store, catalog, references, settings, now }),
+    about: new AboutService({ store, drafts, references, now }),
+    preview: new PreviewService({ settings, catalog }),
     status: new StatusService({ store, target: { store: "local", repo: root }, media, logger }),
   };
 }

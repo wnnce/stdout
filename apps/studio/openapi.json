@@ -556,6 +556,33 @@
           "deploy"
         ]
       },
+      "Backlink": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "post",
+              "note"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "date"
+        ]
+      },
       "NoteSummary": {
         "type": "object",
         "properties": {
@@ -709,6 +736,31 @@
           "wordCount"
         ]
       },
+      "ResolvedReference": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "slug"
+        ]
+      },
       "SavedFile": {
         "type": "object",
         "properties": {
@@ -718,6 +770,29 @@
         },
         "required": [
           "sha"
+        ]
+      },
+      "ReferableItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "publishedAt"
         ]
       },
       "UploadedImage": {
@@ -1744,6 +1819,60 @@
         }
       }
     },
+    "/api/posts/{id}/backlinks": {
+      "get": {
+        "tags": [
+          "References"
+        ],
+        "summary": "Published posts and notes that reference a post",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{6,32}$",
+              "description": "A post or note id"
+            },
+            "required": true,
+            "description": "A post or note id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Backlink"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/posts/{id}/revisions": {
       "get": {
         "tags": [
@@ -1987,6 +2116,61 @@
         }
       }
     },
+    "/api/post-refs": {
+      "get": {
+        "tags": [
+          "References"
+        ],
+        "summary": "Titles of referenced posts; null for posts that are not published",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3300,
+              "description": "Post ids, comma separated"
+            },
+            "required": true,
+            "description": "Post ids, comma separated",
+            "name": "ids",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One item per id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ResolvedReference"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/posts/{id}/restore": {
       "post": {
         "tags": [
@@ -2114,6 +2298,68 @@
           },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/post-refs/search": {
+      "get": {
+        "tags": [
+          "References"
+        ],
+        "summary": "Published posts to reference, matching a query",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching posts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReferableItem"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
             "content": {
               "application/json": {
                 "schema": {

@@ -22,6 +22,8 @@ export const ErrorCode = {
   /** A content file changed in the store since it was read. */
   CONTENT_CONFLICT: "content_conflict",
   MEDIA_DISABLED: "media_disabled",
+  /** Published content may reference only published posts. */
+  UNPUBLISHED_REFERENCE: "unpublished_reference",
 } as const;
 
 export type ErrorCodeValue = (typeof ErrorCode)[keyof typeof ErrorCode];

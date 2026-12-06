@@ -7,6 +7,7 @@ import { docSchema } from "../domain/post";
 import { jsonChange, readJson } from "../platform/content/files";
 import type { ContentStore } from "../platform/content/types";
 import type { Drafts } from "../platform/drafts";
+import type { ReferenceService } from "./references";
 
 export interface AboutPage {
   readonly doc: Doc;
@@ -18,6 +19,7 @@ export interface AboutPage {
 export interface AboutServiceDeps {
   readonly store: ContentStore;
   readonly drafts: Drafts;
+  readonly references: Pick<ReferenceService, "assertPublished">;
   readonly now: Clock;
 }
 
@@ -52,6 +54,7 @@ export class AboutService {
       doc: record.data,
     });
     if (!page.success) throw new ValidationError(describeIssues(page.error));
+    await this.deps.references.assertPublished(page.data.doc);
     await this.deps.store.commit("content: update about", [jsonChange(ABOUT_FILE, page.data)], {
       [ABOUT_FILE]: record.baseSha,
     });

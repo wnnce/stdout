@@ -10,6 +10,8 @@ import { Callout } from "./nodes/callout";
 import { CodeBlock } from "./nodes/code-block";
 import { Image } from "./nodes/image";
 import { Mermaid } from "./nodes/mermaid";
+import { PostRef } from "./nodes/post-ref";
+import { PostRefSuggestion } from "./refs/extension";
 import { SlashCommand } from "./slash/extension";
 
 function editLatex(current: string): string | null {
@@ -48,6 +50,7 @@ export function createExtensions(upload: ImageUploadOptions): Extensions {
     Image,
     Callout,
     Mermaid,
+    PostRef,
     Highlight,
     TextColor,
     Mathematics.configure({
@@ -66,9 +69,11 @@ export function createExtensions(upload: ImageUploadOptions): Extensions {
       },
     }),
     Placeholder.configure({
-      placeholder: ({ node }) => (node.type.name === "heading" ? "标题" : "输入“/”插入内容"),
+      placeholder: ({ node }) =>
+        node.type.name === "heading" ? "标题" : "输入“/”插入内容，“[[”引用文章",
     }),
     SlashCommand,
+    PostRefSuggestion,
     ImageUpload.configure(upload),
     CaptureEditor,
   ];

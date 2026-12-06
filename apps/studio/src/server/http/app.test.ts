@@ -169,4 +169,45 @@ describe("studio API", () => {
     expect(crashed.status).toBe(500);
     expect(await crashed.json()).toMatchObject({ error: ErrorCode.INTERNAL_ERROR });
   });
+
+  test("references: search, resolve, backlinks, and refusing unpublished ones", async () => {
+    const { call, studio } = await setup();
+    const { id } = (await (await call("/api/posts", { method: "POST" })).json()) as { id: string };
+    const detail = await studio.posts.get(id);
+    const ref = (target: string) => ({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "postRef", attrs: { id: target } }] }],
+    });
+    await studio.posts.saveDraft(
+      id,
+      { ...detail.post, title: "Target", slug: "target" },
+      detail.draftUpdatedAt,
+    );
+    await studio.posts.publish(id);
+
+    const search = await call("/api/post-refs/search?q=targ");
+    expect(await search.json()).toMatchObject({ items: [{ id, title: "Target" }] });
+    const resolved = await call(`/api/post-refs?ids=${id},missing00`);
+    expect(await resolved.json()).toEqual({
+      items: [
+        { id, title: "Target", slug: "target" },
+        { id: "missing00", title: null, slug: null },
+      ],
+    });
+    expect((await call("/api/post-refs?ids=")).status).toBe(400);
+
+    const refused = await call("/api/notes", {
+      method: "POST",
+      body: json({ doc: ref("missing00"), tags: [] }),
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ error: ErrorCode.UNPUBLISHED_REFERENCE });
+    const note = await call("/api/notes", {
+      method: "POST",
+      body: json({ doc: ref(id), tags: [] }),
+    });
+    expect(note.status).toBe(201);
+    const backlinks = await call(`/api/posts/${id}/backlinks`);
+    expect(await backlinks.json()).toMatchObject({ items: [{ kind: "note" }] });
+  });
 });

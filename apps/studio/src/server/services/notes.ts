@@ -4,12 +4,12 @@
  */
 import { NOTES_DIR, type Note, newId, noteFile, noteSchema, normalizeTags } from "@blog/content";
 import type { Doc } from "@blog/document";
-import { plainText } from "@blog/document/text";
 import type { Clock } from "../domain/clock";
 import { describeIssues, ErrorCode, NotFoundError, ValidationError } from "../domain/errors";
-import type { ContentIndex } from "../platform/content/content-index";
 import { jsonChange } from "../platform/content/files";
 import type { ContentStore, StoredFile } from "../platform/content/types";
+import type { ContentCatalog, PublishedNote } from "./catalog";
+import type { ReferenceService } from "./references";
 import type { SettingsService } from "./settings";
 
 /** A note in the list: its text cut short, not the document (the editor loads that on demand). */
@@ -34,11 +34,11 @@ export interface NoteInput {
 
 export const NOTE_PAGE_DEFAULT = 30;
 export const NOTE_PAGE_MAX = 100;
-const EXCERPT_LENGTH = 280;
 
 export interface NoteServiceDeps {
   readonly store: ContentStore;
-  readonly index: ContentIndex;
+  readonly catalog: Pick<ContentCatalog, "noteFiles" | "noteSummaries">;
+  readonly references: Pick<ReferenceService, "assertPublished">;
   readonly settings: Pick<SettingsService, "site">;
   readonly now: Clock;
 }
@@ -52,13 +52,12 @@ export class NoteService {
    */
   async list(query: { cursor?: string | undefined; limit?: number | undefined } = {}) {
     const limit = Math.min(NOTE_PAGE_MAX, Math.max(1, query.limit ?? NOTE_PAGE_DEFAULT));
-    const files = await this.deps.store.list(NOTES_DIR);
-    this.deps.index.prune(NOTES_DIR, files);
+    const files = await this.deps.catalog.noteFiles();
     const after = parseCursor(query.cursor);
     const items: NoteSummary[] = [];
     let more = false;
     for (const month of byMonth(files)) {
-      const notes = (await this.deps.index.summaries(month, summarize))
+      const notes = (await this.deps.catalog.noteSummaries(month))
         .filter((note) => !after || isBefore(note, after))
         .sort(newestFirst);
       for (const note of notes) {
@@ -66,7 +65,7 @@ export class NoteService {
           more = true;
           break;
         }
-        items.push(note);
+        items.push(toSummary(note));
       }
       if (more) break;
     }
@@ -80,6 +79,7 @@ export class NoteService {
   }
 
   async create(input: NoteInput): Promise<Note> {
+    await this.deps.references.assertPublished(input.doc);
     const { data: site } = await this.deps.settings.site();
     const note = this.parse({
       id: newId(),
@@ -93,6 +93,7 @@ export class NoteService {
   }
 
   async update(id: string, input: NoteInput): Promise<void> {
+    await this.deps.references.assertPublished(input.doc);
     const { path, sha, note } = await this.find(id);
     const next = this.parse({ ...note, doc: input.doc, tags: normalizeTags([...input.tags]) });
     await this.deps.store.commit("content: edit note", [jsonChange(path, next)], { [path]: sha });
@@ -149,27 +150,16 @@ function parseCursor(cursor: string | undefined): Cursor | null {
   return Number.isNaN(parsed) ? null : { time: parsed, id };
 }
 
-function isBefore(note: NoteSummary, cursor: Cursor): boolean {
+function isBefore(note: PublishedNote, cursor: Cursor): boolean {
   const time = Date.parse(note.createdAt);
   return time < cursor.time || (time === cursor.time && note.id < cursor.id);
 }
 
-function newestFirst(a: NoteSummary, b: NoteSummary): number {
+function newestFirst(a: PublishedNote, b: PublishedNote): number {
   return Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id);
 }
 
-function summarize(raw: unknown): NoteSummary | null {
-  const parsed = noteSchema.safeParse(raw);
-  if (!parsed.success) return null;
-  const note = parsed.data;
-  const text = plainText(note.doc)
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  return {
-    id: note.id,
-    createdAt: note.createdAt,
-    tags: note.tags,
-    excerpt: text.length > EXCERPT_LENGTH ? `${text.slice(0, EXCERPT_LENGTH)}…` : text,
-    images: JSON.stringify(note.doc).match(/"type":"image"/g)?.length ?? 0,
-  };
+function toSummary(note: PublishedNote): NoteSummary {
+  const { refs: _refs, ...summary } = note;
+  return summary;
 }

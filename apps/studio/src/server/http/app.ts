@@ -6,6 +6,7 @@ import type { MediaService } from "../services/media";
 import type { NoteService } from "../services/notes";
 import type { PostService } from "../services/posts";
 import type { PreviewService } from "../services/preview";
+import type { ReferenceService } from "../services/references";
 import type { SettingsService } from "../services/settings";
 import type { StatusService } from "../services/status";
 import { studioGuard } from "./guard";
@@ -13,6 +14,7 @@ import { API_PREFIX, createOpenAPIApp, handleError, openAPIDocument } from "./op
 import { createAboutRouter } from "./routes/about";
 import { createNoteRouter } from "./routes/notes";
 import { createPostRouter } from "./routes/posts";
+import { createReferenceRouter } from "./routes/references";
 import { createSettingsRouter } from "./routes/settings";
 import { createSystemRouter } from "./routes/system";
 
@@ -23,6 +25,7 @@ export interface AppDeps {
   readonly settings: SettingsService;
   readonly media: MediaService;
   readonly preview: PreviewService;
+  readonly references: ReferenceService;
   readonly status: StatusService;
   /** Host header values accepted (host or host:port). */
   readonly hosts: readonly string[];
@@ -36,6 +39,7 @@ export function createApp(deps: AppDeps): OpenAPIHono {
 
   const api = createOpenAPIApp();
   api.route("/", createPostRouter(deps));
+  api.route("/", createReferenceRouter(deps));
   api.route("/", createNoteRouter(deps));
   api.route("/", createAboutRouter(deps));
   api.route("/", createSettingsRouter(deps));

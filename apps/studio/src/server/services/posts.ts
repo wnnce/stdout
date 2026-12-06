@@ -2,15 +2,16 @@
  * Posts: drafts live in the draft table, published posts are `content/posts/<id>.json`.
  * Publishing validates the draft against the published schema and commits it in one commit.
  */
-import { normalizeTags, newId, type Post, POSTS_DIR, postFile, postSchema } from "@blog/content";
+import { normalizeTags, newId, type Post, postFile, postSchema } from "@blog/content";
 import type { Clock } from "../domain/clock";
 import { describeIssues, ErrorCode, NotFoundError, ValidationError } from "../domain/errors";
 import { emptyPostDraft, type PostDraft, postDraftSchema, type PostStatus } from "../domain/post";
-import type { ContentIndex } from "../platform/content/content-index";
 import { jsonChange } from "../platform/content/files";
 import type { Revision } from "../domain/publishing";
 import type { ContentStore } from "../platform/content/types";
 import type { Drafts } from "../platform/drafts";
+import type { ContentCatalog } from "./catalog";
+import type { ReferenceService } from "./references";
 import type { SettingsService } from "./settings";
 
 export interface PostSummary {
@@ -52,7 +53,8 @@ export const POST_PAGE_MAX = 100;
 export interface PostServiceDeps {
   readonly store: ContentStore;
   readonly drafts: Drafts;
-  readonly index: ContentIndex;
+  readonly catalog: Pick<ContentCatalog, "posts">;
+  readonly references: Pick<ReferenceService, "assertPublished">;
   readonly settings: Pick<SettingsService, "site">;
   readonly now: Clock;
 }
@@ -169,6 +171,7 @@ export class PostService {
     });
     if (!parsed.success) throw new ValidationError(describeIssues(parsed.error));
     const post = parsed.data;
+    await this.deps.references.assertPublished(post.doc, id);
     const others = (await this.published()).filter((p) => p.id !== id);
     if (others.some((p) => p.slug === post.slug)) {
       throw new ValidationError(`链接名“${post.slug}”已被其他文章使用`);
@@ -238,23 +241,16 @@ export class PostService {
 
   /** Summaries of all published posts. */
   private async published(): Promise<PostSummary[]> {
-    const files = await this.deps.store.list(POSTS_DIR);
-    this.deps.index.prune(POSTS_DIR, files);
-    return this.deps.index.summaries(files, (raw) => {
-      const parsed = postSchema.safeParse(raw);
-      if (!parsed.success) return null;
-      const post = parsed.data;
-      return {
-        id: post.id,
-        slug: post.slug,
-        title: post.title,
-        status: "published",
-        publishedAt: post.publishedAt,
-        editedAt: post.updatedAt,
-        pinned: post.pinned,
-        encrypted: post.encryption !== null,
-        tags: post.tags,
-      } satisfies PostSummary;
-    });
+    return (await this.deps.catalog.posts()).map((post) => ({
+      id: post.id,
+      slug: post.slug,
+      title: post.title,
+      status: "published",
+      publishedAt: post.publishedAt,
+      editedAt: post.updatedAt,
+      pinned: post.pinned,
+      encrypted: post.encrypted,
+      tags: post.tags,
+    }));
   }
 }

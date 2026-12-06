@@ -142,6 +142,19 @@ describe("studio", () => {
         { type: "callout", attrs: { color: "green", emoji: "✅" }, content: [{ type: "paragraph", content: [{ type: "text", text: "高亮块" }] }] }
       ]
     }, { emitUpdate: true })`);
+    // "[[" searches published posts; picking one inserts a reference showing its title.
+    await page.evaluate(
+      "document.querySelector('.ProseMirror').editor.chain().focus('end').insertContent('参见 [[static').run()",
+    );
+    await page.waitFor(
+      "[...document.querySelectorAll('[role=option]')].some((o) => o.textContent.includes('Why I moved my blog'))",
+    );
+    await page.evaluate(
+      "[...document.querySelectorAll('[role=option]')].find((o) => o.textContent.includes('Why I moved my blog')).click()",
+    );
+    await page.waitFor(
+      "document.querySelector('.ProseMirror [data-post-ref=term2026en1]')?.textContent === 'Why I moved my blog to a static site'",
+    );
     await page.waitFor("document.body.textContent.includes('已保存')");
     // Settings live in the draft too.
     await page.evaluate("document.querySelector('button[aria-label=\"文章设置\"]').click()");
@@ -162,6 +175,9 @@ describe("studio", () => {
     const published = await readRepo(`content/posts/${id}.json`).json();
     expect(published).toMatchObject({ id, slug: "from-studio", title: "从 Studio 发布的文章" });
     expect(published.doc.content[2]).toMatchObject({ type: "callout", attrs: { color: "green" } });
+    expect(JSON.stringify(published.doc)).toContain(
+      '{"type":"postRef","attrs":{"id":"term2026en1"}}',
+    );
     expect(gitLog()[0]).toBe("content: first post from studio");
   });
 
@@ -227,6 +243,12 @@ describe("studio", () => {
     const html = await dist("posts/from-studio/index.html");
     expect(html).toContain("从 Studio 发布的文章");
     expect(html).toContain("这是在 studio 里写的正文。");
+    expect(html).toContain(
+      '<a class="post-ref" href="/posts/why-static" data-post-ref="term2026en1">',
+    );
+    expect(await dist("posts/why-static/index.html")).toMatch(
+      /data-backlinks[\s\S]*href="\/posts\/from-studio"/,
+    );
     expect(await dist("index.html")).toContain("e2e blog");
     expect(await dist("notes/index.html")).toContain("e2e 随记");
   }, 180_000);

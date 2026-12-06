@@ -5,10 +5,17 @@ import { Input, Textarea } from "@/components/ui/Input";
 import { api, errorMessage, unwrap } from "@/api/client";
 import { siteFile } from "@/api/files";
 import type { PostDraft, PostStatus, Site } from "@/api/types";
+import { describeBacklinks } from "@/lib/backlinks";
 import { toDateTimeLocal } from "@/lib/date";
 
 /** The path parameters of a post route. */
 const path = (id: string) => ({ params: { path: { id } } });
+
+/** Who references the post, for the confirmations; informational, so a failure shows nothing. */
+async function backlinkWarning(id: string): Promise<string> {
+  const backlinks = await unwrap(api.GET("/api/posts/{id}/backlinks", path(id))).catch(() => null);
+  return describeBacklinks(backlinks?.items ?? []);
+}
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -160,8 +167,9 @@ export function PostSettings({
           <Button
             className="w-full"
             disabled={busy}
-            onClick={() => {
-              if (window.confirm("撤回发布？文章会从网站上移除，内容保留为草稿。")) {
+            onClick={async () => {
+              const warning = await backlinkWarning(post.id);
+              if (window.confirm(`撤回发布？文章会从网站上移除，内容保留为草稿。${warning}`)) {
                 void run(
                   () => unwrap(api.POST("/api/posts/{id}/unpublish", path(post.id))),
                   onReload,
@@ -176,8 +184,13 @@ export function PostSettings({
           variant="danger"
           className="w-full"
           disabled={busy}
-          onClick={() => {
-            if (window.confirm("删除这篇文章？已发布的版本会从网站上移除，git 历史里仍然保留。")) {
+          onClick={async () => {
+            const warning = await backlinkWarning(post.id);
+            if (
+              window.confirm(
+                `删除这篇文章？已发布的版本会从网站上移除，git 历史里仍然保留。${warning}`,
+              )
+            ) {
               void run(() => unwrap(api.DELETE("/api/posts/{id}", path(post.id))), onRemoved);
             }
           }}
