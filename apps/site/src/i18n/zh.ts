@@ -40,6 +40,7 @@ export const zh = {
     previous: "上一篇",
     next: "下一篇",
     comments: "评论",
+    backlinks: "引用了本文的文章",
   },
   encrypted: {
     badge: "加密",

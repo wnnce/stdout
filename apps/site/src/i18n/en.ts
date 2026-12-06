@@ -42,6 +42,7 @@ export const en: Messages = {
     previous: "Previous",
     next: "Next",
     comments: "Comments",
+    backlinks: "Referenced by",
   },
   encrypted: {
     badge: "Locked",

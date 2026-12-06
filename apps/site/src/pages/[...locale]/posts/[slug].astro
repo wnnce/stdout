@@ -2,6 +2,7 @@
 import type { Post } from "@blog/content";
 import { excerpt } from "@blog/content";
 import type { GetStaticPaths } from "astro";
+import Backlinks from "../../../components/Backlinks.astro";
 import Giscus from "../../../components/Giscus.astro";
 import PostMeta from "../../../components/PostMeta.astro";
 import Toc from "../../../components/Toc.astro";
@@ -11,6 +12,7 @@ import { localeParam, localePath } from "../../../i18n/routing";
 import Base from "../../../layouts/Base.astro";
 import { getContent } from "../../../lib/content";
 import { lock } from "../../../lib/encrypt";
+import { backlinks } from "../../../lib/refs";
 import { render } from "../../../lib/render";
 import { tocHtml } from "../../../lib/toc";
 import { absolute, postJsonLd } from "../../../lib/seo";
@@ -35,7 +37,8 @@ interface Props {
 
 const { locale, post, previous, next } = Astro.props;
 const t = translator(locale);
-const { site } = await getContent();
+const { site, posts } = await getContent();
+const referencedBy = backlinks(posts).get(post.id) ?? [];
 const rendered = await render(`${post.id}:${post.updatedAt}`, post.doc, locale);
 const locked = post.encryption !== null;
 const group = site.encryptionGroups.find((g) => g.id === post.encryption?.group);
@@ -120,6 +123,8 @@ const comments = Boolean(site.giscus) && post.comments && !locked;
       )}
     </nav>
   )}
+
+  <Backlinks locale={locale} posts={referencedBy} />
 
   {comments && (
     <section data-pagefind-ignore>

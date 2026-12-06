@@ -10,8 +10,16 @@ import { siteEnv } from "./env";
 let cached: Promise<Content> | undefined;
 let cachedVersion = 0;
 
+/**
+ * Bumped by the dev server's content watcher on every change under `content/`; always 0 in a
+ * build. Caches of anything derived from content include it in their keys.
+ */
+export function contentVersion(): number {
+  return (globalThis as { __blogContentVersion?: number }).__blogContentVersion ?? 0;
+}
+
 export function getContent(): Promise<Content> {
-  const version = (globalThis as { __blogContentVersion?: number }).__blogContentVersion ?? 0;
+  const version = contentVersion();
   if (!cached || version !== cachedVersion) {
     cachedVersion = version;
     cached = loadContent(siteEnv().contentRoot);

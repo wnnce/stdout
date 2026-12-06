@@ -10,7 +10,9 @@ export const GET: APIRoute = async () => {
   const items = await Promise.all(
     posts.slice(0, 30).map(async (post) => {
       const locked = post.encryption !== null;
-      const rendered = locked ? null : await render(`${post.id}:${post.updatedAt}`, post.doc, "zh");
+      const rendered = locked
+        ? null
+        : await render(`${post.id}:${post.updatedAt}`, post.doc, "zh", "absolute");
       return {
         title: post.title,
         link: `/posts/${post.slug}`,

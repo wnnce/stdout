@@ -76,6 +76,34 @@ describe("built site", () => {
     expect(leaks).toEqual([]);
   });
 
+  test("post references link to built pages, and locked posts are never backlinks", async () => {
+    const { posts } = await loadContent(ROOT);
+    const lockedPaths = posts
+      .filter((post) => post.encryption)
+      .flatMap((post) => [`/posts/${post.slug}`, `/en/posts/${post.slug}`]);
+    const broken: string[] = [];
+    const leaked: string[] = [];
+    let references = 0;
+    for (const file of await files("**/*.html")) {
+      const html = await text(file);
+      for (const match of html.matchAll(/<a class="post-ref" href="([^"]+)"/g)) {
+        references++;
+        const target = path.join(DIST, match[1] ?? "", "index.html");
+        if (!(await Bun.file(target).exists())) broken.push(`${file}: ${match[1]}`);
+      }
+      for (const section of html.matchAll(
+        /<section[^>]*data-backlinks[^>]*>([\s\S]*?)<\/section>/g,
+      )) {
+        for (const href of lockedPaths) {
+          if ((section[1] ?? "").includes(`href="${href}"`)) leaked.push(`${file}: ${href}`);
+        }
+      }
+    }
+    expect(references).toBeGreaterThan(0);
+    expect(broken).toEqual([]);
+    expect(leaked).toEqual([]);
+  });
+
   test("pages stay within the JavaScript budget", async () => {
     const over: string[] = [];
     for (const file of await files("**/*.html")) {
