@@ -91,6 +91,7 @@ export const zh = {
     copy: "复制",
     copied: "已复制",
     diagramSource: "查看源码",
+    unavailablePost: "文章不可用",
     zoom: "全屏查看",
     zoomIn: "放大",
     zoomOut: "缩小",

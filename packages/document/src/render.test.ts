@@ -87,7 +87,7 @@ describe("renderDocument", () => {
       doc({ type: "codeBlock", attrs: { language: "go" }, content: [text("x := 1")] }),
       {
         codeThemes: { nord: "nord", "rose-pine": "rose-pine" },
-        labels: { copy: "复制", diagramSource: "源码" },
+        labels: { copy: "复制", diagramSource: "源码", unavailablePost: "文章不可用" },
       },
     );
     expect(result.html).toContain("--shiki-nord");
@@ -213,5 +213,26 @@ describe("URL and SVG safety", () => {
       ),
     ).toBe('<svg><a href="#">l</a><g></g></svg>');
     expect(sanitizeSvg("<div>no</div>")).toBeNull();
+  });
+
+  test("post references render the current title as a link, or a muted note", async () => {
+    const ref = (id: string): DocNode => ({ type: "postRef", attrs: { id } });
+    const rendered = await renderDocument(doc(p(text("see "), ref("a"), ref("gone"), ref("bad"))), {
+      labels: { copy: "Copy", diagramSource: "Source", unavailablePost: "不可用" },
+      resolvePost: (id) =>
+        id === "a"
+          ? { title: "<Hello> & co", href: "/en/posts/hello" }
+          : id === "bad"
+            ? { title: "Bad", href: "javascript:alert(1)" }
+            : null,
+    });
+    expect(rendered.html).toBe(
+      '<p>see <a class="post-ref" href="/en/posts/hello" data-post-ref="a">&lt;Hello&gt; &amp; co</a>' +
+        '<span class="post-ref post-ref-missing" data-post-ref="gone">不可用</span>' +
+        '<span class="post-ref post-ref-missing" data-post-ref="bad">不可用</span></p>',
+    );
+    expect(rendered.text).toBe("see <Hello> & co");
+    // Without a resolver every reference is unavailable.
+    expect(await html(p(ref("a")))).toContain("post-ref-missing");
   });
 });

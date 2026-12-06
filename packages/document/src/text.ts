@@ -1,3 +1,4 @@
+import { POST_REF } from "./refs";
 import type { DocNode } from "./types";
 
 const BLOCK_SEPARATED = new Set([
@@ -14,14 +15,21 @@ const BLOCK_SEPARATED = new Set([
   "image",
 ]);
 
-/** Plain text of a node: text runs joined, blocks separated by newlines. */
-export function plainText(node: DocNode): string {
+/** The title of a referenced post, or null when it is not available. */
+export type PostTitle = (id: string) => string | null;
+
+/**
+ * Plain text of a node: text runs joined, blocks separated by newlines. A post reference reads
+ * as the post's title when `postTitle` knows it, and as nothing otherwise.
+ */
+export function plainText(node: DocNode, postTitle?: PostTitle): string {
   if (node.type === "text") return node.text ?? "";
+  if (node.type === POST_REF) return postTitle?.(String(node.attrs?.id ?? "")) ?? "";
   if (node.type === "hardBreak") return "\n";
   if (node.type === "image") return String(node.attrs?.caption ?? node.attrs?.alt ?? "");
   if (node.type === "inlineMath" || node.type === "blockMath")
     return String(node.attrs?.latex ?? "");
-  const joined = (node.content ?? []).map(plainText).join("");
+  const joined = (node.content ?? []).map((child) => plainText(child, postTitle)).join("");
   return BLOCK_SEPARATED.has(node.type) && !joined.endsWith("\n") ? `${joined}\n` : joined;
 }
 

@@ -18,7 +18,11 @@ export async function render(key: string, doc: Doc, locale: Locale): Promise<Ren
     const t = translator(locale);
     rendered = renderDocument(doc, {
       codeThemes,
-      labels: { copy: t("content.copy"), diagramSource: t("content.diagramSource") },
+      labels: {
+        copy: t("content.copy"),
+        diagramSource: t("content.diagramSource"),
+        unavailablePost: t("content.unavailablePost"),
+      },
     });
     cache.set(cacheKey, rendered);
   }

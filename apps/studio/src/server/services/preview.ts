@@ -28,7 +28,7 @@ export class PreviewService {
     const theme = await resolveTheme(site.themes.default);
     const rendered = await renderDocument(doc, {
       codeThemes: codeThemes([theme]),
-      labels: { copy: "复制", diagramSource: "查看源码" },
+      labels: { copy: "复制", diagramSource: "查看源码", unavailablePost: "文章不可用" },
     });
     return {
       html: rendered.html,

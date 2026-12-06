@@ -10,7 +10,8 @@ import katex from "katex";
 import { createHighlighter, type Highlighter } from "shiki";
 import { CODE_LANGUAGES, DEFAULT_CALLOUT, isBlockColor, isCodeLanguage } from "./constants";
 import { escapeHtml } from "./html";
-import { countWords, headingSlug, plainText, readingMinutes } from "./text";
+import { POST_REF } from "./refs";
+import { countWords, headingSlug, type PostTitle, plainText, readingMinutes } from "./text";
 import type { Doc, DocNode, TocEntry } from "./types";
 
 export interface RenderedDocument {
@@ -25,7 +26,12 @@ export interface RenderedDocument {
 export interface RenderLabels {
   copy: string;
   diagramSource: string;
+  /** Shown instead of a reference to a post that is missing or not published. */
+  unavailablePost: string;
 }
+
+/** Where a referenced post is and what it is called; null when it is not available. */
+export type ResolvePost = (id: string) => { title: string; href: string } | null;
 
 export interface RenderOptions {
   /**
@@ -34,6 +40,8 @@ export interface RenderOptions {
    */
   codeThemes?: Record<string, string>;
   labels?: RenderLabels;
+  /** Resolves post references; without it every reference renders as unavailable. */
+  resolvePost?: ResolvePost;
 }
 
 export const DEFAULT_CODE_THEMES: Record<string, string> = {
@@ -41,7 +49,11 @@ export const DEFAULT_CODE_THEMES: Record<string, string> = {
   dark: "github-dark",
 };
 
-const DEFAULT_LABELS: RenderLabels = { copy: "Copy", diagramSource: "Source" };
+const DEFAULT_LABELS: RenderLabels = {
+  copy: "Copy",
+  diagramSource: "Source",
+  unavailablePost: "Unavailable post",
+};
 
 /**
  * Diagram colors are token references (the `--tk-*` values of `@blog/styles/theme.css`), so one
@@ -118,6 +130,8 @@ interface Context {
   labels: RenderLabels;
   toc: TocEntry[];
   usedIds: Map<string, number>;
+  resolvePost: ResolvePost;
+  postTitle: PostTitle;
 }
 
 function renderMarks(node: DocNode, inner: string): string {
@@ -232,7 +246,7 @@ function renderNode(node: DocNode, ctx: Context): string {
       return "<br>";
     case "heading": {
       const level = Math.min(3, Math.max(1, Number(attrs.level) || 2));
-      const text = plainText(node).trim();
+      const text = plainText(node, ctx.postTitle).trim();
       // An empty heading gets no anchor and stays out of the table of contents.
       if (!text) return `<h${level}>${renderChildren(node, ctx)}</h${level}>`;
       const base = headingSlug(text);
@@ -280,6 +294,8 @@ function renderNode(node: DocNode, ctx: Context): string {
       return renderMath(attrs.latex, true);
     case "inlineMath":
       return renderMath(attrs.latex, false);
+    case POST_REF:
+      return renderPostRef(attrs.id, ctx);
     case "table":
       return `<div class="table-wrap"><table><tbody>${renderChildren(node, ctx)}</tbody></table></div>`;
     case "tableRow":
@@ -296,12 +312,32 @@ function renderNode(node: DocNode, ctx: Context): string {
   }
 }
 
+/** A referenced post with a safe link, or null: then it renders and reads as unavailable. */
+function linkedPost(resolve: ResolvePost, id: string): { title: string; href: string } | null {
+  const post = id ? resolve(id) : null;
+  const href = post ? safeHref(post.href) : null;
+  return post && href ? { title: post.title, href } : null;
+}
+
+/** A link titled with the referenced post's current title, or a muted "unavailable" note. */
+function renderPostRef(value: unknown, ctx: Context): string {
+  const id = typeof value === "string" ? value : "";
+  const post = linkedPost(ctx.resolvePost, id);
+  if (!post) {
+    return `<span class="post-ref post-ref-missing"${attr("data-post-ref", id)}>${escapeHtml(ctx.labels.unavailablePost)}</span>`;
+  }
+  return `<a class="post-ref"${attr("href", post.href)}${attr("data-post-ref", id)}>${escapeHtml(post.title)}</a>`;
+}
+
 export async function renderDocument(
   doc: Doc,
   options: RenderOptions = {},
 ): Promise<RenderedDocument> {
   const codeThemes = options.codeThemes ?? DEFAULT_CODE_THEMES;
+  const resolvePost: ResolvePost = options.resolvePost ?? (() => null);
   const ctx: Context = {
+    resolvePost,
+    postTitle: (id) => linkedPost(resolvePost, id)?.title ?? null,
     highlighter: await getHighlighter(Object.values(codeThemes)),
     codeThemes,
     labels: options.labels ?? DEFAULT_LABELS,
@@ -309,7 +345,7 @@ export async function renderDocument(
     usedIds: new Map(),
   };
   const html = renderNode(doc, ctx);
-  const text = plainText(doc).trim();
+  const text = plainText(doc, ctx.postTitle).trim();
   return {
     html,
     toc: ctx.toc,

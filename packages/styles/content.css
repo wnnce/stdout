@@ -50,6 +50,20 @@
       text-decoration-color: var(--tk-fg);
     }
 
+    /* A reference to another post: the post's title in the accent color, marked with "↗". */
+    & :where(.post-ref) {
+      color: var(--tk-accent);
+      text-decoration-color: color-mix(in srgb, var(--tk-accent) 40%, transparent);
+    }
+    & :where(.post-ref)::before {
+      content: "↗ ";
+      font-size: 0.85em;
+    }
+    & :where(.post-ref-missing) {
+      color: var(--tk-fg-faint);
+      text-decoration: line-through;
+    }
+
     & :where(strong) {
       font-weight: 600;
     }
