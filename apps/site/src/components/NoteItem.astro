@@ -1,0 +1,37 @@
+---
+import type { Note } from "@blog/content";
+import { tagSlug } from "@blog/content";
+import type { Locale } from "../i18n/messages";
+import { getContent } from "../lib/content";
+import { formatDate } from "../lib/format";
+import { render } from "../lib/render";
+
+interface Props {
+  locale: Locale;
+  note: Note;
+}
+
+const { locale, note } = Astro.props;
+const { site } = await getContent();
+const rendered = await render(`note:${note.id}:${note.createdAt}`, note.doc, locale);
+---
+
+<article id={`note-${note.id}`} class="relative border-l border-border pb-8 pl-6 last:pb-2">
+  <span class="absolute top-2 -left-1 size-2 rounded-full bg-accent" aria-hidden="true"></span>
+  <p class="mb-2 font-mono text-caption text-fg-faint">
+    <a href={`#note-${note.id}`} class="hover:text-accent">
+      <time datetime={note.createdAt}>
+        {formatDate(note.createdAt, locale, site.timezone, "short")}
+        {formatDate(note.createdAt, locale, site.timezone, "time")}
+      </time>
+    </a>
+    {note.tags.map((tag) => (
+      <span class="ml-2 text-accent">#{tag}</span>
+    ))}
+  </p>
+  <div
+    class="content text-prose-sm"
+    set:html={rendered.html}
+    data-tags={note.tags.map(tagSlug).join(" ")}
+  />
+</article>

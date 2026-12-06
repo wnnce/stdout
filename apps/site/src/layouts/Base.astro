@@ -1,0 +1,122 @@
+---
+import "../styles/global.css";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import NoticeBar from "../components/NoticeBar.astro";
+import SearchDialog from "../components/SearchDialog.astro";
+import ZoomDialog from "../components/ZoomDialog.astro";
+import { HTML_LANG, type Locale } from "../i18n/messages";
+import { getContent, getThemes } from "../lib/content";
+import { absolute, alternates } from "../lib/seo";
+import { themeCss } from "@blog/document/themes";
+
+interface Props {
+  locale: Locale;
+  /** Page title without the site name; the home page passes nothing. */
+  title?: string;
+  description?: string;
+  type?: "website" | "article";
+  image?: string;
+  noindex?: boolean;
+  /** Pre-serialized JSON-LD. */
+  jsonLd?: string;
+  /** Wider main column (tables of contents, calendars). */
+  wide?: boolean;
+}
+
+const { locale, title, description, type = "website", image, noindex, jsonLd, wide } = Astro.props;
+const { site } = await getContent();
+const themes = await getThemes();
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+const pageTitle = title ? `${title} · ${site.title}` : site.title;
+const pageDescription = description || site.description;
+const canonical = absolute(site, path);
+const ogImage = image ?? absolute(site, "/og/site.png");
+
+const themeConfig = {
+  mode: site.themes.mode,
+  fallback: site.themes.default,
+  ids: themes.map((theme) => theme.id),
+  types: Object.fromEntries(themes.map((theme) => [theme.id, theme.type])),
+  light: site.themes.include[0],
+  dark: site.themes.include[1] ?? site.themes.include[0],
+};
+const defaultType = themeConfig.types[site.themes.default] ?? "light";
+---
+
+<!doctype html>
+<html
+  lang={HTML_LANG[locale]}
+  data-theme={site.themes.default}
+  class={defaultType === "dark" ? "dark" : undefined}
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={pageDescription} />
+    <meta name="author" content={site.author} />
+    <meta name="generator" content={Astro.generator} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+    {alternates(site, path).map((alt) => (
+      <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
+    ))}
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={site.title}
+      href={absolute(site, "/rss.xml")}
+    />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:site_name" content={site.title} />
+    <meta property="og:title" content={title ?? site.title} />
+    <meta property="og:description" content={pageDescription} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:type" content={type} />
+    <meta property="og:locale" content={HTML_LANG[locale].replace("-", "_")} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
+    <style is:inline set:html={themeCss(themes)}></style>
+    <script is:inline define:vars={{ themeConfig }}>
+      // Applies the saved or system theme before the first paint.
+      (() => {
+        const c = themeConfig;
+        let saved = null;
+        try {
+          saved = localStorage.getItem("blog-theme");
+        } catch {}
+        let id = c.fallback;
+        if (c.mode === "select" && saved && c.ids.includes(saved)) id = saved;
+        if (c.mode === "light-dark-auto") {
+          const choice = saved === "light" || saved === "dark" ? saved : "auto";
+          const dark =
+            choice === "dark" ||
+            (choice === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+          id = dark ? c.dark : c.light;
+          document.documentElement.dataset.themeChoice = choice;
+        }
+        document.documentElement.dataset.theme = id;
+        document.documentElement.classList.toggle("dark", c.types[id] === "dark");
+        window.__theme = c;
+      })();
+    </script>
+  </head>
+  <body class="terminal">
+    <NoticeBar locale={locale} />
+    <div class={wide ? "mx-auto max-w-page px-4 sm:px-6" : "mx-auto max-w-reading px-4 sm:px-6"}>
+      <Header locale={locale} path={path} />
+      <main id="main" class="pb-16">
+        <slot />
+      </main>
+      <Footer locale={locale} />
+    </div>
+    <SearchDialog locale={locale} />
+    <ZoomDialog locale={locale} />
+    <script>
+      import "../scripts/site";
+    </script>
+  </body>
+</html>

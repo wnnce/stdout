@@ -1,0 +1,39 @@
+---
+import type { GetStaticPaths } from "astro";
+import PostList from "../../../components/PostList.astro";
+import { LOCALES, translator } from "../../../i18n/messages";
+import { localeParam } from "../../../i18n/routing";
+import Base from "../../../layouts/Base.astro";
+import { getContent, type TagEntry, tagIndex } from "../../../lib/content";
+import type { Locale } from "../../../i18n/messages";
+
+export const getStaticPaths = (async () => {
+  const { posts } = await getContent();
+  const tags = tagIndex(posts);
+  return LOCALES.flatMap((locale) =>
+    tags.map((tag) => ({
+      params: { locale: localeParam(locale), tag: tag.slug },
+      props: { locale, tag },
+    })),
+  );
+}) satisfies GetStaticPaths;
+
+interface Props {
+  locale: Locale;
+  tag: TagEntry;
+}
+
+const { locale, tag } = Astro.props;
+const t = translator(locale);
+---
+
+<Base locale={locale} title={t("tags.tagTitle", { tag: tag.name })}>
+  <h1 class="section-title">
+    <span>
+      <span class="text-accent">#</span>
+      {tag.name}
+    </span>
+    <span class="text-fg-faint">{t("tags.count", { count: tag.posts.length })}</span>
+  </h1>
+  <PostList locale={locale} posts={tag.posts} />
+</Base>

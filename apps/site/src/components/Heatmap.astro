@@ -1,0 +1,97 @@
+---
+import { activityByDay, dayKey, heatmap } from "@blog/content";
+import { type Locale, translator } from "../i18n/messages";
+import { getContent } from "../lib/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const { site, posts, notes } = await getContent();
+const activity = activityByDay(
+  [
+    ...posts.map((p) => ({ kind: "post" as const, date: p.publishedAt })),
+    ...notes.map((n) => ({ kind: "note" as const, date: n.createdAt })),
+  ],
+  site.timezone,
+);
+const map = heatmap(activity, dayKey(new Date(), site.timezone));
+const monthLabel = (month: string) =>
+  new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en", {
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-01T00:00:00Z`));
+---
+
+<figure class="heatmap" aria-label={t("heatmap.label")}>
+  <div class="overflow-x-auto pb-1" data-heatmap-scroll>
+    <div class="heatmap-grid" style={`--weeks: ${map.weeks.length}`}>
+      {map.months.map((m) => (
+        <span class="heatmap-month" style={`grid-column: ${m.week + 1}`} aria-hidden="true">
+          {monthLabel(m.month)}
+        </span>
+      ))}
+      {map.weeks.map((week, w) =>
+        week.map((day, d) =>
+          day ? (
+            <span
+              class="heatmap-day"
+              data-level={day.level}
+              style={`grid-column: ${w + 1}; grid-row: ${d + 2}`}
+              title={t("heatmap.day", { date: day.date, posts: day.posts, notes: day.notes })}
+            />
+          ) : null,
+        ),
+      )}
+    </div>
+  </div>
+  <figcaption class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-caption text-fg-faint">
+    <span>{t("home.activity", { posts: map.total.posts, notes: map.total.notes })}</span>
+    <span class="ml-auto flex items-center gap-1" aria-hidden="true">
+      {t("heatmap.less")}
+      {[0, 1, 2, 3, 4].map((level) => (
+        <span class="heatmap-day" data-level={level} />
+      ))}
+      {t("heatmap.more")}
+    </span>
+  </figcaption>
+</figure>
+
+<style>
+  .heatmap-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--weeks), 0.75rem);
+    grid-template-rows: auto repeat(7, 0.75rem);
+    gap: 3px;
+    width: max-content;
+  }
+  .heatmap-month {
+    grid-row: 1;
+    font-family: var(--font-mono);
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+    color: var(--color-fg-faint);
+    white-space: nowrap;
+  }
+  .heatmap-day {
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 2px;
+    background-color: var(--color-surface-active);
+  }
+  .heatmap-day[data-level="1"] {
+    background-color: color-mix(in oklab, var(--color-accent) 35%, var(--color-canvas));
+  }
+  .heatmap-day[data-level="2"] {
+    background-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-canvas));
+  }
+  .heatmap-day[data-level="3"] {
+    background-color: color-mix(in oklab, var(--color-accent) 78%, var(--color-canvas));
+  }
+  .heatmap-day[data-level="4"] {
+    background-color: var(--color-accent);
+  }
+</style>

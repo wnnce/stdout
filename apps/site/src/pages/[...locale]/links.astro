@@ -1,0 +1,50 @@
+---
+import type { GetStaticPaths } from "astro";
+import { translator } from "../../i18n/messages";
+import { eachLocale } from "../../i18n/routing";
+import Base from "../../layouts/Base.astro";
+import { getContent } from "../../lib/content";
+
+export const getStaticPaths = (() => eachLocale()) satisfies GetStaticPaths;
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const { links } = await getContent();
+---
+
+<Base locale={locale} title={t("links.title")}>
+  <h1 class="section-title">{t("links.title")}</h1>
+  {links.length === 0 ? (
+    <p class="py-12 text-center text-fg-faint">{t("links.empty")}</p>
+  ) : (
+    <ul class="grid gap-3 sm:grid-cols-2">
+      {links.map((link) => (
+        <li>
+          <a
+            href={link.url}
+            rel="noopener"
+            target="_blank"
+            class="group flex h-full gap-3 rounded-lg border border-border-subtle p-4 transition-colors hover:border-accent"
+          >
+            {link.avatar && (
+              <img
+                src={link.avatar}
+                alt=""
+                width="40"
+                height="40"
+                loading="lazy"
+                class="size-10 shrink-0 rounded-full"
+              />
+            )}
+            <span class="flex min-w-0 flex-col gap-1">
+              <span class="font-semibold text-fg transition-colors group-hover:text-accent">
+                {link.name}
+              </span>
+              {link.description && <span class="text-small text-fg-muted">{link.description}</span>}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  )}
+</Base>

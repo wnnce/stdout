@@ -1,0 +1,36 @@
+---
+import type { Locale } from "../i18n/messages";
+import { getContent } from "../lib/content";
+
+interface Props {
+  locale: Locale;
+}
+
+const { notices } = await getContent();
+// Expired notices are dropped at build time; the page script re-checks the window in the browser.
+const now = Date.now();
+const visible = notices.filter((n) => !n.endsAt || Date.parse(n.endsAt) > now);
+---
+
+{visible.map((notice) => (
+  <div
+    data-notice={notice.id}
+    data-starts={notice.startsAt}
+    data-ends={notice.endsAt}
+    class="border-b border-accent bg-surface px-4 py-2 text-center text-small text-fg"
+  >
+    <span class="mr-2 font-mono text-accent" aria-hidden="true">
+      !
+    </span>
+    {notice.href ? (
+      <a
+        href={notice.href}
+        class="underline decoration-border-strong underline-offset-4 hover:decoration-accent"
+      >
+        {notice.text}
+      </a>
+    ) : (
+      notice.text
+    )}
+  </div>
+))}

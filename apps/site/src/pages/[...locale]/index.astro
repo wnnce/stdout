@@ -1,0 +1,39 @@
+---
+import type { GetStaticPaths } from "astro";
+import Heatmap from "../../components/Heatmap.astro";
+import PostList from "../../components/PostList.astro";
+import { translator } from "../../i18n/messages";
+import { eachLocale } from "../../i18n/routing";
+import Base from "../../layouts/Base.astro";
+import { getContent, homeOrder } from "../../lib/content";
+
+export const getStaticPaths = (() => eachLocale()) satisfies GetStaticPaths;
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const { site, posts } = await getContent();
+const { pinned, rest } = homeOrder(posts);
+---
+
+<Base locale={locale}>
+  {site.intro && (
+    <p class="mb-8 font-mono text-small text-fg-muted">
+      <span class="text-accent" aria-hidden="true">
+        ${" "}
+      </span>
+      {site.intro}
+    </p>
+  )}
+  <Heatmap locale={locale} />
+  {pinned.length > 0 && (
+    <section>
+      <h2 class="section-title">{t("home.pinned")}</h2>
+      <PostList locale={locale} posts={pinned} byYear={false} />
+    </section>
+  )}
+  {rest.length > 0 ? (
+    <PostList locale={locale} posts={rest} />
+  ) : (
+    pinned.length === 0 && <p class="py-12 text-center text-fg-faint">{t("home.empty")}</p>
+  )}
+</Base>

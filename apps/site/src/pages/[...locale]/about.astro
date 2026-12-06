@@ -1,0 +1,24 @@
+---
+import type { GetStaticPaths } from "astro";
+import { translator } from "../../i18n/messages";
+import { eachLocale } from "../../i18n/routing";
+import Base from "../../layouts/Base.astro";
+import { getContent } from "../../lib/content";
+import { render } from "../../lib/render";
+
+export const getStaticPaths = (() => eachLocale()) satisfies GetStaticPaths;
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const { about } = await getContent();
+const rendered = about ? await render(`about:${about.updatedAt}`, about.doc, locale) : null;
+---
+
+<Base locale={locale} title={t("about.title")}>
+  <h1 class="section-title">{t("about.title")}</h1>
+  {rendered && rendered.text ? (
+    <div class="content" set:html={rendered.html} />
+  ) : (
+    <p class="py-12 text-center text-fg-faint">{t("about.empty")}</p>
+  )}
+</Base>

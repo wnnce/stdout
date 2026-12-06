@@ -1,0 +1,211 @@
+/*
+ * Site styles. Token values come from the terminal themes (`@blog/document/themes`, inlined in the
+ * page head); this file adds the shared contract, fonts and the few site-wide rules.
+ */
+@import "tailwindcss";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "katex/dist/katex.min.css";
+@import "@blog/styles/theme.css";
+@import "@blog/styles/base.css";
+@import "@blog/styles/content.css";
+@import "@blog/styles/terminal.css";
+
+@source "../../../../packages/document/src";
+
+@layer base {
+  html {
+    scrollbar-gutter: stable;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    transition: background-color 150ms;
+  }
+
+  /* Shiki writes its own background; code blocks use the surface token instead. */
+  .shiki {
+    background-color: transparent !important;
+  }
+}
+
+/* Site-wide pieces shared by Astro components and page scripts. */
+@layer components {
+  .icon-button {
+    display: inline-flex;
+    width: var(--spacing-control-sm);
+    height: var(--spacing-control-sm);
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    color: var(--color-fg-muted);
+    cursor: pointer;
+    transition:
+      background-color 150ms,
+      color 150ms;
+    &:hover {
+      background-color: var(--color-surface-hover);
+      color: var(--color-fg);
+    }
+    &:disabled {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+    & svg {
+      width: 1.125rem;
+      height: 1.125rem;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+
+  .dialog {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background-color: var(--color-canvas);
+    color: var(--color-fg);
+    box-shadow: var(--shadow-popover);
+    &::backdrop {
+      background-color: var(--color-overlay);
+      backdrop-filter: blur(2px);
+    }
+  }
+
+  .zoom-dialog {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    background-color: var(--color-canvas);
+    color: var(--color-fg);
+    &[open] {
+      display: flex;
+      flex-direction: column;
+    }
+    & .zoomable {
+      max-height: none;
+      overflow: visible;
+    }
+  }
+
+  .search-result {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    border-radius: var(--radius-md);
+    padding: 0.625rem 0.75rem;
+    &:hover,
+    &:focus-visible {
+      background-color: var(--color-surface-hover);
+    }
+  }
+  .search-result-title {
+    font-weight: 600;
+    color: var(--color-fg);
+  }
+  .search-result-excerpt {
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+    color: var(--color-fg-muted);
+    & mark {
+      border-radius: 2px;
+      background-color: var(--color-yellow-soft);
+      color: var(--color-fg);
+    }
+  }
+
+  /* Mobile drawer: a native modal <dialog> sliding in from the right. */
+  .drawer {
+    width: min(18rem, 85vw);
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0 0 0 auto;
+    border-left: 1px solid var(--color-border);
+    background-color: var(--color-canvas);
+    color: var(--color-fg);
+    transform: translateX(100%);
+    transition:
+      transform 200ms ease-out,
+      overlay 200ms allow-discrete,
+      display 200ms allow-discrete;
+    &[open] {
+      display: flex;
+      flex-direction: column;
+      transform: translateX(0);
+    }
+    &::backdrop {
+      background-color: transparent;
+      transition:
+        background-color 200ms,
+        overlay 200ms allow-discrete,
+        display 200ms allow-discrete;
+    }
+    &[open]::backdrop {
+      background-color: var(--color-overlay);
+    }
+  }
+  @starting-style {
+    .drawer[open] {
+      transform: translateX(100%);
+    }
+    .drawer[open]::backdrop {
+      background-color: transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .drawer,
+    .drawer::backdrop {
+      transition: none;
+    }
+  }
+  .drawer-row {
+    display: flex;
+    width: 100%;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.75rem;
+    border-radius: var(--radius-md);
+    padding: 0 0.75rem;
+    color: var(--color-fg);
+    cursor: pointer;
+    &:hover {
+      background-color: var(--color-surface-hover);
+    }
+    & svg {
+      width: 1.125rem;
+      height: 1.125rem;
+      flex-shrink: 0;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      color: var(--color-fg-muted);
+    }
+  }
+
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 2.5rem 0 1rem;
+    font-family: var(--font-mono);
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+    color: var(--color-fg-muted);
+    &::after {
+      content: "";
+      flex: 1;
+      border-top: 1px dashed var(--color-border);
+    }
+  }
+}
+
+@view-transition {
+  navigation: auto;
+}

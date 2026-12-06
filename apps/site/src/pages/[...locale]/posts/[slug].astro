@@ -1,0 +1,147 @@
+---
+import type { Post } from "@blog/content";
+import { excerpt } from "@blog/content";
+import type { GetStaticPaths } from "astro";
+import Giscus from "../../../components/Giscus.astro";
+import PostMeta from "../../../components/PostMeta.astro";
+import Toc from "../../../components/Toc.astro";
+import Unlock from "../../../components/Unlock.astro";
+import { type Locale, LOCALES, translator } from "../../../i18n/messages";
+import { localeParam, localePath } from "../../../i18n/routing";
+import Base from "../../../layouts/Base.astro";
+import { getContent } from "../../../lib/content";
+import { lock } from "../../../lib/encrypt";
+import { render } from "../../../lib/render";
+import { absolute, postJsonLd } from "../../../lib/seo";
+
+export const getStaticPaths = (async () => {
+  const { posts } = await getContent();
+  return LOCALES.flatMap((locale) =>
+    posts.map((post, index) => ({
+      params: { locale: localeParam(locale), slug: post.slug },
+      // Posts are newest first: the previous post is the older one.
+      props: { locale, post, previous: posts[index + 1], next: posts[index - 1] },
+    })),
+  );
+}) satisfies GetStaticPaths;
+
+interface Props {
+  locale: Locale;
+  post: Post;
+  previous?: Post;
+  next?: Post;
+}
+
+const { locale, post, previous, next } = Astro.props;
+const t = translator(locale);
+const { site } = await getContent();
+const rendered = await render(`${post.id}:${post.updatedAt}`, post.doc, locale);
+const locked = post.encryption !== null;
+const group = site.encryptionGroups.find((g) => g.id === post.encryption?.group);
+const payload =
+  locked && post.encryption
+    ? await lock(site, post.encryption.group, {
+        html: rendered.html,
+        toc: rendered.toc,
+        wordCount: rendered.wordCount,
+        readingMinutes: rendered.readingMinutes,
+      })
+    : null;
+// Locked posts never expose their text: no excerpt, only the group's hint.
+const description = locked
+  ? group?.hint || site.description
+  : post.summary || excerpt(rendered.text, 160);
+const comments = Boolean(site.giscus) && post.comments && !locked;
+---
+
+<Base
+  locale={locale}
+  title={post.title}
+  description={description}
+  type="article"
+  image={absolute(site, `/og/${post.id}.png`)}
+  noindex={locked}
+  jsonLd={postJsonLd(site, post, locale, description)}
+  wide
+>
+  <div class="post-layout">
+    <article class="min-w-0" data-pagefind-body={locked ? undefined : ""}>
+      <header class="mb-8">
+        <h1 class="mb-4 text-heading font-semibold text-fg" data-pagefind-meta="title">
+          <span class="mr-2 font-mono font-normal text-accent" aria-hidden="true">
+            #
+          </span>
+          {post.title}
+        </h1>
+        {locked ? (
+          <PostMeta locale={locale} post={post} />
+        ) : (
+          <PostMeta
+            locale={locale}
+            post={post}
+            wordCount={rendered.wordCount}
+            readingMinutes={rendered.readingMinutes}
+          />
+        )}
+      </header>
+      {payload ? (
+        <Unlock locale={locale} payload={payload} hint={group?.hint ?? ""} />
+      ) : (
+        <div class="content" set:html={rendered.html} />
+      )}
+    </article>
+    <aside class="post-aside" data-pagefind-ignore>
+      <div data-toc-slot class="sticky top-8">
+        {!locked && <Toc locale={locale} toc={rendered.toc} />}
+      </div>
+    </aside>
+  </div>
+
+  {(previous || next) && (
+    <nav
+      class="mt-12 grid gap-3 border-t border-border-subtle pt-6 sm:grid-cols-2"
+      data-pagefind-ignore
+    >
+      {previous && (
+        <a href={localePath(locale, `/posts/${previous.slug}`)} class="group flex flex-col gap-1">
+          <span class="font-mono text-caption text-fg-faint">&lt; {t("post.previous")}</span>
+          <span class="text-fg transition-colors group-hover:text-accent">{previous.title}</span>
+        </a>
+      )}
+      {next && (
+        <a
+          href={localePath(locale, `/posts/${next.slug}`)}
+          class="group flex flex-col gap-1 sm:col-start-2 sm:text-right"
+        >
+          <span class="font-mono text-caption text-fg-faint">{t("post.next")} &gt;</span>
+          <span class="text-fg transition-colors group-hover:text-accent">{next.title}</span>
+        </a>
+      )}
+    </nav>
+  )}
+
+  {comments && (
+    <section data-pagefind-ignore>
+      <h2 class="section-title">{t("post.comments")}</h2>
+      <Giscus locale={locale} term={post.id} />
+    </section>
+  )}
+</Base>
+
+<style>
+  .post-layout {
+    display: grid;
+    gap: 3rem;
+  }
+  .post-aside {
+    display: none;
+  }
+  @media (width >= 64rem) {
+    .post-layout {
+      grid-template-columns: minmax(0, var(--container-reading)) 1fr;
+    }
+    .post-aside {
+      display: block;
+    }
+  }
+</style>

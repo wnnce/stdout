@@ -1,0 +1,47 @@
+---
+import { HTML_LANG, type Locale, translator } from "../i18n/messages";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+// The index exists only in built sites; the dev server shows a note instead.
+const devAttrs = import.meta.env.DEV ? { "data-dev": "" } : {};
+---
+
+<dialog
+  data-search
+  {...devAttrs}
+  data-lang={HTML_LANG[locale]}
+  aria-label={t("search.open")}
+  class="dialog mx-auto mt-[12vh] w-[min(40rem,calc(100vw-2rem))]"
+>
+  <form method="dialog" class="flex items-center gap-2 border-b border-border-subtle px-4">
+    <span class="font-mono text-accent" aria-hidden="true">
+      &gt;
+    </span>
+    <input
+      type="search"
+      data-search-input
+      placeholder={t("search.placeholder")}
+      aria-label={t("search.placeholder")}
+      autocomplete="off"
+      class="h-12 min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-faint"
+    />
+    <button class="icon-button" aria-label={t("search.close")} title={t("search.close")}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 6l12 12M18 6 6 18"></path>
+      </svg>
+    </button>
+  </form>
+  <div class="max-h-[60vh] overflow-y-auto p-2">
+    <p data-search-status class="px-2 py-6 text-center text-small text-fg-faint" hidden></p>
+    <ul data-search-results class="flex flex-col"></ul>
+  </div>
+  <template data-search-messages>
+    <span data-key="empty">{t("search.empty")}</span>
+    <span data-key="dev">{t("search.devOnly")}</span>
+  </template>
+</dialog>

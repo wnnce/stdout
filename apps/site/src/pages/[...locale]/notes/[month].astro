@@ -1,0 +1,125 @@
+---
+import { activityByDay, dayKey, groupBy, monthGrid, monthKey } from "@blog/content";
+import type { GetStaticPaths } from "astro";
+import NoteItem from "../../../components/NoteItem.astro";
+import { type Locale, LOCALES, translator } from "../../../i18n/messages";
+import { localeParam, localePath } from "../../../i18n/routing";
+import Base from "../../../layouts/Base.astro";
+import { getContent } from "../../../lib/content";
+import { formatDate } from "../../../lib/format";
+
+export const getStaticPaths = (async () => {
+  const { site, notes } = await getContent();
+  const months = [...new Set(notes.map((note) => monthKey(note.createdAt, site.timezone)))];
+  return LOCALES.flatMap((locale) =>
+    months.map((month, index) => ({
+      params: { locale: localeParam(locale), month },
+      // Months are newest first.
+      props: { locale, month, newer: months[index - 1], older: months[index + 1] },
+    })),
+  );
+}) satisfies GetStaticPaths;
+
+interface Props {
+  locale: Locale;
+  month: string;
+  newer?: string;
+  older?: string;
+}
+
+const { locale, month, newer, older } = Astro.props;
+const t = translator(locale);
+const { site, notes, posts } = await getContent();
+const inMonth = notes.filter((note) => monthKey(note.createdAt, site.timezone) === month);
+const activity = activityByDay(
+  [
+    ...posts.map((p) => ({ kind: "post" as const, date: p.publishedAt })),
+    ...notes.map((n) => ({ kind: "note" as const, date: n.createdAt })),
+  ],
+  site.timezone,
+);
+const days = groupBy(inMonth, (note) => dayKey(note.createdAt, site.timezone));
+const title = formatDate(`${month}-15T00:00:00Z`, locale, "UTC", "month");
+const weekdays = t("notes.weekdays").split(",");
+---
+
+<Base locale={locale} title={t("notes.monthTitle", { month: title })}>
+  <h1 class="section-title">
+    <span>{t("notes.monthTitle", { month: title })}</span>
+    <a href={localePath(locale, "/notes")} class="text-fg-faint hover:text-accent">
+      {t("notes.timeline")}
+    </a>
+  </h1>
+
+  <nav class="mb-4 flex items-center justify-between font-mono text-small">
+    {older ? (
+      <a href={localePath(locale, `/notes/${older}`)} class="text-fg-muted hover:text-accent">
+        &lt; {t("notes.previousMonth")}
+      </a>
+    ) : (
+      <span />
+    )}
+    {newer ? (
+      <a href={localePath(locale, `/notes/${newer}`)} class="text-fg-muted hover:text-accent">
+        {t("notes.nextMonth")} &gt;
+      </a>
+    ) : (
+      <span />
+    )}
+  </nav>
+
+  <table class="calendar w-full table-fixed border-collapse font-mono text-small">
+    <thead>
+      <tr>
+        {weekdays.map((day) => (
+          <th class="pb-2 font-normal text-fg-faint">{day}</th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {monthGrid(month).map((week) => (
+        <tr>
+          {week.map((day) => {
+            const count = activity.get(day.date);
+            const notesCount = day.inMonth ? (count?.notes ?? 0) : 0;
+            return (
+              <td
+                class="h-16 border border-border-subtle p-1 align-top"
+                data-in-month={day.inMonth ? "" : undefined}
+              >
+                {day.inMonth && (
+                  <div class="flex h-full flex-col">
+                    <span class="text-caption text-fg-faint">{Number(day.date.slice(8))}</span>
+                    {notesCount > 0 && (
+                      <a
+                        href={`#day-${day.date}`}
+                        class="mt-auto rounded-sm bg-blue-soft px-1 text-caption text-blue-text"
+                      >
+                        {t("notes.count", { count: notesCount })}
+                      </a>
+                    )}
+                  </div>
+                )}
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+
+  {days.map((day) => (
+    <section id={`day-${day.key}`}>
+      <h2 class="section-title">{formatDate(`${day.key}T12:00:00Z`, locale, "UTC")}</h2>
+      {day.items.map((note) => (
+        <NoteItem locale={locale} note={note} />
+      ))}
+    </section>
+  ))}
+</Base>
+
+<style>
+  .calendar td:not([data-in-month]) {
+    background-color: var(--color-surface);
+  }
+</style>

@@ -1,0 +1,27 @@
+---
+import { translator } from "../i18n/messages";
+import Base from "../layouts/Base.astro";
+
+// One static 404 page serves both locales; the English text follows the Chinese.
+const zh = translator("zh");
+const en = translator("en");
+---
+
+<Base locale="zh" title={zh("notFound.title")} noindex>
+  <div class="py-16 font-mono">
+    <p class="text-display text-accent">404</p>
+    <h1 class="mt-4 text-title text-fg">{zh("notFound.title")}</h1>
+    <p class="mt-2 text-fg-muted">{zh("notFound.description")}</p>
+    <p class="mt-6 text-small text-fg-faint" lang="en">
+      {en("notFound.description")}
+    </p>
+    <p class="mt-8 flex gap-4">
+      <a href="/" class="text-accent hover:underline">
+        {zh("notFound.back")}
+      </a>
+      <a href="/en" lang="en" class="text-accent hover:underline">
+        {en("notFound.back")}
+      </a>
+    </p>
+  </div>
+</Base>

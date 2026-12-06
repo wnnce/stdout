@@ -1,0 +1,48 @@
+---
+import type { Post } from "@blog/content";
+import { tagSlug } from "@blog/content";
+import { type Locale, translator } from "../i18n/messages";
+import { localePath } from "../i18n/routing";
+import { getContent } from "../lib/content";
+import { formatDate } from "../lib/format";
+
+interface Props {
+  locale: Locale;
+  post: Post;
+  /** Unknown for locked posts: the unlock script fills the empty slots in. */
+  wordCount?: number;
+  readingMinutes?: number;
+}
+
+const { locale, post, wordCount, readingMinutes } = Astro.props;
+const t = translator(locale);
+const { site } = await getContent();
+const updated = Date.parse(post.updatedAt) - Date.parse(post.publishedAt) > 24 * 3600 * 1000;
+---
+
+<div class="border-l-2 border-accent py-1 pl-4 font-mono text-small text-fg-muted">
+  <p class="flex flex-wrap gap-x-3 gap-y-1">
+    <time datetime={post.publishedAt}>{formatDate(post.publishedAt, locale, site.timezone)}</time>
+    <span data-word-count>{wordCount !== undefined && t("post.words", { count: wordCount })}</span>
+    <span data-reading-time>
+      {readingMinutes !== undefined && t("post.readingTime", { minutes: readingMinutes })}
+    </span>
+    {updated && (
+      <span class="text-fg-faint">
+        {t("post.updated", { date: formatDate(post.updatedAt, locale, site.timezone, "short") })}
+      </span>
+    )}
+  </p>
+  {post.tags.length > 0 && (
+    <p class="mt-2 flex flex-wrap gap-2">
+      {post.tags.map((tag) => (
+        <a
+          href={localePath(locale, `/tags/${tagSlug(tag)}`)}
+          class="text-accent transition-colors hover:text-accent-hover"
+        >
+          #{tag}
+        </a>
+      ))}
+    </p>
+  )}
+</div>

@@ -1,0 +1,32 @@
+---
+import type { Locale } from "../i18n/messages";
+import { getContent } from "../lib/content";
+
+interface Props {
+  locale: Locale;
+  /** Discussion term: the post id, so renaming a post keeps its comments. */
+  term: string;
+}
+
+const { locale, term } = Astro.props;
+const { site } = await getContent();
+const giscus = site.giscus;
+---
+
+{giscus && (
+  <div
+    data-giscus
+    data-repo={giscus.repo}
+    data-repo-id={giscus.repoId}
+    data-category={giscus.category}
+    data-category-id={giscus.categoryId}
+    data-term={term}
+    data-lang={locale === "zh" ? "zh-CN" : "en"}
+    class="min-h-40"
+  />
+)}
+
+<script>
+  import { setupGiscus } from "../scripts/giscus";
+  setupGiscus();
+</script>

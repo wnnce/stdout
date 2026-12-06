@@ -1,0 +1,75 @@
+---
+import { type Locale, translator } from "../i18n/messages";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+---
+
+<dialog data-zoom-dialog aria-label={t("content.zoom")} class="zoom-dialog">
+  <div class="flex h-12 items-center justify-end gap-1 border-b border-border-subtle px-2">
+    <button
+      type="button"
+      class="icon-button"
+      data-zoom-step="-1"
+      aria-label={t("content.zoomOut")}
+      title={t("content.zoomOut")}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="M8 11h6M20 20l-3.5-3.5"></path>
+      </svg>
+    </button>
+    <span
+      data-zoom-level
+      class="w-12 text-center font-mono text-caption text-fg-muted tabular-nums"
+    >
+      100%
+    </span>
+    <button
+      type="button"
+      class="icon-button"
+      data-zoom-step="1"
+      aria-label={t("content.zoomIn")}
+      title={t("content.zoomIn")}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="M8 11h6M11 8v6M20 20l-3.5-3.5"></path>
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="icon-button"
+      data-zoom-step="0"
+      aria-label={t("content.zoomReset")}
+      title={t("content.zoomReset")}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+        <path d="M3 3v5h5"></path>
+      </svg>
+    </button>
+    <form method="dialog">
+      <button class="icon-button" aria-label={t("content.close")} title={t("content.close")}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18"></path>
+        </svg>
+      </button>
+    </form>
+  </div>
+  <div data-zoom-stage class="min-h-0 flex-1 overflow-auto">
+    <div
+      data-zoom-canvas
+      class="content flex min-h-full min-w-full origin-top-left items-center justify-center p-6"
+    ></div>
+  </div>
+  <template data-zoom-label>{t("content.zoom")}</template>
+  <template data-copy-labels>
+    <span data-key="copy">{t("content.copy")}</span>
+    <span data-key="copied">{t("content.copied")}</span>
+  </template>
+</dialog>
