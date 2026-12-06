@@ -7,12 +7,14 @@
  * plus: browser code (site scripts, studio client, crypto) never uses Node built-ins or the
  * environment; the site ships no React; the studio's client and server only meet over HTTP (the
  * client's types are generated from the server's contracts). The studio server's own layers are
- * checked by `studioServerViolations` in `./layers.ts`.
+ * checked by `studioServerViolations` in `./layers.ts`, and nothing its Workers entry reaches may
+ * use Bun.
  */
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { SERVER_ROOT, studioServerViolations } from "./layers";
-import { importsOf, read, sourceFiles } from "./source";
+import { importsOf, ROOT, read, sourceFiles } from "./source";
 
 interface Area {
   name: string;
@@ -231,5 +233,33 @@ describe("studio server layers", () => {
     }
     expect(Object.keys(files).length).toBeGreaterThan(20);
     expect(studioServerViolations(files)).toEqual([]);
+  });
+});
+
+/** The source file a relative import points to (`./x` is `./x.ts` or `./x/index.ts`). */
+function resolveImport(from: string, spec: string): string {
+  const base = path.join(path.dirname(from), spec);
+  const file = [`${base}.ts`, `${base}/index.ts`, base].find((f) => existsSync(path.join(ROOT, f)));
+  if (!file) throw new Error(`${from}: cannot resolve ${spec}`);
+  return file;
+}
+
+describe("studio on Workers", () => {
+  test("nothing the Worker entry imports uses Bun", async () => {
+    const seen = new Set<string>();
+    const problems: string[] = [];
+    const visit = async (file: string): Promise<void> => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const source = await read(file);
+      if (/\bBun\.[A-Za-z]/.test(source)) problems.push(`${file}: uses the Bun global`);
+      for (const spec of importsOf(source)) {
+        if (spec.startsWith("bun:")) problems.push(`${file}: imports ${spec}`);
+        if (spec.startsWith(".")) await visit(resolveImport(file, spec));
+      }
+    };
+    await visit(`${SERVER_ROOT}worker.ts`);
+    expect(seen.size).toBeGreaterThan(20);
+    expect(problems).toEqual([]);
   });
 });

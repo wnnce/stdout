@@ -1,0 +1,66 @@
+/**
+ * Studio entry on Cloudflare Workers: D1 for the database (migrated by `wrangler d1 migrations
+ * apply`), content on GitHub, and the built client from the static-assets binding. Configured by
+ * the Worker's variables and secrets; see `apps/studio/wrangler.jsonc`. `main.ts` is the entry
+ * under Bun; both wire the services through `compose.ts`.
+ */
+import type { OpenAPIHono } from "@hono/zod-openapi";
+import { createServices, githubLoginFromEnv, storageFromEnv } from "./compose";
+import { systemClock } from "./domain/clock";
+import { createApp } from "./http/app";
+import { parseEnv } from "./platform/config";
+import { GitHubStore } from "./platform/content/github";
+import { type D1Binding, openD1 } from "./platform/db/d1";
+import { Logger } from "./platform/logger";
+
+/** The Worker's bindings: D1, the static assets, and the variables and secrets (strings). */
+export interface WorkerEnv {
+  readonly DB: D1Binding;
+  readonly ASSETS: { readonly fetch: (request: Request) => Promise<Response> };
+  readonly [name: string]: unknown;
+}
+
+/** Built on the first request and kept for the isolate's life: bindings do not change. */
+let app: OpenAPIHono | undefined;
+
+function build(bindings: WorkerEnv): OpenAPIHono {
+  const strings = Object.fromEntries(
+    Object.entries(bindings).filter((entry): entry is [string, string] => {
+      return typeof entry[1] === "string";
+    }),
+  );
+  // A Worker has no file system or git: content is always on GitHub.
+  const env = parseEnv({ ...strings, NODE_ENV: "production", CONTENT_STORE: "github" });
+  const { GITHUB_TOKEN, GITHUB_REPO, STUDIO_PUBLIC_URL } = env;
+  if (!GITHUB_TOKEN || !GITHUB_REPO) throw new Error("GITHUB_TOKEN and GITHUB_REPO are required");
+  if (!STUDIO_PUBLIC_URL) throw new Error("STUDIO_PUBLIC_URL is required on Workers");
+
+  const logger = new Logger({ level: env.LOG_LEVEL });
+  const services = createServices({
+    db: openD1(bindings.DB),
+    store: new GitHubStore(GITHUB_TOKEN, GITHUB_REPO, env.GITHUB_BRANCH),
+    target: { store: "github", repo: GITHUB_REPO },
+    storage: storageFromEnv(env),
+    mediaPrefix: env.S3_PREFIX,
+    github: githubLoginFromEnv(env),
+    now: systemClock,
+    logger,
+  });
+  const studio = createApp({
+    ...services,
+    https: STUDIO_PUBLIC_URL.startsWith("https:"),
+    // Only the public URL: the *.workers.dev address and any other host are refused.
+    hosts: [new URL(STUDIO_PUBLIC_URL).host],
+  });
+  // Everything outside /api is the client; the assets binding answers client routes with
+  // index.html (`not_found_handling`). Going through the app adds the security headers.
+  studio.get("*", (c) => bindings.ASSETS.fetch(c.req.raw));
+  return studio;
+}
+
+function handle(request: Request, bindings: WorkerEnv): Response | Promise<Response> {
+  app ??= build(bindings);
+  return app.fetch(request);
+}
+
+export default { fetch: handle };
