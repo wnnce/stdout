@@ -12,7 +12,6 @@ const site = {
   author: "Me",
   url: "https://blog.test",
   timezone: "Asia/Shanghai",
-  themes: { mode: "single", include: ["nord"], default: "nord" },
   encryptionGroups: [{ id: "friends" }],
 };
 const post = (id: string, slug: string, publishedAt: string, extra = {}) => ({
@@ -86,13 +85,12 @@ describe("loadContent", () => {
 
   test("rejects an invalid document and site settings", async () => {
     const dir = await repo({
-      "content/site.json": { ...site, themes: { mode: "light-dark-auto", include: ["a"], default: "b" } },
+      "content/site.json": { ...site, timezone: "" },
       "content/posts/aaaaaaaa.json": { ...post("aaaaaaaa", "a", "2026-12-01T10:00:00Z"), doc: { type: "x" } },
     });
     const error = (await loadContent(dir).catch((e: unknown) => e)) as ContentError;
     const problems = error.problems.join("\n");
-    expect(problems).toContain("themes.default: not in include");
-    expect(problems).toContain("light-dark-auto needs");
+    expect(problems).toContain("timezone");
     expect(problems).toContain("doc: invalid document");
   });
 });

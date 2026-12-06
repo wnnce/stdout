@@ -9,14 +9,6 @@
   "social": {
     "github": "https://github.com/example"
   },
-  "themes": {
-    "mode": "light-dark-auto",
-    "include": [
-      "github-light",
-      "one-dark-pro"
-    ],
-    "default": "github-light"
-  },
   "giscus": null,
   "encryptionGroups": [
     {

@@ -17,10 +17,7 @@ const httpUrl = z.url({ protocol: /^https?$/ });
 const doc = z.custom<Doc>((value) => isDoc(value), { message: "invalid document" });
 const tag = z.string().trim().min(1).max(MAX_TAG_LENGTH);
 
-export const THEME_MODES = ["single", "select", "light-dark-auto"] as const;
-
-export const siteSchema = z
-  .object({
+export const siteSchema = z.object({
     title: z.string().min(1).max(80),
     description: z.string().max(300),
     author: z.string().min(1).max(80),
@@ -36,12 +33,6 @@ export const siteSchema = z
         x: httpUrl.optional(),
       })
       .default({}),
-    themes: z.object({
-      mode: z.enum(THEME_MODES),
-      /** Shiki theme names; the first is the default unless `default` says otherwise. */
-      include: z.array(z.string().min(1)).min(1).max(12),
-      default: z.string().min(1),
-    }),
     giscus: z
       .object({
         repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
@@ -55,19 +46,6 @@ export const siteSchema = z
     encryptionGroups: z
       .array(z.object({ id: z.string().regex(SLUG_PATTERN), hint: z.string().max(100).default("") }))
       .default([]),
-  })
-  .superRefine((site, ctx) => {
-    const { mode, include, default: def } = site.themes;
-    if (!include.includes(def)) {
-      ctx.addIssue({ code: "custom", path: ["themes", "default"], message: "not in include" });
-    }
-    if (mode === "light-dark-auto" && include.length !== 2) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["themes", "include"],
-        message: "light-dark-auto needs exactly a light and a dark theme",
-      });
-    }
   });
 export type Site = z.infer<typeof siteSchema>;
 

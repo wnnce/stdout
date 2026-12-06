@@ -1,13 +1,12 @@
 import { Plus, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Field } from "@/components/Field";
 import { SaveBar } from "@/components/SaveBar";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input, Textarea } from "@/components/ui/Input";
-import { api, unwrap } from "@/api/client";
 import { siteFile } from "@/api/files";
-import type { Site, ThemeInfo } from "@/api/types";
+import type { Site } from "@/api/types";
 import { applyPatch } from "@/lib/patch";
 import { useFile } from "@/lib/useFile";
 import { useRowKeys } from "@/lib/useRowKeys";
@@ -23,39 +22,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function SettingsPage() {
   const file = useFile(siteFile);
-  const [themes, setThemes] = useState<ThemeInfo[]>([]);
-  useEffect(() => {
-    unwrap(api.GET("/api/themes")).then(
-      ({ themes }) => setThemes(themes),
-      () => setThemes([]),
-    );
-  }, []);
   if (!file.data) {
     return <p className="p-8 text-small text-fg-faint">{file.message?.text ?? "加载中…"}</p>;
   }
-  return <SettingsForm file={file} site={file.data} themes={themes} />;
+  return <SettingsForm file={file} site={file.data} />;
 }
 
-function SettingsForm({
-  file,
-  site,
-  themes,
-}: {
-  file: ReturnType<typeof useFile<Site>>;
-  site: Site;
-  themes: ThemeInfo[];
-}) {
+function SettingsForm({ file, site }: { file: ReturnType<typeof useFile<Site>>; site: Site }) {
   const groupRows = useRowKeys(site.encryptionGroups.length);
   const set = (patch: Partial<Site>) => file.setData({ ...site, ...patch });
-  const setThemeConfig = (patch: Partial<Site["themes"]>) =>
-    set({ themes: { ...site.themes, ...patch } });
-  const toggleTheme = (id: string, on: boolean) => {
-    const include = on ? [...site.themes.include, id] : site.themes.include.filter((t) => t !== id);
-    setThemeConfig({
-      include,
-      default: include.includes(site.themes.default) ? site.themes.default : (include[0] ?? ""),
-    });
-  };
 
   return (
     <div className="mx-auto max-w-reading px-4 py-8">
@@ -115,54 +90,6 @@ function SettingsForm({
               }
             />
           </Field>
-        </Section>
-
-        <Section title="主题">
-          <Field label="模式">
-            <select
-              value={site.themes.mode}
-              onChange={(e) => setThemeConfig({ mode: e.target.value as Site["themes"]["mode"] })}
-              className="h-control w-full rounded-md border border-border bg-canvas px-2 text-small"
-            >
-              <option value="single">固定一个主题</option>
-              <option value="light-dark-auto">亮暗自动（选两个：第一个亮色，第二个暗色）</option>
-              <option value="select">读者可选</option>
-            </select>
-          </Field>
-          <Field label="默认主题">
-            <select
-              value={site.themes.default}
-              onChange={(e) => setThemeConfig({ default: e.target.value })}
-              className="h-control w-full rounded-md border border-border bg-canvas px-2 text-small"
-            >
-              {site.themes.include.map((id) => (
-                <option key={id} value={id}>
-                  {themes.find((t) => t.id === id)?.name ?? id}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {(["light", "dark"] as const).map((type) => (
-            <fieldset key={type} className="space-y-2">
-              <legend className="mb-2 text-small font-medium">
-                {type === "light" ? "亮色主题" : "暗色主题"}
-              </legend>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                {themes
-                  .filter((t) => t.type === type)
-                  .map((theme) => (
-                    <label key={theme.id} className="flex items-center gap-2 text-small">
-                      <input
-                        type="checkbox"
-                        checked={site.themes.include.includes(theme.id)}
-                        onChange={(e) => toggleTheme(theme.id, e.target.checked)}
-                      />
-                      {theme.name}
-                    </label>
-                  ))}
-              </div>
-            </fieldset>
-          ))}
         </Section>
 
         <Section title="评论（Giscus）">

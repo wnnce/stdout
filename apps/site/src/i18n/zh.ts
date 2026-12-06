@@ -14,7 +14,6 @@ export const zh = {
     switchTo: "English",
   },
   theme: {
-    label: "主题",
     toggle: "切换亮暗",
     auto: "跟随系统",
     light: "浅色",

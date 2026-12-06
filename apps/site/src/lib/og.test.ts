@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveTheme } from "@blog/document/themes";
+import { LIGHT_THEME } from "@blog/document/themes";
 import { blend, fontsFor, renderCard } from "./og";
 
 test("cards load Chinese font chunks only for the characters they show", () => {
@@ -23,7 +23,7 @@ test("colors are mixed by hand (satori cannot read color-mix)", () => {
 test("cards are rasterized once per design and served from the cache after", async () => {
   const dir = await mkdtemp(join(tmpdir(), "og-cache-"));
   try {
-    const theme = await resolveTheme("github-light");
+    const theme = LIGHT_THEME;
     const card = { site: "blog.test", title: "你好", footer: "2026-12-06", theme };
     const first = await renderCard(card, dir);
     expect([...first.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]); // "PNG"

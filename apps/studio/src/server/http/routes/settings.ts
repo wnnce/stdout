@@ -4,7 +4,6 @@ import {
   getLinksRoute,
   getNoticesRoute,
   getSiteRoute,
-  listThemesRoute,
   saveLinksRoute,
   saveNoticesRoute,
   saveSiteRoute,
@@ -38,8 +37,6 @@ export function createSettingsRouter({ settings }: SettingsRouteDeps): OpenAPIHo
     const { data, sha } = c.req.valid("json");
     return c.json({ sha: await settings.saveNotices(data, sha) }, 200);
   });
-
-  router.openapi(listThemesRoute, (c) => c.json({ themes: settings.themes() }, 200));
 
   return router;
 }

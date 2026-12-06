@@ -93,22 +93,3 @@ export const saveNoticesRoute = createRoute({
     409: conflictResponse,
   },
 });
-
-export const listThemesRoute = createRoute({
-  method: "get",
-  path: "/themes",
-  tags: TAGS,
-  summary: "Code themes the site can use",
-  responses: {
-    200: jsonContent(
-      z.object({
-        themes: z.array(
-          z
-            .object({ id: z.string(), name: z.string(), type: z.enum(["light", "dark"]) })
-            .meta({ id: "ThemeInfo" }),
-        ),
-      }),
-      "The themes",
-    ),
-  },
-});

@@ -1,17 +1,17 @@
 import type { APIRoute, GetStaticPaths } from "astro";
-import { getThemes } from "../../lib/content";
-import type { ResolvedTheme } from "@blog/document/themes";
+import { THEMES, type Theme } from "@blog/document/themes";
 
-export const getStaticPaths = (async () => {
-  const themes = await getThemes();
-  return themes.map((theme) => ({ params: { theme: theme.id }, props: { theme } }));
-}) satisfies GetStaticPaths;
+export const getStaticPaths = (() =>
+  THEMES.map((theme) => ({
+    params: { theme: theme.id },
+    props: { theme },
+  }))) satisfies GetStaticPaths;
 
 /**
  * A Giscus stylesheet per terminal theme. Giscus themes are built on GitHub's Primer variables;
  * these map them to the theme's tokens (modeled on multiterm-astro's `giscus/[theme].css.ts`).
  */
-export const GET: APIRoute<{ theme: ResolvedTheme }> = ({ props }) => {
+export const GET: APIRoute<{ theme: Theme }> = ({ props }) => {
   const k = props.theme.tokens;
   const v = (name: string) => k[name] ?? "inherit";
   const css = `

@@ -12,14 +12,8 @@ export interface LockedBody {
   readonly readingMinutes: number;
 }
 
-/** The site's themes, written to `window.__theme` by the layout before the first paint. */
+/** The ids of the two themes, written to `window.__theme` by the layout before the first paint. */
 export interface ThemeConfig {
-  readonly mode: "single" | "select" | "light-dark-auto";
-  /** The default theme id. */
-  readonly fallback: string;
-  readonly ids: readonly string[];
-  readonly types: Readonly<Record<string, "light" | "dark">>;
-  /** `light-dark-auto`: the theme for each system preference. */
   readonly light: string;
   readonly dark: string;
 }

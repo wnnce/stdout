@@ -447,37 +447,6 @@
             },
             "default": {}
           },
-          "themes": {
-            "type": "object",
-            "properties": {
-              "mode": {
-                "type": "string",
-                "enum": [
-                  "single",
-                  "select",
-                  "light-dark-auto"
-                ]
-              },
-              "include": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "minItems": 1,
-                "maxItems": 12
-              },
-              "default": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "required": [
-              "mode",
-              "include",
-              "default"
-            ]
-          },
           "giscus": {
             "type": [
               "object",
@@ -536,8 +505,7 @@
           "description",
           "author",
           "url",
-          "timezone",
-          "themes"
+          "timezone"
         ]
       },
       "StudioStatus": {
@@ -718,29 +686,6 @@
           "pinned",
           "encrypted",
           "tags"
-        ]
-      },
-      "ThemeInfo": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "light",
-              "dark"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "type"
         ]
       },
       "Preview": {
@@ -2024,37 +1969,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/themes": {
-      "get": {
-        "tags": [
-          "Settings"
-        ],
-        "summary": "Code themes the site can use",
-        "responses": {
-          "200": {
-            "description": "The themes",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "themes": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/ThemeInfo"
-                      }
-                    }
-                  },
-                  "required": [
-                    "themes"
-                  ]
                 }
               }
             }

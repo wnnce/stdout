@@ -12,7 +12,6 @@ export type Note = Schemas["Note"];
 export type NoteSummary = Schemas["NoteSummary"];
 export type AboutPage = Schemas["AboutPage"];
 export type Preview = Schemas["Preview"];
-export type ThemeInfo = Schemas["ThemeInfo"];
 export type StudioStatus = Schemas["StudioStatus"];
 export type UploadedImage = Schemas["UploadedImage"];
 export type Site = Schemas["Site"];

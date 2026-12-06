@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 import satori, { type Font } from "satori";
-import type { ResolvedTheme } from "@blog/document/themes";
+import type { Theme } from "@blog/document/themes";
 import { siteEnv } from "./env";
 
 const require = createRequire(import.meta.url);
@@ -93,7 +93,7 @@ export interface CardInput {
   site: string;
   title: string;
   footer: string;
-  theme: ResolvedTheme;
+  theme: Theme;
 }
 
 /**

@@ -16,7 +16,6 @@ export const en: Messages = {
     switchTo: "中文",
   },
   theme: {
-    label: "Theme",
     toggle: "Toggle light and dark",
     auto: "System",
     light: "Light",

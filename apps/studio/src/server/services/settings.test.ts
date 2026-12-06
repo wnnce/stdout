@@ -30,14 +30,6 @@ describe("settings files", () => {
     expect((await settings.links()).data[0]?.name).toBe("A");
   });
 
-  test("site themes must be bundled Shiki themes", async () => {
-    root = await tempRepo();
-    const { settings } = createStudio(root);
-    const { sha } = await settings.site();
-    const themes = { mode: "single", include: ["no-such-theme"], default: "no-such-theme" };
-    await expect(settings.saveSite({ ...SITE, themes }, sha)).rejects.toThrow("未知的主题");
-  });
-
   test("a missing or invalid site.json is reported", async () => {
     root = await tempRepo({ "content/site.json": { title: "" } });
     const { settings } = createStudio(root);

@@ -27,46 +27,32 @@ export function nextChoice(current: string | undefined): ThemeChoice {
   return CHOICES[(index + 1) % CHOICES.length] ?? "auto";
 }
 
-/** Applies a theme id and tells listeners (Giscus) about it. */
-export function applyTheme(id: string): void {
-  const config = window.__theme;
+/** Applies the light or the dark theme and tells listeners (Giscus) about it. */
+function applyTheme(config: ThemeConfig, dark: boolean): void {
+  const id = dark ? config.dark : config.light;
   const root = document.documentElement;
   root.dataset.theme = id;
-  root.classList.toggle("dark", config?.types[id] === "dark");
+  root.classList.toggle("dark", dark);
   window.dispatchEvent(new CustomEvent("themechange", { detail: id }));
 }
 
-/** Binds every theme control on the page (the header and the mobile drawer each have one). */
+/** Binds every theme toggle on the page (the header and the mobile drawer each have one). */
 export function setupTheme(): void {
   const config = window.__theme;
   if (!config) return;
   const root = document.documentElement;
-
-  const selects = [...document.querySelectorAll<HTMLSelectElement>("[data-theme-select]")];
-  for (const select of selects) {
-    select.value = root.dataset.theme ?? config.fallback;
-    select.addEventListener("change", () => {
-      save(select.value);
-      applyTheme(select.value);
-      for (const other of selects) other.value = select.value;
-    });
-  }
-
-  const toggles = document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]");
-  if (toggles.length === 0) return;
   const media = matchMedia("(prefers-color-scheme: dark)");
-  const resolve = (choice: string) =>
-    choice === "dark" || (choice === "auto" && media.matches) ? config.dark : config.light;
-  for (const toggle of toggles) {
+  const isDark = (choice: string) => choice === "dark" || (choice === "auto" && media.matches);
+  for (const toggle of document.querySelectorAll<HTMLButtonElement>("[data-theme-toggle]")) {
     // The icons and labels follow `data-theme-choice` via CSS.
     toggle.addEventListener("click", () => {
       const next = nextChoice(root.dataset.themeChoice ?? "auto");
       root.dataset.themeChoice = next;
       save(next === "auto" ? null : next);
-      applyTheme(resolve(next));
+      applyTheme(config, isDark(next));
     });
   }
   media.addEventListener("change", () => {
-    if ((root.dataset.themeChoice ?? "auto") === "auto") applyTheme(resolve("auto"));
+    if ((root.dataset.themeChoice ?? "auto") === "auto") applyTheme(config, isDark("auto"));
   });
 }

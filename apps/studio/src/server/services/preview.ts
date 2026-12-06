@@ -1,7 +1,7 @@
-/** Rendering a document the way the site does, with the site's default theme. */
+/** Rendering a document the way the site does, in the site's light theme. */
 import type { Doc } from "@blog/document";
 import { renderDocument } from "@blog/document/render";
-import { resolveTheme, themeCss } from "@blog/document/themes";
+import { LIGHT_THEME, themeCss } from "@blog/document/themes";
 import type { ContentCatalog } from "./catalog";
 import type { SettingsService } from "./settings";
 
@@ -27,7 +27,6 @@ export class PreviewService {
 
   async render(doc: Doc): Promise<Preview> {
     const { data: site } = await this.deps.settings.site();
-    const theme = await resolveTheme(site.themes.default);
     // References point to the live site: the preview has no pages of its own.
     const posts = new Map((await this.deps.catalog.posts()).map((post) => [post.id, post]));
     const rendered = await renderDocument(doc, {
@@ -41,9 +40,9 @@ export class PreviewService {
     });
     return {
       html: rendered.html,
-      css: themeCss([theme], PREVIEW_SCOPE),
-      theme: theme.id,
-      dark: theme.type === "dark",
+      css: themeCss(PREVIEW_SCOPE),
+      theme: LIGHT_THEME.id,
+      dark: false,
       wordCount: rendered.wordCount,
     };
   }

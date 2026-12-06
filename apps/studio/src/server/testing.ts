@@ -30,7 +30,6 @@ export const SITE = {
   author: "Me",
   url: "https://blog.test",
   timezone: "Asia/Shanghai",
-  themes: { mode: "single", include: ["github-light"], default: "github-light" },
   encryptionGroups: [{ id: "friends", hint: "" }],
 };
 

@@ -1,5 +1,5 @@
 /*
- * Site styles. Token values come from the terminal themes (`@blog/document/themes`, inlined in the
+ * Site styles. Token values come from the two themes (`@blog/document/themes`, inlined in the
  * page head); this file adds the shared contract, fonts and the few site-wide rules.
  */
 @import "tailwindcss";

@@ -1,6 +1,7 @@
 import type { Post } from "@blog/content";
 import type { APIRoute, GetStaticPaths } from "astro";
-import { getContent, getThemes } from "../../lib/content";
+import { LIGHT_THEME } from "@blog/document/themes";
+import { getContent } from "../../lib/content";
 import { formatDate } from "../../lib/format";
 import { renderCard } from "../../lib/og";
 
@@ -11,9 +12,6 @@ export const getStaticPaths = (async () => {
 
 export const GET: APIRoute<{ post: Post }> = async ({ props }) => {
   const { site } = await getContent();
-  const themes = await getThemes();
-  const theme = themes.find((t) => t.id === site.themes.default) ?? themes[0];
-  if (!theme) throw new Error("no theme");
   const { post } = props;
   const date = formatDate(post.publishedAt, "zh", site.timezone, "short");
   const tags = post.tags.map((tag) => `#${tag}`).join(" ");
@@ -21,7 +19,7 @@ export const GET: APIRoute<{ post: Post }> = async ({ props }) => {
     site: site.title,
     title: post.title,
     footer: [date, tags].filter(Boolean).join("  "),
-    theme,
+    theme: LIGHT_THEME,
   });
   return new Response(png, { headers: { "Content-Type": "image/png" } });
 };

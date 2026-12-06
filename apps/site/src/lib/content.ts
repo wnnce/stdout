@@ -4,7 +4,6 @@
  */
 import { type Content, loadContent } from "@blog/content/load";
 import { type Post, tagSlug } from "@blog/content";
-import { type ResolvedTheme, resolveTheme } from "@blog/document/themes";
 import { siteEnv } from "./env";
 
 let cached: Promise<Content> | undefined;
@@ -29,19 +28,6 @@ export function getContent(): Promise<Content> {
     });
   }
   return cached;
-}
-
-let themes: Promise<ResolvedTheme[]> | undefined;
-let themesKey = "";
-
-export async function getThemes(): Promise<ResolvedTheme[]> {
-  const { site } = await getContent();
-  const key = site.themes.include.join(",");
-  if (!themes || themesKey !== key) {
-    themesKey = key;
-    themes = Promise.all(site.themes.include.map(resolveTheme));
-  }
-  return themes;
 }
 
 export interface TagEntry {

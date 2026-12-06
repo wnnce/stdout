@@ -13,8 +13,6 @@ import {
   type Site,
   siteSchema,
 } from "@blog/content";
-import { isBundledTheme } from "@blog/document/themes";
-import { bundledThemesInfo } from "shiki";
 import type { z } from "zod";
 import { describeIssues, ErrorCode, NotFoundError, ValidationError } from "../domain/errors";
 import { jsonChange, type ParsedFile, readJson } from "../platform/content/files";
@@ -24,12 +22,6 @@ import type { ContentStore } from "../platform/content/types";
 export interface SettingsFile<T> {
   readonly data: T;
   readonly sha: string | null;
-}
-
-export interface ThemeInfo {
-  readonly id: string;
-  readonly name: string;
-  readonly type: "light" | "dark";
 }
 
 export interface SettingsServiceDeps {
@@ -48,8 +40,6 @@ export class SettingsService {
   /** Validates and commits `site.json`; returns the new blob sha. */
   async saveSite(value: unknown, expectedSha: string | null): Promise<string> {
     const site = this.parse(siteSchema, value);
-    const unknown = site.themes.include.filter((name) => !isBundledTheme(name));
-    if (unknown.length > 0) throw new ValidationError(`未知的主题：${unknown.join("、")}`);
     return this.save(SITE_FILE, site, expectedSha, "update site settings");
   }
 
@@ -71,11 +61,6 @@ export class SettingsService {
   async saveNotices(value: unknown, expectedSha: string | null): Promise<string> {
     const notices = this.parse(noticesSchema, value);
     return this.save(NOTICES_FILE, notices, expectedSha, "update notices");
-  }
-
-  /** The themes the site can use: every Shiki bundled theme, as a source of page colors. */
-  themes(): ThemeInfo[] {
-    return bundledThemesInfo.map((t) => ({ id: t.id, name: t.displayName, type: t.type }));
   }
 
   private parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
