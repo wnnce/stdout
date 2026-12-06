@@ -480,3 +480,7 @@ bun run check        # 以上全部，再加构建产物检查；CI 跑的就是
 ### 15.9 studio 登录（2026-12-06）
 
 - **覆盖了 §11.1"只在 Tailscale 上、不做登录"的决定**：studio 以后要放到公网，所以加了 GitHub 登录（`STUDIO_AUTH=github`），只允许一个数字 ID 的账号。会话 30 天滑动过期，最长 90 天。在受信任的网络里可以显式关掉登录（`STUDIO_AUTH=off`）。作者要求不写单独的设计文档，规则记录在 [architecture/studio-server.md §3.1.1](../../architecture/studio-server.md)。
+
+### 15.10 阅读端部署（2026-12-06）
+
+- **定下了 §14 里"托管和域名暂不决定"那一项**：阅读端部署到 Cloudflare，形式是一个只托管静态文件的 Worker（Workers Static Assets）。CI 在 `main` 上、阅读端会受影响的文件有改动时才部署。studio 暂时不由 CI 部署。

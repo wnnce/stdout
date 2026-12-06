@@ -119,6 +119,14 @@ OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。�
 2. 发送 `astro:content-changed` 事件，清掉路由缓存。
 3. 刷新已经打开的页面。
 
+### 3.6 部署
+
+- 阅读端部署为 Cloudflare 上一个只托管静态文件的 Worker（`wrangler.jsonc`）：
+  - 找不到的路径返回站点自己的 `404.html`，状态码 404。
+  - `html_handling` 设为 `drop-trailing-slash`：`/posts/x` 直接返回 `posts/x/index.html`，`/posts/x/` 重定向到 `/posts/x`，跟 canonical 地址保持一致。
+  - `public/_headers` 让带内容哈希的 `/_astro/*` 文件长期缓存。
+- CI（`.github/workflows/ci.yml`）在 `main` 上，只在阅读端会受影响的文件改动时才部署，部署的是同一次运行里通过了 `bun run check` 的那份 `dist/`。部署任务一次只跑一个，按 push 的顺序执行。
+
 ## 4. 关键约束
 
 1. **加密文章的任何内容都不能以明文进入构建产物**：正文、标题之外的文字、目录、摘要（文章页和文章列表都不显示作者写的 `summary`）、搜索索引都不行。目录也必须放进密文；它引用了哪些文章同样属于正文，所以加密文章不能出现在别人的反向链接里。

@@ -54,9 +54,15 @@ bun run start
 
 ## 发布和构建
 
-- **发布即提交**：在 studio 里发布文章、随记，或者修改设置，都会在 `main` 分支上产生一个 `content:` 开头的 commit，CI 随之运行 `bun run check`，其中包括构建。
-- **加密文章的密码**：放在仓库的 Secret `ENCRYPTION_GROUPS` 里，例如 `{"friends": ["……"]}`。
-- **部署目标**：还没有定。目前 CI 会把构建好的站点上传为 artifact。
+- **发布即提交**：在 studio 里发布文章、随记，或者修改设置，都会在 `main` 分支上产生一个 `content:` 开头的 commit，CI（`.github/workflows/ci.yml`）随之运行。
+- **CI**：
+  - 每次 push 到 `main`、每个 PR 都会跑 `bun run check`：格式、lint、类型检查、单测、构建、构建产物检查。e2e 需要 obscura，只在本地跑。
+  - push 到 `main` 时，如果阅读端会受影响的文件有改动（`apps/site/`、`content/`、`packages/`、依赖、工作流本身），检查通过后会把**刚刚检查过的那份构建产物**部署到 Cloudflare。只改了 studio、文档或测试，就不部署。studio 不由 CI 部署。
+- **Cloudflare**：阅读端是一个只托管静态文件的 Worker（`apps/site/wrangler.jsonc`，Workers Static Assets）。第一次部署后，在 Cloudflare 后台给这个 Worker 绑定域名；绑定之前，它在 `*.workers.dev` 上可以访问。`content/site.json` 里的 `url` 要改成正式域名，canonical、站点地图、RSS 都会用它。
+- **仓库 Secrets**：
+  - `ENCRYPTION_GROUPS`：加密文章的密码，例如 `{"friends": ["……"]}`，每个至少 12 个字符。
+  - `CLOUDFLARE_API_TOKEN`：权限要有 Account → Workers Scripts → Edit。
+  - `CLOUDFLARE_ACCOUNT_ID`。
 
 ## 检查
 
