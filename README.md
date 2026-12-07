@@ -1,112 +1,267 @@
-# astro-blog
+# stdout
 
-一个终端风格的静态博客，加上一个在线编辑器（studio）。本仓库只放代码；每个博客的内容放在自己的**内容仓库**里，可以是私有的。内容仓库只需要一个 workflow 文件和几个 Secrets，就能把阅读端和 studio 部署到 Cloudflare。
+English | [简体中文](./README.zh-CN.md)
 
-```
-内容仓库（私有）：content/ + .github/workflows/deploy.yml
-   │  push（在 studio 里发布 = 一次 commit）
+A terminal-styled static blog paired with a private online editor (Studio).
+
+The code lives here as an open-source release; your content lives in your own (private) GitHub repository. With a single GitHub Actions workflow and a handful of secrets, both the reading site and Studio deploy automatically to Cloudflare Workers.
+
+[Features](#features) · [Quick Start](#quick-start) · [Configuration](#configuration) · [Customization & Development](#customization--development) · [Self-hosting Studio](#self-hosting-studio)
+
+---
+
+## Features
+
+**Reading Site (Astro)**
+
+- Minimal terminal aesthetic with GitHub Light and One Dark Pro themes, following system appearance automatically
+- Bilingual UI (`/` and `/en/`)
+- Client-side full-text search powered by Pagefind (with CJK tokenization)
+- Rich content rendering: syntax highlighting with copy buttons, KaTeX math, Mermaid diagrams, callouts, tables, and full-screen image/diagram zoom
+- Post references and automatic backlinks
+- Notes timeline, monthly calendar view, and yearly activity heatmap
+- Password-protected posts encrypted at build time with AES-GCM + PBKDF2 and decrypted in the browser (passphrases stay in secrets, never in git)
+- Build-time OG image generation, RSS feed, and Sitemap
+- Optional Giscus comments, friend links page, scheduled site-wide notices, customizable social links with icons, and footer links / ICP record
+
+**Studio (Online Editor)**
+
+- Block-based rich-text editor built on Tiptap: `/` slash menu, `[[` post references, floating selection toolbar, drag-and-drop reordering, and paste-to-upload images
+- Automatic draft persistence (Cloudflare D1 or local SQLite); publishing writes a single git commit to your content repository
+- Revision history and one-click restore backed by git commits
+- Single-account GitHub OAuth login
+- Writing-friendly light/dark mode (follows system by default) with theme-matched live preview
+
+**Code & Content Separation**
+
+- **Private content by default**: this repository only holds code and the deploy Action; your content repository can stay private so drafts, plaintext of encrypted posts, and git history remain private
+- **Zero-content bootstrap**: an empty content repository builds and deploys immediately—write and configure everything in Studio afterward
+- **Automated Cloudflare provisioning**: automatically creates and migrates the D1 database, generates Wrangler configuration, and deploys both Workers
+
+---
+
+## How It Works
+
+```text
+Your content repo (private): content/ + .github/workflows/deploy.yml
+   │  push (publishing in Studio = one git commit)
    ▼
-本仓库的部署 action ──构建、部署──▶ Cloudflare：阅读端 Worker、studio Worker + D1
-                                      studio ──图片──▶ S3（可选）
+wnnce/stdout deploy Action
+   ├── Build static site ──────────────▶ Cloudflare Worker (Site)
+   └── Provision D1, migrate & deploy ─▶ Cloudflare Worker + D1 (Studio)
+                                            └── Image uploads ──▶ S3-compatible storage (optional)
 ```
 
-文档从 [`docs/README.md`](docs/README.md) 开始看。整体设计见 [Design 01](docs/designs/01-astro-blog/README.md)，内容仓库和部署见 [Design 05](docs/designs/05-public-code-private-content/README.md) 和 [部署 action](docs/architecture/deploy.md)，开发规范见 [`AGENTS.md`](AGENTS.md)。
+---
 
-## 部署一个实例
+## Quick Start
 
-### 1. 建内容仓库
+### 1. Create a content repository
 
-新建一个仓库（私有也可以，空的也可以），把 [`examples/deploy.yml`](examples/deploy.yml) 复制到 `.github/workflows/deploy.yml`，把里面的 `<owner>/<repo>` 换成本仓库。内容不用准备：没有 `content/` 时，站点用默认设置构建，之后在 studio 里写。
+Create a new GitHub repository (**Private** recommended; it can start completely empty) and add `.github/workflows/deploy.yml`:
 
-`uses:` 后面的版本：
+```yaml
+name: Deploy
 
-| 写法 | 效果 |
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: wnnce/stdout@latest
+        with:
+          secrets: ${{ toJSON(secrets) }}
+          vars: ${{ toJSON(vars) }}
+```
+
+Version pinning options:
+
+| Ref | Behavior |
 | --- | --- |
-| `@latest`（默认） | 总是用最新的 release，下一次部署时生效 |
-| `@v1` | 用 1.x 里最新的版本，不会自动跨大版本 |
-| `@v1.2.3`，再加 [`examples/dependabot.yml`](examples/dependabot.yml) | 版本完全固定；有新版本时 Dependabot 开 PR，合并即升级，revert 即回退 |
+| `wnnce/stdout@latest` | Always tracks the latest release on the next deploy |
+| `wnnce/stdout@v1` | Tracks the latest `1.x` release without crossing major versions |
+| `wnnce/stdout@v1.2.3` | Pins an exact release; copy [`examples/dependabot.yml`](examples/dependabot.yml) to `.github/dependabot.yml` to receive automatic upgrade PRs |
 
-### 2. 配置 Secrets 和 Variables
+### 2. Configure Cloudflare (deploy the reading site)
 
-在内容仓库的 Settings → Secrets and variables → Actions 里设置。每次运行的摘要都会列出已启用的部分和还缺的配置，按提示补就行。
+In your content repository, open **Settings → Secrets and variables → Actions → Secrets** and add:
 
-| 名字 | 放在 | 什么时候需要 | 说明 |
-| --- | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | Secret | 必需 | 权限：Account → Workers Scripts 编辑、D1 编辑、Account Settings 读取；用自定义域名时再加 Zone → Workers Routes 编辑 |
-| `CLOUDFLARE_ACCOUNT_ID` | Secret | 必需 | |
-| `ENCRYPTION_GROUPS` | Secret | 有加密文章时 | 例如 `{"friends": ["……"]}`，每个密码至少 12 个字符 |
-| `STUDIO_OAUTH_CLIENT_ID`、`STUDIO_OAUTH_CLIENT_SECRET` | Secret | 启用 studio | GitHub OAuth App；回调地址见运行摘要 |
-| `STUDIO_CONTENT_TOKEN` | Secret | 启用 studio | fine-grained token：只选这个内容仓库，Contents 读写、Actions 只读 |
-| `S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` | Secret | 上传图片 | |
-| `S3_ENDPOINT`、`S3_BUCKET`、`MEDIA_BASE_URL` | Variable | 上传图片 | 任意 S3 兼容服务；对象要能公开读取，`MEDIA_BASE_URL` 是它们的公开地址前缀。可选 `S3_REGION`、`S3_PREFIX` |
-| `SITE_DOMAIN`、`STUDIO_DOMAIN` | Variable | 可选 | 只写域名（如 `blog.example.com`），域名要托管在同一个 Cloudflare 账户；不设就用 workers.dev 地址 |
-| `INSTANCE_NAME` | Variable | 可选 | Worker 和 D1 的名字前缀，默认是内容仓库名 |
-| `STUDIO_GITHUB_USER_ID` | Variable | 内容仓库属于组织时 | 允许登录 studio 的账号的数字 ID（`https://api.github.com/users/<用户名>` 的 `id`）；个人仓库默认就是仓库主人 |
+- `CLOUDFLARE_API_TOKEN` with permissions:
+  - **Account → Workers Scripts**: Edit
+  - **Account → D1**: Edit
+  - **Account → Account Settings**: Read
+  - **Zone → Workers Routes**: Edit *(only required for custom domains)*
+- `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare Account ID
 
-这些都**不需要**设置，由 action 自动推导：站点和 studio 的地址、Worker 和 D1 的名字、studio 读写的仓库和分支、允许登录的账号（个人仓库）。
+> If your Cloudflare account has never used Workers and you are not setting a custom domain, enable a `workers.dev` subdomain once in the Cloudflare dashboard under **Workers & Pages**.
 
-### 3. 推送
+Push to `main` (or run **Deploy** manually from the Actions tab) to deploy the reading site. Open the workflow run's **Summary** to see:
 
-push 到默认分支（或者在 Actions 页面手动运行 Deploy）。第一次运行：
+- Your live site URL
+- Your Studio URL, along with the exact **Homepage URL** and **Authorization callback URL** needed for GitHub OAuth
 
-- 只配了 Cloudflare：部署阅读端，摘要里给出 studio 的地址，以及 OAuth App 应该填的 Homepage URL 和回调地址。
-- 建好 OAuth App 和 token、补上 3 个 secret 后再运行一次：studio 也部署好，用 GitHub 登录即可开始写。
-- 之后在 studio 里每次发布都是一次 commit，会自动触发部署。
+### 3. Enable Studio (optional)
 
-做不成自动的只有：Cloudflare API token、GitHub OAuth App、fine-grained token（平台不提供创建它们的 API），以及从没用过 Workers 的账户要在 Cloudflare 后台的 Workers & Pages 里开通一次 workers.dev 子域名（或者直接用自定义域名）。
+1. Create a GitHub [OAuth App](https://github.com/settings/developers) using the Homepage URL and Callback URL shown in the run summary, and copy its Client ID and Client Secret.
+2. Create a [Fine-grained Personal Access Token](https://github.com/settings/personal-access-tokens/new) scoped strictly to your content repository with:
+   - **Contents**: Read and write
+   - **Actions**: Read-only
+3. Add these 3 secrets to your content repository:
+   - `STUDIO_OAUTH_CLIENT_ID`
+   - `STUDIO_OAUTH_CLIENT_SECRET`
+   - `STUDIO_CONTENT_TOKEN`
 
-## 本地开发
+Run **Deploy** again. The Action creates the D1 database, applies migrations, and deploys Studio. Sign in with GitHub and start writing.
+
+---
+
+## Configuration
+
+All settings live in your content repository under **Settings → Secrets and variables → Actions**.
+
+### Secrets
+
+| Name | When required | Description |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Required | Cloudflare API token for deployment |
+| `CLOUDFLARE_ACCOUNT_ID` | Required | Cloudflare Account ID |
+| `STUDIO_OAUTH_CLIENT_ID` | Studio | GitHub OAuth App Client ID |
+| `STUDIO_OAUTH_CLIENT_SECRET` | Studio | GitHub OAuth App Client Secret |
+| `STUDIO_CONTENT_TOKEN` | Studio | Fine-grained PAT scoped to the content repository |
+| `ENCRYPTION_GROUPS` | Encrypted posts | JSON map, e.g. `{"friends":["at-least-12-chars"]}` (min 12 chars per passphrase) |
+| `S3_ACCESS_KEY_ID` | Image uploads | S3-compatible Access Key ID |
+| `S3_SECRET_ACCESS_KEY` | Image uploads | S3-compatible Secret Access Key |
+
+### Variables (all optional)
+
+| Name | Default | Description |
+| --- | --- | --- |
+| `SITE_DOMAIN` | `<instance>-site.<subdomain>.workers.dev` | Custom domain for the site (hostname only, e.g. `blog.example.com`, managed on the same Cloudflare account) |
+| `STUDIO_DOMAIN` | `<instance>-studio.<subdomain>.workers.dev` | Custom domain for Studio (hostname only, e.g. `studio.example.com`) |
+| `INSTANCE_NAME` | Content repo name | Name prefix for Workers and D1 (lowercase alphanumeric and hyphens) |
+| `STUDIO_GITHUB_USER_ID` | Repo owner ID (personal repos) | Numeric GitHub user ID allowed to sign in (required for organization repos) |
+| `S3_ENDPOINT` | — | S3-compatible endpoint (Cloudflare R2, MinIO, AWS S3, etc.) |
+| `S3_BUCKET` | — | Bucket name |
+| `MEDIA_BASE_URL` | — | Public URL prefix for uploaded images |
+| `S3_REGION` | `auto` | Storage region |
+| `S3_PREFIX` | `media` | Key prefix inside the bucket |
+| `LOG_LEVEL` | `info` | Studio log level: `debug` / `info` / `warn` / `error` |
+
+---
+
+## Customization & Development
+
+### Customizing styles or behavior
+
+1. Fork this repository and edit styles or code in your fork (keep the fork public so GitHub Actions can reference it).
+2. Update `uses:` in your content repository's `.github/workflows/deploy.yml`:
+
+```yaml
+- uses: <your-username>/stdout@main
+```
+
+Push or re-run Deploy—your content repository, secrets, and D1 database stay untouched.
+
+### Local development
+
+Requires [Bun](https://bun.sh/) `1.4.5+`.
 
 ```bash
+git clone https://github.com/wnnce/stdout.git
+cd stdout
 bun install
 
-# 阅读端开发服务器：改了内容刷新即可看到。加密文章的密码是 dev-password-only，搜索只在构建后可用。
+# Start the Astro dev server (http://localhost:4321)
+# Encrypted sample posts unlock with "dev-password-only" in dev mode
 bun run dev
 
-# studio：API 在 :4322，界面在 :5173，不需要登录。默认直接读写内容目录下的 content/。
+# Start Studio in dev mode (UI :5173, API :4322, auth off, writes to local content/)
 bun run studio
 ```
 
-默认用的是 `examples/` 里的示例内容。要用自己的内容，把内容仓库克隆到旁边，在本仓库根目录建一个 `.env`（不会被提交），写一行 `CONTENT_ROOT=../<内容仓库>`。`bun run dev` 和 `bun run studio` 都会读它；相对路径从本仓库根目录算起。其他可选项见 [`.env.example`](.env.example)。
+Sample data under [`examples/content`](examples/content) is used by default. To preview your own content repository locally, clone it alongside this repo and create a `.env` file at the root (see [`.env.example`](.env.example)):
 
-```bash
-# 构建并预览阅读端（加密文章需要密码）
-ENCRYPTION_GROUPS='{"friends":["一个足够长的密码"]}' bun run build
-bun run --filter @blog/site preview
+```env
+CONTENT_ROOT=../my-blog-content
 ```
 
-在 Tailscale 上访问：给命令加上 `HOST=<本机 Tailscale IP>`；如果要用 MagicDNS 名字访问，再加上 `ALLOWED_HOSTS=<机器名>,<机器名>.<tailnet>.ts.net`。
+Build and verification commands:
 
-### 自己托管 studio
+```bash
+# Build both site and Studio (required when content includes encrypted posts)
+ENCRYPTION_GROUPS='{"friends":["dev-password-only"]}' bun run build
 
-不想用 Cloudflare 的话，studio 也可以在 Bun 上运行（SQLite 数据库，内容通过 GitHub API 读写，或者直接读写本地目录）：
+# Preview the built reading site (includes Pagefind search)
+bun run --filter @blog/site preview
+
+# Run all checks: format, lint, typecheck, unit tests, builds, and dist checks
+ENCRYPTION_GROUPS='{"friends":["dev-password-only"]}' bun run check
+```
+
+### Repository structure
+
+```text
+.
+├── action.yml           # GitHub Composite Action entrypoint
+├── apps/
+│   ├── site/            # Astro static reading site
+│   └── studio/          # React + Tiptap + Hono editor (Bun & Cloudflare Workers)
+├── packages/
+│   ├── content/         # Content schemas, loader, social icons, and stats
+│   ├── crypto/          # AES-GCM + PBKDF2 encryption (Web Crypto only)
+│   ├── document/        # Tiptap document model, HTML renderer, and themes
+│   └── styles/          # Shared design tokens and typography styles
+├── deploy/              # Cloudflare provisioning and deployment scripts
+├── examples/            # Sample content and workflow templates
+└── test/                # Architecture, convention, content, and build checks
+```
+
+---
+
+## Self-hosting Studio
+
+Studio can also run directly on Bun with local SQLite instead of Cloudflare Workers:
 
 ```bash
 cd apps/studio
 bun run build
+
 HOST=127.0.0.1 \
-STUDIO_AUTH=github STUDIO_PUBLIC_URL=https://studio.example.com STUDIO_GITHUB_USER_ID=12345678 \
-STUDIO_OAUTH_CLIENT_ID=... STUDIO_OAUTH_CLIENT_SECRET=... \
-CONTENT_STORE=github CONTENT_REPO=owner/my-blog-content STUDIO_CONTENT_TOKEN=github_pat_... \
+PORT=4322 \
+STUDIO_AUTH=github \
+STUDIO_PUBLIC_URL=https://studio.example.com \
+STUDIO_GITHUB_USER_ID=12345678 \
+STUDIO_OAUTH_CLIENT_ID=... \
+STUDIO_OAUTH_CLIENT_SECRET=... \
+CONTENT_STORE=github \
+CONTENT_REPO=owner/my-blog-content \
+STUDIO_CONTENT_TOKEN=github_pat_... \
 SITE_URL=https://blog.example.com \
 bun run start
 ```
 
-生产模式下必须用 `STUDIO_AUTH` 明确选择登录方式：`github`（只允许一个账号，放到公网时必须用这种，并且要走 HTTPS），或者 `off`（不登录，只能在受信任的网络里用，比如 Tailscale）。会话 30 天不用就过期，每次使用都会续期，从登录算起最长 90 天。
+In production, `STUDIO_AUTH` must be set explicitly: `github` (recommended for public deployments over HTTPS) or `off` (trusted private networks only). See [`.env.example`](.env.example) for all options.
 
-## 发布本仓库的新版本
+---
 
-在 main 上一个 CI 已经通过的 commit 上打 `vX.Y.Z` tag 并 push。`release.yml` 会创建 Release（说明按提交标签分组），并把 `vX` 和 `latest` 移到这个版本。
+## Tech Stack
 
-- **大版本**：内容仓库需要动手，比如 secret 改名、新增必需配置。
-- **小版本**：新功能；内容格式的变化。
-- **补丁**：修复。
+- **Site**: Astro 7, Tailwind CSS 4, Pagefind, KaTeX, beautiful-mermaid, speed-highlight, Satori
+- **Studio**: React 19, TanStack Router & Query, Tiptap 3, Radix UI, Motion, Hono, Drizzle ORM
+- **Runtime & Deploy**: Bun, Cloudflare Workers & D1, GitHub Actions
 
-## 检查
+## Credits
 
-```bash
-bun run check   # 格式、lint、类型、单测、构建、构建产物检查（与 CI 相同，用示例内容）
-bun run e2e     # 用 obscura 驱动的浏览器测试
-```
-
-CI 还会以演练模式对一个空实例跑一遍部署 action，不访问 Cloudflare。
+- Terminal design inspired by [multiterm-astro](https://github.com/stelcodes/multiterm-astro) (MIT).
