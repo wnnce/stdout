@@ -5,7 +5,6 @@
  * every URL checked. Interactive parts (copy buttons, zoom) are plain markup that a page script
  * enhances; without the script the content still reads correctly.
  */
-import { renderMermaidSVG } from "beautiful-mermaid";
 import katex from "katex";
 import { LruCache } from "./cache";
 import {
@@ -18,6 +17,7 @@ import {
 } from "./constants";
 import { highlightCode } from "./highlight";
 import { escapeHtml } from "./html";
+import { renderMermaid, sanitizeSvg } from "./mermaid";
 import { POST_REF } from "./refs";
 import { countWords, headingSlug, type PostTitle, plainText, readingMinutes } from "./text";
 import { parseThumbHash, thumbHashDataUrl } from "./thumbhash";
@@ -55,28 +55,13 @@ const DEFAULT_LABELS: RenderLabels = {
 };
 
 /**
- * Diagram colors are token references (the `--tk-*` values of `@blog/styles/theme.css`), so one
- * SVG follows every theme, including one scoped to a preview box.
- */
-const MERMAID_COLORS = {
-  bg: "var(--tk-canvas)",
-  fg: "var(--tk-fg)",
-  line: "var(--tk-fg-faint)",
-  accent: "var(--tk-accent)",
-  muted: "var(--tk-fg-muted)",
-  surface: "var(--tk-surface)",
-  border: "var(--tk-border-strong)",
-};
-
-/**
  * The expensive parts of a render, which do not depend on the locale or the labels: typeset math
- * and diagram SVGs (highlighted code is cached in `highlight.ts`). A post is rendered once per
+ * (highlighted code is cached in `highlight.ts`, diagrams in `mermaid.ts`). A post is rendered once per
  * locale and once for the feed, and the studio previews the same blocks again and again.
  * Bounded, as the studio runs for long.
  */
 const CACHED_BLOCKS = 2000;
 const typeset = new LruCache<string>(CACHED_BLOCKS);
-const diagrams = new LruCache<string | null>(CACHED_BLOCKS);
 const thumbHashes = new LruCache<string | null>(CACHED_BLOCKS);
 
 function renderThumbHash(value: unknown): string | null {
@@ -102,15 +87,6 @@ export function safeImageSrc(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const src = value.trim();
   return /^https?:\/\//i.test(src) ? src : null;
-}
-
-/** Saved Mermaid output was produced in the author's browser; drop anything that could run script. */
-export function sanitizeSvg(svg: unknown): string | null {
-  if (typeof svg !== "string" || !svg.trimStart().startsWith("<svg")) return null;
-  return svg
-    .replace(/<script[\s\S]*?<\/script\s*>/gi, "")
-    .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/(href\s*=\s*["'])\s*javascript:[^"']*/gi, "$1#");
 }
 
 function attr(name: string, value: string | number | null | undefined): string {
@@ -204,25 +180,6 @@ function renderMath(latex: unknown, displayMode: boolean): string {
   return displayMode
     ? `<div class="math-block">${html}</div>`
     : `<span class="math-inline">${html}</span>`;
-}
-
-/** Renders with beautiful-mermaid; returns null for diagram types or syntax it cannot handle. */
-export function renderMermaid(code: string): string | null {
-  if (!code.trim()) return null;
-  return diagrams.get(code.trim(), () => drawMermaid(code));
-}
-
-function drawMermaid(code: string): string | null {
-  try {
-    const svg = renderMermaidSVG(code.trim(), {
-      ...MERMAID_COLORS,
-      font: "inherit",
-      transparent: true,
-    });
-    return sanitizeSvg(svg);
-  } catch {
-    return null;
-  }
 }
 
 function renderDiagram(attrs: Record<string, unknown>, ctx: Context): string {

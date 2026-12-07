@@ -6,8 +6,8 @@
  */
 import { api, unwrap } from "@/api/client";
 import type { PreparedImage } from "./image-prepare";
-import type { PrepareRequest, PrepareResponse } from "./image-worker";
 import { createLimiter } from "./limit";
+import { callWorker } from "./worker-rpc";
 
 const UPLOADS_AT_ONCE = 3;
 const PRELOAD_TIMEOUT_MS = 3000;
@@ -24,45 +24,10 @@ export type Uploader = (file: File) => Promise<UploadedImage>;
 const preparing = createLimiter(1);
 const sending = createLimiter(UPLOADS_AT_ONCE);
 
-interface Waiting {
-  resolve: (image: PreparedImage) => void;
-  reject: (error: Error) => void;
-}
-
-let worker: Worker | null = null;
-let nextRequest = 0;
-const waiting = new Map<number, Waiting>();
-
-/** Started on the first upload; a worker that crashes fails what it holds and is replaced. */
-function imageWorker(): Worker {
-  if (worker) return worker;
-  const created = new Worker(new URL("./image-worker.ts", import.meta.url), { type: "module" });
-  created.onmessage = (event: MessageEvent<PrepareResponse>) => {
-    const response = event.data;
-    const request = waiting.get(response.id);
-    waiting.delete(response.id);
-    if (!request) return;
-    if ("image" in response) request.resolve(response.image);
-    else request.reject(new Error(response.error));
-  };
-  created.onerror = () => {
-    for (const request of waiting.values()) request.reject(new Error("图片处理失败"));
-    waiting.clear();
-    created.terminate();
-    worker = null;
-  };
-  worker = created;
-  return created;
-}
-
-async function prepareInWorker(file: File): Promise<PreparedImage> {
-  return new Promise((resolve, reject) => {
-    const id = nextRequest++;
-    waiting.set(id, { resolve, reject });
-    const request: PrepareRequest = { id, file };
-    imageWorker().postMessage(request);
-  });
-}
+const prepareInWorker = callWorker<File, PreparedImage>(
+  () => new Worker(new URL("./image-worker.ts", import.meta.url), { type: "module" }),
+  "图片处理失败",
+);
 
 /** Warms the browser cache so swapping out the local preview does not flash. */
 async function preload(url: string): Promise<void> {
