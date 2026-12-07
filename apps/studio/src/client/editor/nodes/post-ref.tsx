@@ -27,7 +27,7 @@ function PostRefView({ node, selected }: NodeViewProps) {
       className={cn(
         "post-ref",
         missing && "post-ref-missing",
-        selected && "rounded-sm outline-2 outline-offset-1 outline-focus",
+        selected && "rounded-sm ring-2 ring-focus ring-offset-1 ring-offset-canvas",
       )}
     >
       {reference === null ? "…" : (reference.title ?? "文章不可用")}

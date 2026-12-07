@@ -20,11 +20,19 @@ function editLatex(current: string): string | null {
   return value === null ? null : value.trim();
 }
 
+export interface EditorExtensionOptions extends ImageUploadOptions {
+  /** Paragraph placeholder text; defaults to the full-document hint. */
+  placeholder?: string;
+}
+
 /**
  * Everything the editor understands. Node and mark names must match what
  * `document/render.ts` renders for readers.
  */
-export function createExtensions(upload: ImageUploadOptions): Extensions {
+export function createExtensions({
+  placeholder = "输入“/”插入内容，“[[”引用文章",
+  ...upload
+}: EditorExtensionOptions): Extensions {
   // The math click handlers are configured before the editor exists; this captures it.
   const box: { editor: Editor | null } = { editor: null };
   const CaptureEditor = Extension.create({
@@ -71,8 +79,7 @@ export function createExtensions(upload: ImageUploadOptions): Extensions {
       },
     }),
     Placeholder.configure({
-      placeholder: ({ node }) =>
-        node.type.name === "heading" ? "标题" : "输入“/”插入内容，“[[”引用文章",
+      placeholder: ({ node }) => (node.type.name === "heading" ? "标题" : placeholder),
     }),
     SlashCommand,
     PostRefSuggestion,

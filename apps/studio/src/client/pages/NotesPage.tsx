@@ -6,17 +6,17 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Pencil, Trash2 } from "lucide-react";
+import { Hash, Pencil, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
 import { keys, noteListQuery, noteQuery } from "@/api/queries";
 import type { Note, NoteSummary } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
+import { PageContainer, PageHeader } from "@/components/PageLayout";
 import { ListSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
-import { Input } from "@/components/ui/Input";
 import { DocEditor } from "@/editor/Editor";
 import { formatTime } from "@/lib/date";
 import { listItemMotion } from "@/lib/motion";
@@ -37,20 +37,25 @@ export function NotesPage() {
   // Bumped after publishing: the composer starts empty again.
   const [composer, setComposer] = useState(0);
   return (
-    <div className="mx-auto max-w-reading px-4 py-8">
-      <h1 className="mb-6 text-heading font-semibold">随记</h1>
-      <NoteComposer
-        key={composer}
-        submitLabel="发布"
-        onSubmit={async (doc, tags) => {
-          await unwrap(api.POST("/api/notes", { body: { doc, tags } }));
-          setComposer((c) => c + 1);
-          void queryClient.invalidateQueries({ queryKey: keys.status });
-          await queryClient.invalidateQueries({ queryKey: keys.noteLists });
-        }}
+    <PageContainer>
+      <PageHeader
+        title="随记"
+        description="记录零散想法与片段，发布后会直接出现在随记流与热力图中。"
       />
-      <NoteList />
-    </div>
+      <div className="max-w-reading">
+        <NoteComposer
+          key={composer}
+          submitLabel="发布"
+          onSubmit={async (doc, tags) => {
+            await unwrap(api.POST("/api/notes", { body: { doc, tags } }));
+            setComposer((c) => c + 1);
+            void queryClient.invalidateQueries({ queryKey: keys.status });
+            await queryClient.invalidateQueries({ queryKey: keys.noteLists });
+          }}
+        />
+        <NoteList />
+      </div>
+    </PageContainer>
   );
 }
 
@@ -95,7 +100,7 @@ function NoteList() {
     }
   }
 
-  if (query.isPending) return <ListSkeleton rows={4} className="mt-8 [&>*]:h-24" />;
+  if (query.isPending) return <ListSkeleton rows={4} className="mt-8 [&>*]:h-20" />;
   // A failed "load more" keeps the notes already shown; only a failed first load replaces them.
   if (!query.data) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
 
@@ -103,62 +108,72 @@ function NoteList() {
   return (
     <>
       {problem && <p className="mt-4 text-small text-danger-text">{problem}</p>}
-      <ol className="mt-8 space-y-4">
-        <AnimatePresence initial={false}>
-          {notes.map(([id, note]) => (
-            <motion.li
-              key={id}
-              {...listItemMotion}
-              className="rounded-lg border border-border-subtle p-4"
-            >
-              <div className="mb-2 flex items-center gap-2 text-caption text-fg-faint">
-                <span className="tabular-nums">{formatTime(note.createdAt)}</span>
-                {note.tags.map((tag) => (
-                  <span key={tag}>#{tag}</span>
-                ))}
-                <span className="ml-auto flex">
-                  <IconButton
-                    size="sm"
-                    label="编辑"
-                    icon={<Pencil />}
-                    onClick={() => void edit(id)}
-                  />
-                  <IconButton
-                    size="sm"
-                    label="删除"
-                    icon={<Trash2 />}
-                    onClick={() => {
-                      if (window.confirm("删除这条随记？")) remove.mutate(id);
-                    }}
-                  />
-                </span>
-              </div>
-              {editing?.id === id ? (
-                <NoteComposer
-                  initial={editing}
-                  submitLabel="保存"
-                  onCancel={() => setEditing(null)}
-                  onSubmit={async (doc, tags) => {
-                    await unwrap(
-                      api.PUT("/api/notes/{id}", { params: { path: { id } }, body: { doc, tags } }),
-                    );
-                    setEditing(null);
-                    void queryClient.invalidateQueries({ queryKey: keys.status });
-                    await queryClient.invalidateQueries({ queryKey: keys.notes });
-                  }}
-                />
-              ) : (
-                <p className="text-small whitespace-pre-wrap">
-                  {note.excerpt}
-                  {note.images > 0 && (
-                    <span className="ml-2 text-fg-faint">[图片 ×{note.images}]</span>
+      {notes.length > 0 ? (
+        <ol className="mt-8 divide-y divide-border-subtle border-t border-border-subtle">
+          <AnimatePresence initial={false}>
+            {notes.map(([id, note]) => {
+              const isEditing = editing?.id === id;
+              return (
+                <motion.li key={id} {...listItemMotion} className="group py-4">
+                  {isEditing ? (
+                    <NoteComposer
+                      initial={editing}
+                      submitLabel="保存"
+                      onCancel={() => setEditing(null)}
+                      onSubmit={async (doc, tags) => {
+                        await unwrap(
+                          api.PUT("/api/notes/{id}", {
+                            params: { path: { id } },
+                            body: { doc, tags },
+                          }),
+                        );
+                        setEditing(null);
+                        void queryClient.invalidateQueries({ queryKey: keys.status });
+                        await queryClient.invalidateQueries({ queryKey: keys.notes });
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <div className="mb-1.5 flex items-center gap-2 text-caption text-fg-faint">
+                        <span className="tabular-nums">{formatTime(note.createdAt)}</span>
+                        {note.tags.map((tag) => (
+                          <span key={tag}>#{tag}</span>
+                        ))}
+                        <span className="ml-auto flex gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                          <IconButton
+                            size="sm"
+                            label="编辑"
+                            icon={<Pencil />}
+                            onClick={() => void edit(id)}
+                          />
+                          <IconButton
+                            size="sm"
+                            label="删除"
+                            icon={<Trash2 />}
+                            onClick={() => {
+                              if (window.confirm("删除这条随记？")) remove.mutate(id);
+                            }}
+                          />
+                        </span>
+                      </div>
+                      <p className="text-small leading-relaxed whitespace-pre-wrap text-fg">
+                        {note.excerpt}
+                        {note.images > 0 && (
+                          <span className="ml-2 text-fg-faint">[图片 ×{note.images}]</span>
+                        )}
+                      </p>
+                    </>
                   )}
-                </p>
-              )}
-            </motion.li>
-          ))}
-        </AnimatePresence>
-      </ol>
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
+        </ol>
+      ) : (
+        <p className="mt-8 border-t border-border-subtle py-12 text-center text-small text-fg-faint">
+          还没有随记
+        </p>
+      )}
       <div
         ref={sentinel}
         className="flex items-center justify-between py-4 text-caption text-fg-faint"
@@ -175,7 +190,6 @@ function NoteList() {
           </Button>
         ) : null}
       </div>
-      {notes.length === 0 && <p className="py-12 text-center text-fg-faint">还没有随记</p>}
     </>
   );
 }
@@ -209,24 +223,31 @@ function NoteComposer({
   }
 
   return (
-    <div className="rounded-lg border border-border bg-canvas p-3">
-      <DocEditor
-        initialContent={initial?.doc ?? EMPTY_DOC}
-        onChange={setDoc}
-        upload={(file) => uploadImage(file)}
-        onError={setError}
-        className="min-h-24 text-prose-sm"
-      />
-      <div className="mt-2 flex items-center gap-2 border-t border-border-subtle pt-2">
-        <Input
-          value={tags}
-          onChange={(event) => setTags(event.target.value)}
-          placeholder="标签，空格分隔"
-          aria-label="标签"
-          className="h-control-sm max-w-56 text-small"
+    <div className="rounded-md border border-border bg-canvas transition-[border-color,box-shadow] duration-150 focus-within:border-focus focus-within:ring-2 focus-within:ring-focus-ring">
+      <div className="px-3.5 py-3">
+        <DocEditor
+          initialContent={initial?.doc ?? EMPTY_DOC}
+          onChange={setDoc}
+          upload={(file) => uploadImage(file)}
+          onError={setError}
+          compact
+          placeholder="记录此刻的想法…"
+          className="min-h-24 text-prose-sm"
         />
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle px-3 py-2">
+        <label className="flex min-w-0 flex-1 items-center gap-1.5 text-fg-faint">
+          <Hash className="size-3.5 shrink-0" />
+          <input
+            value={tags}
+            onChange={(event) => setTags(event.target.value)}
+            placeholder="标签，用空格分隔"
+            aria-label="标签"
+            className="w-full min-w-28 bg-transparent text-small text-fg outline-none placeholder:text-fg-faint"
+          />
+        </label>
         {error && <span className="truncate text-caption text-danger-text">{error}</span>}
-        <span className="ml-auto flex gap-2">
+        <span className="ml-auto flex items-center gap-1.5">
           {onCancel && (
             <Button size="sm" variant="ghost" onClick={onCancel}>
               取消

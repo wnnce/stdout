@@ -18,7 +18,7 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
         alt={alt ?? caption ?? ""}
         width={width ?? undefined}
         height={height ?? undefined}
-        className={cn(selected && "outline-2 outline-offset-2 outline-focus")}
+        className={cn(selected && "ring-2 ring-focus ring-offset-2 ring-offset-canvas")}
       />
       <input
         value={caption ?? ""}

@@ -59,7 +59,7 @@ export function SuggestionList<T>({
 
   if (items.length === 0) {
     return (
-      <div className="w-64 rounded-lg border border-border bg-canvas p-3 text-small text-fg-faint shadow-popover">
+      <div className="w-64 rounded-lg border border-border bg-elevated px-3 py-2.5 text-small text-fg-faint shadow-popover">
         {empty}
       </div>
     );
@@ -69,25 +69,29 @@ export function SuggestionList<T>({
     <div
       role="listbox"
       aria-label={label}
-      className="max-h-80 w-64 overflow-y-auto rounded-lg border border-border bg-canvas p-1 shadow-popover"
+      className="max-h-80 w-64 overflow-y-auto rounded-lg border border-border bg-elevated p-1 shadow-popover"
     >
-      {items.map((item, index) => (
-        <button
-          key={keyOf(item)}
-          type="button"
-          role="option"
-          aria-selected={index === selected}
-          onMouseEnter={() => setSelected(index)}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => command(item)}
-          className={cn(
-            "flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-left text-small text-fg",
-            index === selected && "bg-surface-hover",
-          )}
-        >
-          {renderItem(item)}
-        </button>
-      ))}
+      {items.map((item, index) => {
+        const active = index === selected;
+        return (
+          <button
+            key={keyOf(item)}
+            type="button"
+            role="option"
+            aria-selected={active}
+            data-selected={active ? "" : undefined}
+            onMouseEnter={() => setSelected(index)}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => command(item)}
+            className={cn(
+              "group flex min-h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-left text-small transition-colors duration-100 outline-none",
+              active ? "bg-surface-hover font-medium text-fg" : "text-fg-muted hover:text-fg",
+            )}
+          >
+            {renderItem(item)}
+          </button>
+        );
+      })}
     </div>
   );
 }

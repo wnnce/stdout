@@ -3,23 +3,40 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-sm border px-1.5 text-caption font-medium",
+  "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-caption font-medium whitespace-nowrap",
   {
     variants: {
       tone: {
-        neutral: "border-border bg-muted text-fg-muted",
-        info: "border-info-line bg-info-soft text-info-text",
-        success: "border-success-line bg-success-soft text-success-text",
-        warning: "border-warning-line bg-warning-soft text-warning-text",
-        danger: "border-danger-line bg-danger-soft text-danger-text",
+        neutral: "bg-muted text-fg-muted",
+        info: "bg-info-soft text-info-text",
+        success: "bg-success-soft text-success-text",
+        warning: "bg-warning-soft text-warning-text",
+        danger: "bg-danger-soft text-danger-text",
       },
     },
     defaultVariants: { tone: "neutral" },
   },
 );
 
-export interface BadgeProps extends ComponentProps<"span">, VariantProps<typeof badgeVariants> {}
+const DOT_TONES = {
+  neutral: "bg-fg-faint",
+  info: "bg-info-text",
+  success: "bg-success-text",
+  warning: "bg-warning-text",
+  danger: "bg-danger-text",
+} as const;
 
-export function Badge({ tone, className, ...props }: BadgeProps) {
-  return <span className={cn(badgeVariants({ tone }), className)} {...props} />;
+export interface BadgeProps extends ComponentProps<"span">, VariantProps<typeof badgeVariants> {
+  dot?: boolean;
+}
+
+export function Badge({ tone, dot = false, className, children, ...props }: BadgeProps) {
+  return (
+    <span className={cn(badgeVariants({ tone }), className)} {...props}>
+      {dot && (
+        <span aria-hidden className={cn("size-1.5 rounded-full", DOT_TONES[tone ?? "neutral"])} />
+      )}
+      {children}
+    </span>
+  );
 }

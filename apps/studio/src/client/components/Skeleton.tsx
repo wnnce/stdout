@@ -1,10 +1,8 @@
 import { cn } from "@/lib/cn";
 
-/** A grey placeholder in the shape of what is loading. */
+/** A subtle placeholder in the shape of what is loading. */
 export function Skeleton({ className }: { className?: string }) {
-  return (
-    <div aria-hidden className={cn("animate-pulse rounded-md bg-surface-active", className)} />
-  );
+  return <div aria-hidden className={cn("animate-pulse rounded-lg bg-surface-hover", className)} />;
 }
 
 /** Placeholder rows for a list that has not loaded yet. */
@@ -13,7 +11,7 @@ export function ListSkeleton({ rows = 6, className }: { rows?: number; className
     <div role="status" aria-label="加载中" className={cn("space-y-3", className)}>
       {Array.from({ length: rows }, (_, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders, never reordered
-        <Skeleton key={index} className="h-11" />
+        <Skeleton key={index} className="h-14" />
       ))}
     </div>
   );

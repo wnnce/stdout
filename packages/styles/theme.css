@@ -5,10 +5,10 @@
  * palette and font sizes are cleared, so off-token utilities produce nothing; the convention
  * tests also reject arbitrary values and default palette names in source.
  *
- * Required values: canvas, surface, surface-hover, surface-active, muted, overlay,
+ * Required values: canvas, surface, surface-hover, surface-active, elevated, muted, overlay,
  * border-subtle, border, border-strong, fg, fg-muted, fg-faint, accent, accent-hover, on-accent,
- * focus, shadow-popover, font-sans, font-mono, and soft / line / solid / text for each tint
- * (gray, blue, green, yellow, orange, red, purple).
+ * focus, focus-ring, shadow-xs, shadow-popover, font-sans, font-mono, and soft / line / solid /
+ * text for each tint (gray, blue, green, yellow, orange, red, purple).
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -21,6 +21,7 @@
   --color-surface: var(--tk-surface);
   --color-surface-hover: var(--tk-surface-hover);
   --color-surface-active: var(--tk-surface-active);
+  --color-elevated: var(--tk-elevated);
   --color-muted: var(--tk-muted);
   --color-overlay: var(--tk-overlay);
 
@@ -36,7 +37,9 @@
   --color-accent-hover: var(--tk-accent-hover);
   --color-on-accent: var(--tk-on-accent);
   --color-focus: var(--tk-focus);
+  --color-focus-ring: var(--tk-focus-ring);
 
+  --shadow-xs: var(--tk-shadow-xs);
   --shadow-popover: var(--tk-shadow-popover);
 
   --font-sans: var(--tk-font-sans);

@@ -1,7 +1,8 @@
 /*
- * The studio's token values: monochrome chrome in the Vercel / Notion style, Radix scales for
- * states and content tints. Names follow the contract in `@blog/styles/theme.css`; this file is
- * the only studio stylesheet allowed to contain literal colors.
+ * The studio's token values: refined modern monochrome workbench (soft charcoal + elevated
+ * surfaces + gentle translucent focus halo), Radix scales for states and content tints.
+ * Names follow the contract in `@blog/styles/theme.css`; this file is the only studio stylesheet
+ * allowed to contain literal colors.
  */
 @import "@radix-ui/colors/slate.css";
 @import "@radix-ui/colors/slate-dark.css";
@@ -20,22 +21,25 @@
 
 :root {
   --tk-canvas: #ffffff;
-  --tk-surface: #fafafa;
-  --tk-surface-hover: #f2f2f2;
-  --tk-surface-active: #e8e8e8;
-  --tk-muted: #f4f4f5;
-  --tk-overlay: rgb(0 0 0 / 0.4);
-  --tk-border-subtle: #eeeeee;
-  --tk-border: #e2e2e2;
-  --tk-border-strong: #a3a3a3;
-  --tk-fg: #171717;
-  --tk-fg-muted: #5f5f5f;
-  --tk-fg-faint: #8f8f8f;
-  --tk-accent: #000000;
-  --tk-accent-hover: #2a2a2a;
+  --tk-surface: #f7f7f9;
+  --tk-surface-hover: #efeff2;
+  --tk-surface-active: #e4e4e9;
+  --tk-elevated: #ffffff;
+  --tk-muted: #f2f2f5;
+  --tk-overlay: rgb(9 9 11 / 0.32);
+  --tk-border-subtle: #ededf1;
+  --tk-border: #e1e1e7;
+  --tk-border-strong: #c8c8d2;
+  --tk-fg: #18181b;
+  --tk-fg-muted: #63636e;
+  --tk-fg-faint: #9696a4;
+  --tk-accent: #18181b;
+  --tk-accent-hover: #303038;
   --tk-on-accent: #ffffff;
-  --tk-focus: #000000;
-  --tk-shadow-popover: 0 4px 12px -2px rgb(0 0 0 / 0.08), 0 12px 32px -8px rgb(0 0 0 / 0.1);
+  --tk-focus: #5b6cf9;
+  --tk-focus-ring: rgb(91 108 249 / 0.11);
+  --tk-shadow-xs: 0 1px 2px 0 rgb(9 9 11 / 0.05);
+  --tk-shadow-popover: 0 2px 6px -1px rgb(9 9 11 / 0.06), 0 10px 28px -6px rgb(9 9 11 / 0.12);
   --tk-font-sans:
     "Geist Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
     "Noto Sans SC", system-ui, sans-serif;
@@ -44,23 +48,31 @@
 }
 
 .dark {
-  --tk-canvas: #0a0a0a;
-  --tk-surface: #111111;
-  --tk-surface-hover: #1a1a1a;
-  --tk-surface-active: #242424;
-  --tk-muted: #161616;
-  --tk-overlay: rgb(0 0 0 / 0.7);
-  --tk-border-subtle: #1f1f1f;
-  --tk-border: #2a2a2a;
-  --tk-border-strong: #525252;
-  --tk-fg: #ededed;
-  --tk-fg-muted: #a1a1a1;
-  --tk-fg-faint: #707070;
-  --tk-accent: #ffffff;
-  --tk-accent-hover: #d4d4d4;
-  --tk-on-accent: #000000;
-  --tk-focus: #ffffff;
-  --tk-shadow-popover: 0 4px 16px -2px rgb(0 0 0 / 0.4), 0 14px 36px -8px rgb(0 0 0 / 0.4);
+  /*
+   * Writing-friendly dark palette: soft deep charcoal canvas with calm off-white ink (~12:1
+   * contrast) to avoid halation during long Chinese writing sessions, paired with a slightly
+   * deeper sidebar surface so the writing sheet breathes.
+   */
+  --tk-canvas: #191a1e;
+  --tk-surface: #141518;
+  --tk-surface-hover: #22242a;
+  --tk-surface-active: #2b2d35;
+  --tk-elevated: #202127;
+  --tk-muted: #202228;
+  --tk-overlay: rgb(0 0 0 / 0.55);
+  --tk-border-subtle: #24262d;
+  --tk-border: #2e303a;
+  --tk-border-strong: #464957;
+  --tk-fg: #dcdee4;
+  --tk-fg-muted: #9598a4;
+  --tk-fg-faint: #676a76;
+  --tk-accent: #e0e2e8;
+  --tk-accent-hover: #cdd0d9;
+  --tk-on-accent: #141518;
+  --tk-focus: #7e8dff;
+  --tk-focus-ring: rgb(126 141 255 / 0.18);
+  --tk-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.28);
+  --tk-shadow-popover: 0 4px 12px -2px rgb(0 0 0 / 0.4), 0 16px 36px -8px rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
 

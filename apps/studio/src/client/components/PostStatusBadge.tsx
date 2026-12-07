@@ -9,5 +9,9 @@ const POST_STATUS: Record<PostStatus, { label: string; tone: "neutral" | "succes
   };
 
 export function PostStatusBadge({ status }: { status: PostStatus }) {
-  return <Badge tone={POST_STATUS[status].tone}>{POST_STATUS[status].label}</Badge>;
+  return (
+    <Badge dot tone={POST_STATUS[status].tone}>
+      {POST_STATUS[status].label}
+    </Badge>
+  );
 }

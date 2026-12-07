@@ -104,6 +104,5 @@ export const zh = {
   },
   footer: {
     rss: "RSS",
-    email: "邮箱",
   },
 } as const;

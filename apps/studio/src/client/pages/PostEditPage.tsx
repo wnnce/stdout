@@ -1,7 +1,7 @@
 import type { Doc } from "@blog/document";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ArrowLeft, Eye, History, PenLine, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, Eye, History, Lock, PenLine, Pin, SlidersHorizontal } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRef, useState } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
@@ -11,9 +11,9 @@ import { ErrorState } from "@/components/ErrorState";
 import { PostStatusBadge } from "@/components/PostStatusBadge";
 import { DocumentSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
-import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
+import { SidePanel } from "@/components/ui/SidePanel";
 import { DocEditor } from "@/editor/Editor";
 import { cn } from "@/lib/cn";
 import { forgetReferences } from "@/lib/references";
@@ -27,8 +27,8 @@ const route = getRouteApi("/posts/$id");
 
 type Panel = "settings" | "history";
 
-/** Wide enough (Tailwind's 2xl) for the editor and the side panel next to each other. */
-const WIDE_QUERY = "(min-width: 96rem)";
+/** Wide enough (Tailwind's xl) for the editor and the inspector side by side. */
+const WIDE_QUERY = "(min-width: 80rem)";
 
 export function PostEditPage() {
   const { id } = route.useParams();
@@ -43,7 +43,7 @@ function PostLoader({ id, onReload }: { id: string; onReload: () => void }) {
   const query = useQuery(postQuery(id));
   if (query.isError) {
     return (
-      <div className="mx-auto max-w-reading px-4 py-12">
+      <div className="mx-auto max-w-reading px-6 py-12">
         <ErrorState error={query.error} onRetry={() => query.refetch()} />
       </div>
     );
@@ -51,7 +51,7 @@ function PostLoader({ id, onReload }: { id: string; onReload: () => void }) {
   // The editor starts from this visit's own read, never from an older copy (see postQuery).
   if (!query.isFetchedAfterMount || !query.data) {
     return (
-      <div className="mx-auto max-w-reading px-4 pt-24 md:px-0">
+      <div className="mx-auto max-w-reading px-8 pt-24 sm:px-12">
         <DocumentSkeleton />
       </div>
     );
@@ -108,15 +108,16 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   const canPublish = draft.settled && status !== "published";
 
   return (
-    <div className={cn("transition-[padding] duration-200", panel && "2xl:pr-80")}>
-      <header className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b border-border-subtle bg-canvas px-4">
+    <div className={cn("transition-[padding] duration-200", panel && "xl:pr-84")}>
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-2.5 border-b border-border-subtle bg-canvas/95 px-4 backdrop-blur-sm">
         <Link
           to="/"
-          className="flex items-center gap-1 text-small text-fg-muted hover:text-fg [&_svg]:size-4"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-small text-fg-muted transition-colors outline-none hover:bg-surface-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring [&_svg]:size-4"
         >
           <ArrowLeft />
           <span className="hidden sm:inline">文章</span>
         </Link>
+        <span aria-hidden className="h-4 w-px shrink-0 bg-border-subtle" />
         <PostStatusBadge status={status} />
         <span
           aria-live="polite"
@@ -127,10 +128,12 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
         >
           {notice ?? draft.status}
         </span>
+
         <div className="ml-auto flex items-center gap-1">
           <HeaderButton
             icon={previewing ? <PenLine /> : <Eye />}
             label={previewing ? "编辑" : "预览"}
+            pressed={previewing}
             onClick={() => setPreviewing((p) => !p)}
           />
           <HeaderButton
@@ -145,27 +148,38 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
             pressed={panel === "settings"}
             onClick={() => toggle("settings")}
           />
+
           <Popover>
             <PopoverTrigger asChild>
               <Button
                 variant="primary"
                 size="sm"
-                className="ml-1"
+                className="ml-1.5"
                 loading={publish.isPending}
                 disabled={!canPublish}
               >
                 发布
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-72 space-y-2 p-3">
-              <p className="text-small font-medium">发布这篇文章</p>
+            <PopoverContent align="end" className="w-80 space-y-3 p-4">
+              <div className="space-y-0.5">
+                <p className="text-small font-semibold text-fg">发布这篇文章</p>
+                <p className="text-caption text-fg-muted">
+                  本次发布将提交到内容仓库并触发站点更新。
+                </p>
+              </div>
               <Input
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 placeholder="发布说明（可选，记录在版本历史里）"
                 aria-label="发布说明"
               />
-              <div className="flex justify-end">
+              <div className="flex justify-end gap-2">
+                <PopoverClose asChild>
+                  <Button variant="ghost" size="sm">
+                    取消
+                  </Button>
+                </PopoverClose>
                 <PopoverClose asChild>
                   <Button variant="primary" size="sm" onClick={() => publish.mutate()}>
                     确认发布
@@ -178,15 +192,41 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
       </header>
 
       {/* Hidden, not unmounted, while previewing: the editor keeps its state and history. */}
-      <div className={cn("mx-auto max-w-reading px-4 py-12 md:px-0", previewing && "hidden")}>
+      <div className={cn("mx-auto max-w-reading px-8 py-12 sm:px-12", previewing && "hidden")}>
         <textarea
           value={post.title}
           onChange={(event) => edit({ title: event.target.value.replace(/\n/g, "") })}
           placeholder="无标题"
           rows={1}
           aria-label="标题"
-          className="mb-6 field-sizing-content w-full resize-none bg-transparent text-display font-semibold tracking-tight outline-none placeholder:text-fg-faint"
+          className="mb-3 field-sizing-content w-full resize-none bg-transparent text-display font-bold tracking-tight text-fg outline-none placeholder:text-fg-faint/60"
         />
+
+        <button
+          type="button"
+          onClick={() => setPanel("settings")}
+          className="mb-8 flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-subtle pb-4 text-left text-caption text-fg-faint transition-colors outline-none hover:text-fg-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
+        >
+          <span className="font-mono">/posts/{post.slug || "未设置链接名"}</span>
+          {post.tags.length > 0 ? (
+            post.tags.map((tag) => <span key={tag}>#{tag}</span>)
+          ) : (
+            <span>添加标签…</span>
+          )}
+          {post.pinned && (
+            <span className="inline-flex items-center gap-1 text-fg-muted">
+              <Pin className="size-3" />
+              置顶
+            </span>
+          )}
+          {post.encryption && (
+            <span className="inline-flex items-center gap-1 text-warning-text">
+              <Lock className="size-3" />
+              {post.encryption.group}
+            </span>
+          )}
+        </button>
+
         <DocEditor
           initialContent={detail.post.doc}
           onChange={(doc: Doc) => edit({ doc })}
@@ -194,6 +234,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
           onError={setNotice}
         />
       </div>
+
       <AnimatePresence>
         {previewing && (
           <motion.div
@@ -201,46 +242,30 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.1 } }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.16 }}
           >
             <Preview title={post.title} doc={post.doc} />
           </motion.div>
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {panel && (
-          <motion.aside
-            key="panel"
-            initial={{ x: 24, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 24, opacity: 0 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-            aria-label={panel === "settings" ? "文章设置" : "版本历史"}
-            className="fixed inset-y-0 right-0 z-30 flex w-80 max-w-full flex-col border-l border-border-subtle bg-surface shadow-popover 2xl:shadow-none"
-          >
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-border-subtle px-4">
-              <h2 className="text-body font-semibold">
-                {panel === "settings" ? "文章设置" : "版本历史"}
-              </h2>
-              <IconButton size="sm" label="关闭" icon={<X />} onClick={() => setPanel(null)} />
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              {panel === "settings" ? (
-                <PostSettings
-                  post={post}
-                  status={status}
-                  onChange={edit}
-                  onReload={onReload}
-                  onNotice={setNotice}
-                />
-              ) : (
-                <HistoryPanel id={id} canRestore={draft.settled} onRestored={onReload} />
-              )}
-            </div>
-          </motion.aside>
-        )}
-      </AnimatePresence>
+      <SidePanel
+        open={panel !== null}
+        title={panel === "settings" ? "文章设置" : "版本历史"}
+        onClose={() => setPanel(null)}
+      >
+        {panel === "settings" ? (
+          <PostSettings
+            post={post}
+            status={status}
+            onChange={edit}
+            onReload={onReload}
+            onNotice={setNotice}
+          />
+        ) : panel === "history" ? (
+          <HistoryPanel id={id} canRestore={draft.settled} onRestored={onReload} />
+        ) : null}
+      </SidePanel>
     </div>
   );
 }
@@ -263,7 +288,7 @@ function HeaderButton({
       icon={icon}
       aria-pressed={pressed}
       title={label}
-      className={cn(pressed && "bg-surface-active text-fg")}
+      className={cn(pressed && "bg-surface-hover text-fg")}
       onClick={onClick}
     >
       <span className="hidden sm:inline">{label}</span>

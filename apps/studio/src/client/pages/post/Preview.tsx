@@ -5,6 +5,7 @@ import { previewQuery } from "@/api/queries";
 import { ErrorState } from "@/components/ErrorState";
 import { DocumentSkeleton } from "@/components/Skeleton";
 import { cn } from "@/lib/cn";
+import { useTheme } from "@/lib/theme";
 
 /** How long a copy button shows its check mark. */
 const COPIED_MS = 1500;
@@ -27,8 +28,9 @@ async function copyCode(event: MouseEvent<HTMLDivElement>) {
   setTimeout(() => delete button.dataset.copied, COPIED_MS);
 }
 
-/** The post as the site renders it, in the site's light theme. */
+/** The post as the site renders it, matching the studio's active light or dark mode. */
 export function Preview({ title, doc }: { title: string; doc: Doc }) {
+  const { dark } = useTheme();
   const query = useQuery(previewQuery(doc));
   if (query.isError) {
     return (
@@ -49,12 +51,9 @@ export function Preview({ title, doc }: { title: string; doc: Doc }) {
     // biome-ignore lint/a11y/noStaticElementInteractions: delegates clicks to the copy buttons inside
     // biome-ignore lint/a11y/useKeyWithClickEvents: the buttons inside handle the keyboard themselves
     <div
-      data-theme={rendered.theme}
+      data-theme={dark ? rendered.darkTheme : rendered.lightTheme}
       onClick={(event) => void copyCode(event)}
-      className={cn(
-        "site-preview terminal min-h-[calc(100dvh-3rem)] px-4 py-12",
-        rendered.dark && "dark",
-      )}
+      className={cn("site-preview terminal min-h-[calc(100dvh-3.5rem)] px-4 py-12", dark && "dark")}
     >
       <style>{rendered.css}</style>
       <article className="mx-auto max-w-reading">

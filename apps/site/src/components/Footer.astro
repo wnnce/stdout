@@ -1,6 +1,8 @@
 ---
+import { SOCIAL_ICON_SPECS } from "@blog/content/social";
 import { type Locale, translator } from "../i18n/messages";
 import { getContent } from "../lib/content";
+import { DEFAULT_ICP_URL, parseFooterLinks } from "../lib/footer";
 
 interface Props {
   locale: Locale;
@@ -10,26 +12,93 @@ const { locale } = Astro.props;
 const t = translator(locale);
 const { site } = await getContent();
 const year = new Date().getFullYear();
-const social = [
-  site.social.github && { href: site.social.github, label: "GitHub" },
-  site.social.x && { href: site.social.x, label: "X" },
-  site.social.email && { href: `mailto:${site.social.email}`, label: t("footer.email") },
-].filter((item): item is { href: string; label: string } => Boolean(item));
+const footerSegments = parseFooterLinks(site.footer.trim());
 ---
 
-<footer class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border-subtle py-8 font-mono text-caption text-fg-faint">
-  <span>
-    © {year} {site.author}
-  </span>
-  {site.footer && <span>{site.footer}</span>}
-  <span class="ml-auto flex gap-4">
-    {social.map((item) => (
-      <a href={item.href} rel="me noopener" class="transition-colors hover:text-accent">
-        {item.label}
+<footer class="space-y-2 border-t border-border-subtle py-8 font-mono text-caption text-fg-faint">
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <span>
+      © {year} {site.author}
+    </span>
+    <span class="ml-auto flex flex-wrap items-center gap-4">
+      {site.social.map((item) => {
+        const spec = SOCIAL_ICON_SPECS[item.icon];
+        return (
+          <a
+            href={item.url}
+            rel="me noopener"
+            class="inline-flex items-center gap-1.5 transition-colors hover:text-accent"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              class="size-3.5 shrink-0"
+              fill={spec.kind === "fill" ? "currentColor" : "none"}
+              stroke={spec.kind === "stroke" ? "currentColor" : "none"}
+              stroke-width={spec.kind === "stroke" ? "2" : undefined}
+              stroke-linecap={spec.kind === "stroke" ? "round" : undefined}
+              stroke-linejoin={spec.kind === "stroke" ? "round" : undefined}
+            >
+              {spec.paths.map((d) => (
+                <path d={d} />
+              ))}
+            </svg>
+            {item.label}
+          </a>
+        );
+      })}
+      <a
+        href="/rss.xml"
+        class="inline-flex items-center gap-1.5 transition-colors hover:text-accent"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          class="size-3.5 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M4 11a9 9 0 0 1 9 9" />
+          <path d="M4 4a16 16 0 0 1 16 16" />
+          <circle cx="5" cy="19" r="1" />
+        </svg>
+        {t("footer.rss")}
       </a>
-    ))}
-    <a href="/rss.xml" class="transition-colors hover:text-accent">
-      {t("footer.rss")}
-    </a>
-  </span>
+    </span>
+  </div>
+
+  {footerSegments.length > 0 && (
+    <p class="text-fg-faint">
+      {footerSegments.map((segment) =>
+        segment.type === "link" ? (
+          <a
+            href={segment.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-fg-muted underline decoration-border-strong underline-offset-2 transition-colors hover:text-accent hover:decoration-accent"
+          >
+            {segment.label}
+          </a>
+        ) : (
+          segment.text
+        ),
+      )}
+    </p>
+  )}
+
+  {site.icp && (
+    <p>
+      <a
+        href={site.icp.url ?? DEFAULT_ICP_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="transition-colors hover:text-accent"
+      >
+        {site.icp.text}
+      </a>
+    </p>
+  )}
 </footer>

@@ -5,6 +5,7 @@ import { api, errorMessage, unwrap } from "@/api/client";
 import { aboutQuery, keys } from "@/api/queries";
 import type { AboutPage as About } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
+import { PageContainer, PageHeader } from "@/components/PageLayout";
 import { DocumentSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { DocEditor } from "@/editor/Editor";
@@ -14,18 +15,26 @@ import { useDraft } from "@/lib/useDraft";
 
 export function AboutPage() {
   const query = useQuery(aboutQuery);
-  return (
-    <div className="mx-auto max-w-reading px-4 py-8">
-      {query.isError ? (
+  if (query.isError) {
+    return (
+      <PageContainer>
+        <PageHeader title="关于页" />
         <ErrorState error={query.error} onRetry={() => query.refetch()} />
-      ) : // The editor starts from this visit's own read, never from an older copy.
-      !query.isFetchedAfterMount || !query.data ? (
-        <DocumentSkeleton />
-      ) : (
-        <AboutEditor about={query.data} />
-      )}
-    </div>
-  );
+      </PageContainer>
+    );
+  }
+  // The editor starts from this visit's own read, never from an older copy.
+  if (!query.isFetchedAfterMount || !query.data) {
+    return (
+      <PageContainer>
+        <PageHeader title="关于页" />
+        <div className="max-w-reading">
+          <DocumentSkeleton />
+        </div>
+      </PageContainer>
+    );
+  }
+  return <AboutEditor about={query.data} />;
 }
 
 function AboutEditor({ about }: { about: About }) {
@@ -48,34 +57,41 @@ function AboutEditor({ about }: { about: About }) {
     onError: (error) => setNotice(errorMessage(error)),
   });
 
+  const statusText = notice ?? draft.status;
+
   return (
-    <>
-      <header className="mb-8 flex items-center gap-3">
-        <h1 className="text-heading font-semibold">关于页</h1>
-        <span className={cn("text-caption", draft.problem ? "text-danger-text" : "text-fg-faint")}>
-          {notice ?? draft.status}
-        </span>
-        <Button
-          variant="primary"
-          size="sm"
-          className="ml-auto"
-          loading={publish.isPending}
-          disabled={!draft.settled || !(pending || draft.edited)}
-          onClick={() => publish.mutate()}
-        >
-          发布
-        </Button>
-      </header>
-      <DocEditor
-        initialContent={about.doc}
-        onChange={(doc) => {
-          draft.update(doc);
-          setPending(true);
-          setNotice(null);
-        }}
-        upload={(file) => uploadImage(file)}
-        onError={setNotice}
+    <PageContainer>
+      <PageHeader
+        title="关于页"
+        description={
+          <span className={cn(draft.problem ? "text-danger-text" : "text-fg-muted")}>
+            {statusText || "展示在站点 /about 页面，修改会自动保存草稿。"}
+          </span>
+        }
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            loading={publish.isPending}
+            disabled={!draft.settled || !(pending || draft.edited)}
+            onClick={() => publish.mutate()}
+          >
+            发布
+          </Button>
+        }
       />
-    </>
+      <div className="max-w-reading pl-10 sm:pl-12">
+        <DocEditor
+          initialContent={about.doc}
+          onChange={(doc) => {
+            draft.update(doc);
+            setPending(true);
+            setNotice(null);
+          }}
+          upload={(file) => uploadImage(file)}
+          onError={setNotice}
+        />
+      </div>
+    </PageContainer>
   );
 }

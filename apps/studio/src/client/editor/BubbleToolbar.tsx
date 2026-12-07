@@ -1,3 +1,4 @@
+import { BLOCK_COLORS } from "@blog/document/constants";
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
@@ -10,14 +11,16 @@ import {
   Palette,
   Strikethrough,
   Underline,
+  Unlink,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { cn } from "@/lib/cn";
-import { BLOCK_COLORS } from "@blog/document/constants";
 import { activeBlockKey, TURN_INTO } from "./blocks";
 import { COLOR_NAMES, ColorSwatch } from "./ColorSwatch";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 
 function ToolButton({
   label,
@@ -39,8 +42,10 @@ function ToolButton({
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
       className={cn(
-        "flex size-7 cursor-pointer items-center justify-center rounded-md text-fg-muted hover:bg-surface-hover hover:text-fg [&_svg]:size-4",
-        active && "bg-surface-active text-fg",
+        "flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring [&_svg]:size-4",
+        active
+          ? "bg-blue-soft text-blue-text"
+          : "text-fg-muted hover:bg-surface-hover hover:text-fg",
       )}
     >
       {children}
@@ -48,15 +53,84 @@ function ToolButton({
   );
 }
 
-function setLink(editor: Editor) {
-  const previous = editor.getAttributes("link").href as string | undefined;
-  const href = window.prompt("链接地址", previous ?? "https://");
-  if (href === null) return;
-  if (href.trim() === "") {
-    editor.chain().focus().extendMarkRange("link").unsetLink().run();
-    return;
+function LinkPopover({ editor, active }: { editor: Editor; active: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [href, setHref] = useState("");
+
+  function handleOpenChange(next: boolean) {
+    if (next) {
+      const current = editor.getAttributes("link").href as string | undefined;
+      setHref(current ?? "");
+    }
+    setOpen(next);
   }
-  editor.chain().focus().extendMarkRange("link").setLink({ href: href.trim() }).run();
+
+  function apply() {
+    const trimmed = href.trim();
+    if (trimmed === "") {
+      editor.chain().focus().extendMarkRange("link").unsetLink().run();
+    } else {
+      editor.chain().focus().extendMarkRange("link").setLink({ href: trimmed }).run();
+    }
+    setOpen(false);
+  }
+
+  return (
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          title="链接"
+          aria-label="链接"
+          aria-pressed={active}
+          onMouseDown={(event) => event.preventDefault()}
+          className={cn(
+            "flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring [&_svg]:size-4",
+            active
+              ? "bg-blue-soft text-blue-text"
+              : "text-fg-muted hover:bg-surface-hover hover:text-fg",
+          )}
+        >
+          <Link2 />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-72 space-y-2.5 p-3">
+        <p className="text-caption font-medium text-fg-muted">链接地址</p>
+        <form
+          className="flex gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            apply();
+          }}
+        >
+          <Input
+            value={href}
+            onChange={(event) => setHref(event.target.value)}
+            placeholder="https://example.com"
+            aria-label="链接地址"
+            className="h-control-sm font-mono"
+          />
+          <Button type="submit" size="sm" variant="primary">
+            确定
+          </Button>
+        </form>
+        {active && (
+          <Button
+            size="xs"
+            variant="ghost"
+            icon={<Unlink />}
+            className="w-full justify-start text-danger-text hover:bg-danger-soft hover:text-danger-text"
+            onClick={() => {
+              editor.chain().focus().extendMarkRange("link").unsetLink().run();
+              setOpen(false);
+            }}
+          >
+            移除链接
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 /** Formatting toolbar shown above a text selection. */
@@ -76,6 +150,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
     }),
   });
   const current = TURN_INTO.find((item) => item.key === state.block);
+  const colored = Boolean(state.textColor || state.highlight);
 
   return (
     <BubbleMenu
@@ -89,16 +164,16 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
         !e.isActive("mermaid") &&
         s.doc.textBetween(s.selection.from, s.selection.to).trim().length > 0
       }
-      className="flex items-center gap-0.5 rounded-lg border border-border bg-canvas p-1 shadow-popover"
+      className="flex items-center gap-0.5 rounded-lg border border-border bg-elevated p-1 shadow-popover"
     >
       <Menu>
         <MenuTrigger asChild>
           <button
             type="button"
-            className="flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-small text-fg-muted hover:bg-surface-hover hover:text-fg"
+            className="flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2 text-small font-medium text-fg-muted transition-colors outline-none hover:bg-surface-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring"
           >
             {current?.title ?? "正文"}
-            <ChevronDown className="size-3.5" />
+            <ChevronDown className="size-3.5 text-fg-faint" />
           </button>
         </MenuTrigger>
         <MenuContent onCloseAutoFocus={(event) => event.preventDefault()}>
@@ -149,26 +224,30 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
       >
         <Code />
       </ToolButton>
-      <ToolButton label="链接" active={state.link} onClick={() => setLink(editor)}>
-        <Link2 />
-      </ToolButton>
+      <LinkPopover editor={editor} active={state.link} />
       <Popover>
         <PopoverTrigger asChild>
           <button
             type="button"
             title="颜色"
             aria-label="颜色"
+            aria-pressed={colored}
             onMouseDown={(event) => event.preventDefault()}
-            className="flex size-7 cursor-pointer items-center justify-center rounded-md text-fg-muted hover:bg-surface-hover hover:text-fg [&_svg]:size-4"
+            className={cn(
+              "flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-100 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring [&_svg]:size-4",
+              colored
+                ? "bg-blue-soft text-blue-text"
+                : "text-fg-muted hover:bg-surface-hover hover:text-fg",
+            )}
           >
             <Palette />
           </button>
         </PopoverTrigger>
         <PopoverContent
-          className="w-auto space-y-2"
+          className="w-auto space-y-2.5 p-3"
           onOpenAutoFocus={(event) => event.preventDefault()}
         >
-          <p className="text-caption text-fg-faint">文字颜色</p>
+          <p className="text-caption font-medium text-fg-faint">文字颜色</p>
           <div className="flex gap-1.5">
             {BLOCK_COLORS.map((color) => (
               <ColorSwatch
@@ -185,7 +264,7 @@ export function BubbleToolbar({ editor }: { editor: Editor }) {
               />
             ))}
           </div>
-          <p className="text-caption text-fg-faint">背景高亮</p>
+          <p className="text-caption font-medium text-fg-faint">背景高亮</p>
           <div className="flex gap-1.5">
             {BLOCK_COLORS.map((color) => (
               <ColorSwatch

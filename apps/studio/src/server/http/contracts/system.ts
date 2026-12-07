@@ -42,8 +42,8 @@ export const renderPreviewRoute = createRoute({
         .object({
           html: z.string(),
           css: z.string(),
-          theme: z.string(),
-          dark: z.boolean(),
+          lightTheme: z.string(),
+          darkTheme: z.string(),
           wordCount: z.number().int(),
         })
         .meta({ id: "Preview" }),

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
+import { ArrowRight, Feather } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect } from "react";
 import { sessionQuery } from "@/api/queries";
@@ -29,27 +30,34 @@ export function LoginPage() {
   }, [loggedIn, next, navigate]);
 
   return (
-    <main className="flex min-h-dvh items-center justify-center p-4">
+    <main className="flex min-h-dvh items-center justify-center bg-canvas p-6">
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
+        initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25, ease: "easeOut" }}
-        className="w-full max-w-sm space-y-6 rounded-lg border border-border-subtle bg-surface p-8"
+        transition={{ duration: 0.2, ease: "easeOut" }}
+        className="w-full max-w-xs space-y-6"
       >
-        <div className="space-y-1">
-          <h1 className="text-heading font-semibold">Studio</h1>
-          <p className="text-small text-fg-muted">用 GitHub 账号登录后才能写作和发布。</p>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-fg">
+            <Feather className="size-5" />
+            <h1 className="text-heading font-semibold tracking-tight">Studio</h1>
+          </div>
+          <p className="text-small text-fg-muted">使用授权的 GitHub 账号登录写作工作台。</p>
         </div>
         {error && (
-          <p role="alert" className="rounded-md bg-danger-soft p-3 text-small text-danger-text">
+          <p
+            role="alert"
+            className="rounded-md bg-danger-soft px-3 py-2 text-small text-danger-text"
+          >
             {ERRORS[error] ?? "登录失败，请重试。"}
           </p>
         )}
         <a
           href={`/api/auth/login?next=${encodeURIComponent(next)}`}
-          className="flex h-control w-full items-center justify-center rounded-md bg-accent text-small font-medium text-on-accent transition-colors hover:bg-accent-hover"
+          className="flex h-control w-full items-center justify-center gap-2 rounded-md bg-accent px-4 text-small font-medium text-on-accent transition-colors outline-none hover:bg-accent-hover focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
           用 GitHub 登录
+          <ArrowRight className="size-4" />
         </a>
       </motion.div>
     </main>

@@ -1,16 +1,16 @@
-/** Rendering a document the way the site does, in the site's light theme. */
+/** Rendering a document the way the site does, with both light and dark theme tokens. */
 import type { Doc } from "@blog/document";
 import { renderDocument } from "@blog/document/render";
-import { LIGHT_THEME, themeCss } from "@blog/document/themes";
+import { DARK_THEME, LIGHT_THEME, themeCss } from "@blog/document/themes";
 import type { ContentCatalog } from "./catalog";
 import type { SettingsService } from "./settings";
 
 export interface Preview {
   readonly html: string;
-  /** Theme tokens scoped to `.site-preview`. */
+  /** Light and dark theme tokens scoped to `.site-preview`. */
   readonly css: string;
-  readonly theme: string;
-  readonly dark: boolean;
+  readonly lightTheme: string;
+  readonly darkTheme: string;
   readonly wordCount: number;
 }
 
@@ -41,8 +41,8 @@ export class PreviewService {
     return {
       html: rendered.html,
       css: themeCss(PREVIEW_SCOPE),
-      theme: LIGHT_THEME.id,
-      dark: false,
+      lightTheme: LIGHT_THEME.id,
+      darkTheme: DARK_THEME.id,
       wordCount: rendered.wordCount,
     };
   }

@@ -1814,9 +1814,9 @@ export interface components {
         };
         Preview: {
             css: string;
-            dark: boolean;
+            darkTheme: string;
             html: string;
-            theme: string;
+            lightTheme: string;
             wordCount: number;
         };
         ReferableItem: {
@@ -1856,17 +1856,24 @@ export interface components {
                 repo: string;
                 repoId: string;
             } | null;
+            /** @default null */
+            icp: {
+                text: string;
+                /** Format: uri */
+                url?: string;
+            } | null;
             /** @default  */
             intro: string;
-            /** @default {} */
+            /** @default [] */
             social: {
-                /** Format: email */
-                email?: string;
-                /** Format: uri */
-                github?: string;
-                /** Format: uri */
-                x?: string;
-            };
+                /**
+                 * @default link
+                 * @enum {string}
+                 */
+                icon: "github" | "x" | "email" | "telegram" | "bilibili" | "youtube" | "mastodon" | "bluesky" | "linkedin" | "weibo" | "globe" | "link";
+                label: string;
+                url: string;
+            }[];
             timezone: string;
             title: string;
             /** Format: uri */

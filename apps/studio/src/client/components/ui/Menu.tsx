@@ -7,7 +7,7 @@ export const MenuTrigger = DropdownMenu.Trigger;
 export const MenuSub = DropdownMenu.Sub;
 
 const contentClass =
-  "z-50 min-w-44 rounded-lg border border-border bg-canvas p-1 shadow-popover outline-none";
+  "z-50 min-w-44 rounded-lg border border-border bg-elevated p-1 shadow-popover outline-none";
 
 export function MenuContent({
   className,
@@ -28,7 +28,7 @@ export function MenuContent({
 }
 
 const itemClass =
-  "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-small text-fg outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-hover [&_svg]:size-4 [&_svg]:text-fg-muted";
+  "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-small text-fg outline-none select-none transition-colors duration-100 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-hover [&_svg]:size-4 [&_svg]:text-fg-muted data-[highlighted]:[&_svg]:text-fg";
 
 export function MenuItem({
   className,
@@ -37,7 +37,12 @@ export function MenuItem({
 }: ComponentProps<typeof DropdownMenu.Item> & { danger?: boolean }) {
   return (
     <DropdownMenu.Item
-      className={cn(itemClass, danger && "text-danger-text [&_svg]:text-danger-text", className)}
+      className={cn(
+        itemClass,
+        danger &&
+          "text-danger-text data-[highlighted]:bg-danger-soft data-[highlighted]:text-danger-text [&_svg]:text-danger-text data-[highlighted]:[&_svg]:text-danger-text",
+        className,
+      )}
       {...props}
     />
   );
@@ -66,14 +71,17 @@ export function MenuSeparator({
   ...props
 }: ComponentProps<typeof DropdownMenu.Separator>) {
   return (
-    <DropdownMenu.Separator className={cn("my-1 h-px bg-border-subtle", className)} {...props} />
+    <DropdownMenu.Separator
+      className={cn("mx-1 my-1.5 h-px bg-border-subtle", className)}
+      {...props}
+    />
   );
 }
 
 export function MenuLabel({ className, ...props }: ComponentProps<typeof DropdownMenu.Label>) {
   return (
     <DropdownMenu.Label
-      className={cn("px-2 py-1 text-caption text-fg-faint", className)}
+      className={cn("px-2.5 py-1 text-caption font-medium text-fg-faint", className)}
       {...props}
     />
   );

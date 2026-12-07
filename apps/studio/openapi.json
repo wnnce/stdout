@@ -429,23 +429,75 @@
             "maxLength": 200,
             "default": ""
           },
-          "social": {
-            "type": "object",
+          "icp": {
+            "type": [
+              "object",
+              "null"
+            ],
             "properties": {
-              "github": {
+              "text": {
                 "type": "string",
-                "format": "uri"
+                "minLength": 1,
+                "maxLength": 80
               },
-              "email": {
-                "type": "string",
-                "format": "email"
-              },
-              "x": {
+              "url": {
                 "type": "string",
                 "format": "uri"
               }
             },
-            "default": {}
+            "default": null,
+            "required": [
+              "text"
+            ]
+          },
+          "social": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "url": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^mailto:[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/i"
+                    }
+                  ]
+                },
+                "icon": {
+                  "type": "string",
+                  "enum": [
+                    "github",
+                    "x",
+                    "email",
+                    "telegram",
+                    "bilibili",
+                    "youtube",
+                    "mastodon",
+                    "bluesky",
+                    "linkedin",
+                    "weibo",
+                    "globe",
+                    "link"
+                  ],
+                  "default": "link"
+                }
+              },
+              "required": [
+                "label",
+                "url"
+              ]
+            },
+            "maxItems": 20,
+            "default": []
           },
           "giscus": {
             "type": [
@@ -697,11 +749,11 @@
           "css": {
             "type": "string"
           },
-          "theme": {
+          "lightTheme": {
             "type": "string"
           },
-          "dark": {
-            "type": "boolean"
+          "darkTheme": {
+            "type": "string"
           },
           "wordCount": {
             "type": "integer"
@@ -710,8 +762,8 @@
         "required": [
           "html",
           "css",
-          "theme",
-          "dark",
+          "lightTheme",
+          "darkTheme",
           "wordCount"
         ]
       },

@@ -24,6 +24,7 @@ export const LIGHT_THEME: Theme = {
     surface: "color-mix(in oklab, #24292e 4%, #fff)",
     "surface-hover": "color-mix(in oklab, #24292e 8%, #fff)",
     "surface-active": "color-mix(in oklab, #24292e 12%, #fff)",
+    elevated: "#fff",
     muted: "color-mix(in oklab, #24292e 6%, #fff)",
     overlay: "rgb(0 0 0 / 0.35)",
     "border-subtle": "color-mix(in oklab, #24292e 9%, #fff)",
@@ -36,6 +37,8 @@ export const LIGHT_THEME: Theme = {
     "accent-hover": "color-mix(in oklab, #0366d6 85%, #24292e)",
     "on-accent": "#fff",
     focus: "#0366d6",
+    "focus-ring": "rgb(3 102 214 / 0.18)",
+    "shadow-xs": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
     "shadow-popover": "0 4px 12px -2px rgb(0 0 0 / 0.08), 0 12px 32px -8px rgb(0 0 0 / 0.12)",
     "font-sans":
       '"JetBrains Mono Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif',
@@ -80,6 +83,7 @@ export const DARK_THEME: Theme = {
     surface: "color-mix(in oklab, #abb2bf 4%, #282c34)",
     "surface-hover": "color-mix(in oklab, #abb2bf 8%, #282c34)",
     "surface-active": "color-mix(in oklab, #abb2bf 12%, #282c34)",
+    elevated: "color-mix(in oklab, #abb2bf 8%, #282c34)",
     muted: "color-mix(in oklab, #abb2bf 6%, #282c34)",
     overlay: "rgb(0 0 0 / 0.6)",
     "border-subtle": "color-mix(in oklab, #abb2bf 9%, #282c34)",
@@ -92,6 +96,8 @@ export const DARK_THEME: Theme = {
     "accent-hover": "color-mix(in oklab, #61afef 85%, #abb2bf)",
     "on-accent": "#282c34",
     focus: "#61afef",
+    "focus-ring": "rgb(97 175 239 / 0.25)",
+    "shadow-xs": "0 1px 2px 0 rgb(0 0 0 / 0.35)",
     "shadow-popover": "0 4px 16px -2px rgb(0 0 0 / 0.45), 0 14px 36px -8px rgb(0 0 0 / 0.45)",
     "font-sans":
       '"JetBrains Mono Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif',

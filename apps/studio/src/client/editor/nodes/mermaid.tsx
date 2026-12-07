@@ -82,7 +82,7 @@ function MermaidView({ node, updateAttributes, selected, editor }: NodeViewProps
       {node.attrs.svgLight ? (
         <button
           type="button"
-          className="mermaid-preview block w-full cursor-pointer"
+          className="mermaid-preview block w-full cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           onClick={() => setEditing(true)}
           aria-label="编辑图表"
         >
@@ -98,7 +98,7 @@ function MermaidView({ node, updateAttributes, selected, editor }: NodeViewProps
             onBlur={() => setEditing(false)}
             spellCheck={false}
             rows={Math.min(16, Math.max(4, draft.split("\n").length + 1))}
-            className="w-full resize-y rounded-md border border-border bg-surface p-3 font-mono text-small text-fg outline-none focus-visible:border-fg"
+            className="w-full resize-y rounded-md border border-border bg-surface p-3 font-mono text-small text-fg transition-[border-color,box-shadow] duration-150 outline-none hover:border-border-strong focus:border-focus focus:ring-2 focus:ring-focus-ring"
             aria-label="Mermaid 代码"
           />
           {error ? <p className="text-caption text-danger-text">{error}</p> : null}

@@ -21,9 +21,7 @@ export function SlashMenu({
         const Icon = item.icon;
         return (
           <>
-            <span className="flex size-6 items-center justify-center rounded-sm border border-border-subtle bg-surface text-fg-muted">
-              <Icon className="size-3.5" />
-            </span>
+            <Icon className="size-4 shrink-0 text-fg-faint group-data-[selected]:text-fg" />
             {item.title}
           </>
         );

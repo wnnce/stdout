@@ -4,7 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -12,11 +12,12 @@ export const buttonVariants = cva(
         secondary:
           "border border-border bg-canvas text-fg hover:border-border-strong hover:bg-surface-hover",
         ghost: "text-fg-muted hover:bg-surface-hover hover:text-fg",
-        danger: "border border-danger-line bg-danger-soft text-danger-text hover:bg-danger-soft/75",
+        danger: "bg-danger-soft text-danger-text hover:bg-danger-soft/75",
       },
       size: {
         md: "h-control px-3.5 text-small",
         sm: "h-control-sm px-2.5 text-small",
+        xs: "h-7 px-2 text-caption [&_svg]:size-3.5",
       },
     },
     defaultVariants: { variant: "secondary", size: "md" },

@@ -97,7 +97,7 @@ export function BlockHandle({ editor }: { editor: Editor }) {
           title="在下方添加"
           aria-label="在下方添加"
           onClick={addBelow}
-          className="flex size-6 cursor-pointer items-center justify-center rounded-sm text-fg-faint hover:bg-surface-hover hover:text-fg"
+          className="flex size-6 cursor-pointer items-center justify-center rounded-md text-fg-faint transition-colors outline-none hover:bg-surface-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
           <Plus className="size-4" />
         </button>
@@ -108,7 +108,7 @@ export function BlockHandle({ editor }: { editor: Editor }) {
               title="拖动或点击打开菜单"
               aria-label="块菜单"
               onMouseDown={selectTarget}
-              className="flex h-6 w-5 cursor-grab items-center justify-center rounded-sm text-fg-faint hover:bg-surface-hover hover:text-fg active:cursor-grabbing"
+              className="flex h-6 w-5 cursor-grab items-center justify-center rounded-md text-fg-faint transition-colors outline-none hover:bg-surface-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring active:cursor-grabbing"
             >
               <GripVertical className="size-4" />
             </button>

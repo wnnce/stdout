@@ -106,6 +106,5 @@ export const en: Messages = {
   },
   footer: {
     rss: "RSS",
-    email: "Email",
   },
 };

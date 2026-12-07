@@ -13,6 +13,9 @@ export interface DocEditorProps {
   onChange: (doc: Doc) => void;
   upload: Uploader;
   onError: (message: string) => void;
+  /** Compact mode for boxed inputs (e.g. notes): hides the outer block handle. */
+  compact?: boolean;
+  placeholder?: string;
   className?: string;
 }
 
@@ -25,10 +28,18 @@ export function DocEditor({
   onChange,
   upload,
   onError,
+  compact = false,
+  placeholder,
   className,
 }: DocEditorProps) {
   // Built once: the editor is created with these and never reconfigured.
-  const [extensions] = useState(() => createExtensions({ upload, onError }));
+  const [extensions] = useState(() =>
+    createExtensions({
+      upload,
+      onError,
+      ...(placeholder !== undefined ? { placeholder } : {}),
+    }),
+  );
   const editor = useEditor({
     extensions,
     content: initialContent,
@@ -48,7 +59,7 @@ export function DocEditor({
         <>
           <BubbleToolbar editor={editor} />
           <TableToolbar editor={editor} />
-          <BlockHandle editor={editor} />
+          {!compact && <BlockHandle editor={editor} />}
         </>
       ) : null}
       <EditorContent editor={editor} />

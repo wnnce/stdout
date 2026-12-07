@@ -1,6 +1,6 @@
+import type { BlockColor } from "@blog/document/constants";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { BlockColor } from "@blog/document/constants";
 
 export const COLOR_NAMES: Record<BlockColor, string> = {
   gray: "灰色",
@@ -44,12 +44,12 @@ export function ColorSwatch({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        "relative flex size-7 cursor-pointer items-center justify-center rounded-md border text-small font-semibold",
-        kind === "soft" ? SWATCH[color].soft : cn("border-border", SWATCH[color].text),
-        active && "ring-2 ring-focus ring-offset-1 ring-offset-canvas",
+        "relative flex size-7 cursor-pointer items-center justify-center rounded-lg border text-small font-semibold transition-[transform,box-shadow] duration-100 outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-focus-ring",
+        kind === "soft" ? SWATCH[color].soft : cn("border-border bg-canvas", SWATCH[color].text),
+        active && "ring-2 ring-focus ring-offset-2 ring-offset-elevated",
       )}
     >
-      {kind === "text" ? "A" : active ? <Check className="size-3.5 text-fg-muted" /> : null}
+      {kind === "text" ? "A" : active ? <Check className="size-3.5 text-fg" /> : null}
     </button>
   );
 }

@@ -245,7 +245,7 @@
     & input[type="checkbox"] {
       width: 1em;
       height: 1em;
-      accent-color: var(--tk-fg);
+      accent-color: var(--tk-focus);
     }
   }
   .content
@@ -473,13 +473,13 @@
       pointer-events: none;
     }
     & .ProseMirror-selectednode:not(figure.image) {
-      outline: 2px solid var(--tk-blue-line);
+      outline: 1.5px solid var(--tk-focus);
       outline-offset: 2px;
       border-radius: var(--radius-md);
     }
     & figure.mermaid.is-selected {
-      outline: 2px solid var(--tk-blue-line);
-      outline-offset: 4px;
+      outline: 1.5px solid var(--tk-focus);
+      outline-offset: 3px;
       border-radius: var(--radius-md);
     }
     & a {

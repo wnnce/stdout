@@ -2,9 +2,10 @@
  * Schemas for every file under `content/`. The site validates with them at build time, the
  * studio before it commits, and `test/content.test.ts` on every `bun test`.
  */
-import { isDoc } from "@blog/document/validate";
 import type { Doc } from "@blog/document/types";
+import { isDoc } from "@blog/document/validate";
 import { z } from "zod";
+import { SOCIAL_ICONS } from "./social";
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const ID_PATTERN = /^[a-z0-9]{6,32}$/;
@@ -14,25 +15,37 @@ export const MAX_TAG_LENGTH = 32;
 const id = z.string().regex(ID_PATTERN);
 const isoDate = z.iso.datetime({ offset: true });
 const httpUrl = z.url({ protocol: /^https?$/ });
+const socialUrl = z.union([
+  httpUrl,
+  z.string().regex(/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/i, "invalid mailto URL"),
+]);
 const doc = z.custom<Doc>((value) => isDoc(value), { message: "invalid document" });
 const tag = z.string().trim().min(1).max(MAX_TAG_LENGTH);
 
+export const socialLinkSchema = z.object({
+  label: z.string().trim().min(1).max(40),
+  url: socialUrl,
+  icon: z.enum(SOCIAL_ICONS).default("link"),
+});
+export type SocialLink = z.infer<typeof socialLinkSchema>;
+
+export const icpSchema = z.object({
+  text: z.string().trim().min(1).max(80),
+  url: httpUrl.optional(),
+});
+export type Icp = z.infer<typeof icpSchema>;
+
 export const siteSchema = z.object({
-    title: z.string().min(1).max(80),
-    description: z.string().max(300),
-    author: z.string().min(1).max(80),
-    /** Public origin, used for canonical links, the sitemap and feeds. */
-    url: httpUrl,
-    timezone: z.string().min(1),
-    intro: z.string().max(500).default(""),
-    footer: z.string().max(200).default(""),
-    social: z
-      .object({
-        github: httpUrl.optional(),
-        email: z.email().optional(),
-        x: httpUrl.optional(),
-      })
-      .default({}),
+  title: z.string().min(1).max(80),
+  description: z.string().max(300),
+  author: z.string().min(1).max(80),
+  /** Public origin, used for canonical links, the sitemap and feeds. */
+  url: httpUrl,
+  timezone: z.string().min(1),
+  intro: z.string().max(500).default(""),
+  footer: z.string().max(200).default(""),
+  icp: icpSchema.nullable().default(null),
+  social: z.array(socialLinkSchema).max(20).default([]),
     giscus: z
       .object({
         repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/),

@@ -121,16 +121,23 @@ describe("studio API", () => {
     expect((await call(`/api/posts/${id}`, { method: "DELETE" })).status).toBe(204);
   });
 
-  test("preview renders with the site's default theme", async () => {
+  test("preview renders with both light and dark site themes", async () => {
     const { call } = await setup();
     const response = await call("/api/preview", {
       method: "POST",
       body: json({ doc: doc("预览") }),
     });
-    const data = (await response.json()) as { html: string; css: string; theme: string };
+    const data = (await response.json()) as {
+      html: string;
+      css: string;
+      lightTheme: string;
+      darkTheme: string;
+    };
     expect(data.html).toBe("<p>预览</p>");
-    expect(data.theme).toBe("github-light");
+    expect(data.lightTheme).toBe("github-light");
+    expect(data.darkTheme).toBe("one-dark-pro");
     expect(data.css).toContain('.site-preview[data-theme="github-light"]');
+    expect(data.css).toContain('.site-preview[data-theme="one-dark-pro"]');
   });
 
   test("uploads: images by content hash, random names for private ones, no SVG", async () => {

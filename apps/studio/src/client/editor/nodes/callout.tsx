@@ -37,7 +37,7 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
           <button
             type="button"
             contentEditable={false}
-            className="callout-emoji hover:bg-black/5 cursor-pointer rounded-sm"
+            className="callout-emoji cursor-pointer rounded-md transition-colors outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-focus-ring"
             aria-label="更改图标和颜色"
           >
             {emoji || "·"}
@@ -51,8 +51,8 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
                 type="button"
                 onClick={() => updateAttributes({ emoji: item })}
                 className={cn(
-                  "flex size-8 items-center justify-center rounded-md text-title hover:bg-surface-hover",
-                  item === emoji && "bg-surface-active",
+                  "flex size-8 cursor-pointer items-center justify-center rounded-md text-title transition-colors outline-none hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-focus-ring",
+                  item === emoji && "bg-surface-hover",
                 )}
               >
                 {item}
