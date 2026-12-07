@@ -26,7 +26,7 @@ const monthLabel = (month: string) =>
 ---
 
 <figure class="heatmap" aria-label={t("heatmap.label")}>
-  <div class="overflow-x-auto pb-1" data-heatmap-scroll>
+  <div class="heatmap-scroll" data-heatmap-scroll>
     <div class="heatmap-grid" style={`--weeks: ${map.weeks.length}`}>
       {map.months.map((m) => (
         <span class="heatmap-month" style={`grid-column: ${m.week + 1}`} aria-hidden="true">
@@ -60,15 +60,25 @@ const monthLabel = (month: string) =>
 </figure>
 
 <style>
+  .heatmap-scroll {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
   .heatmap-grid {
     display: grid;
-    grid-template-columns: repeat(var(--weeks), 0.75rem);
-    grid-template-rows: auto repeat(7, 0.75rem);
+    grid-template-columns: repeat(var(--weeks), minmax(0, 1fr));
+    grid-template-rows: auto repeat(7, auto);
     gap: 3px;
-    width: max-content;
+    width: 100%;
+    min-width: 40rem;
   }
   .heatmap-month {
     grid-row: 1;
+    overflow: visible;
     font-family: var(--font-mono);
     font-size: var(--text-caption);
     line-height: var(--text-caption--line-height);
@@ -77,10 +87,16 @@ const monthLabel = (month: string) =>
   }
   .heatmap-day {
     display: inline-block;
-    width: 0.75rem;
-    height: 0.75rem;
+    width: 0.6875rem;
+    height: 0.6875rem;
     border-radius: 2px;
     background-color: var(--color-surface-active);
+  }
+  .heatmap-grid .heatmap-day {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
   }
   .heatmap-day[data-level="1"] {
     background-color: color-mix(in oklab, var(--color-accent) 35%, var(--color-canvas));
