@@ -35,9 +35,13 @@ async function makePlan(settings: Settings): Promise<Plan> {
   return plan({ ...settings, subdomain });
 }
 
+/**
+ * The run's summary, for the author of a real deploy. A dry run (this repository's CI) prints it
+ * to the log only: on the run's page it would read as if something had been deployed.
+ */
 async function writeSummary(settings: Settings, current: Plan, outcome: Outcome): Promise<void> {
   const text = summary(current, outcome);
-  if (settings.summaryFile) await writeFile(settings.summaryFile, text);
+  if (settings.summaryFile && !settings.dryRun) await writeFile(settings.summaryFile, text);
   else console.log(text);
 }
 
