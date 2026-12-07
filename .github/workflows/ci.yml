@@ -1,11 +1,12 @@
 name: CI
 
 # Every push to main and every pull request runs the full check, the same command as local
-# development: format, lint, typecheck, tests, both builds, and the checks on the built site.
-# The browser tests (e2e) need obscura and run only locally.
+# development, on the example content: format, lint, typecheck, tests, both builds, and the
+# checks on the built site. The browser tests (e2e) need obscura and run only locally.
 #
-# On main, each app is deployed to Cloudflare when anything it is built from changed: the reading
-# site as static files, the studio as a Worker with a D1 database.
+# This repository deploys nothing: each content repository deploys itself with the action in
+# action.yml (Design 05). The second job runs that action as a dry run on empty content, so the
+# action and an empty instance are checked too. No secrets are needed: forks pass as they are.
 on:
   push:
     branches: [main]
@@ -38,7 +39,6 @@ jobs:
       - name: Install
         run: bun install --frozen-lockfile
 
-      # OG cards are kept by the SHA-256 of their SVG: unchanged cards are not drawn again.
       - name: Restore OG cache
         uses: actions/cache@v4
         with:
@@ -49,134 +49,29 @@ jobs:
       - name: Run checks
         run: bun run check
         env:
-          ENCRYPTION_GROUPS: ${{ secrets.ENCRYPTION_GROUPS }}
+          # The example content's locked post: a public password, only for the examples.
+          ENCRYPTION_GROUPS: '{"friends": ["example-password-for-ci"]}'
           OG_CACHE_DIR: ${{ github.workspace }}/.cache/og
 
-      # The exact files that passed the checks are the ones deployed.
-      - name: Upload site
-        uses: actions/upload-artifact@v4
-        with:
-          name: site
-          path: apps/site/dist
-          include-hidden-files: true
-          retention-days: 7
-
-      - name: Upload studio client
-        uses: actions/upload-artifact@v4
-        with:
-          name: studio
-          path: apps/studio/dist
-          retention-days: 7
-
-  changes:
-    name: Detect changes
-    if: github.event_name == 'push'
+  action:
+    name: Deploy action (dry run)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      site: ${{ steps.diff.outputs.site }}
-      studio: ${{ steps.diff.outputs.studio }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      # What each app is built from: its own directory, the shared packages, the dependencies,
-      # and this workflow; the site also from the content. Docs and tests alone change neither.
-      # Without a usable previous commit (first push, force push), deploy both.
-      - name: Diff against last push
-        id: diff
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "site=true" >> "$GITHUB_OUTPUT"
-            echo "studio=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
-          echo "$changed"
-          shared='packages/|package\.json$|bun\.lock$|tsconfig\.base\.json$|\.github/workflows/'
-          affects() {
-            if echo "$changed" | grep -qE "^($1|$shared)"; then echo true; else echo false; fi
-          }
-          echo "site=$(affects 'apps/site/|content/')" >> "$GITHUB_OUTPUT"
-          echo "studio=$(affects 'apps/studio/')" >> "$GITHUB_OUTPUT"
-
-  deploy-site:
-    name: Deploy site
-    needs: [check, changes]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.site == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # One deploy at a time, in push order; a running deploy is never cut off.
-    concurrency:
-      group: deploy-site
-      cancel-in-progress: false
-    steps:
-      - name: Checkout config
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: apps/site/wrangler.jsonc
-          sparse-checkout-cone-mode: false
-
-      - name: Download site
-        uses: actions/download-artifact@v4
-        with:
-          name: site
-          path: apps/site/dist
-
-      - name: Deploy to Cloudflare
-        working-directory: apps/site
-        run: npx --yes wrangler@4 deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-  deploy-studio:
-    name: Deploy studio
-    needs: [check, changes]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.studio == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    concurrency:
-      group: deploy-studio
-      cancel-in-progress: false
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      # wrangler bundles src/server/worker.ts itself, with the workspace packages.
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      # An instance with no content and every part enabled; nothing reaches Cloudflare.
+      - name: Run the action
+        uses: ./
         with:
-          bun-version: 1.4.5
-
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      - name: Download studio client
-        uses: actions/download-artifact@v4
-        with:
-          name: studio
-          path: apps/studio/dist
-
-      # Before the code that needs them; migrations only add, so the running Worker keeps working.
-      - name: Migrate database
-        working-directory: apps/studio
-        run: npx --yes wrangler@4 d1 migrations apply DB --remote
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      - name: Deploy to Cloudflare
-        working-directory: apps/studio
-        run: npx --yes wrangler@4 deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          checkout: "false"
+          content-path: deploy/fixtures/empty
+          dry-run: "true"
+          secrets: >-
+            {"CLOUDFLARE_API_TOKEN": "dry-run", "CLOUDFLARE_ACCOUNT_ID": "dry-run",
+            "STUDIO_OAUTH_CLIENT_ID": "dry-run", "STUDIO_OAUTH_CLIENT_SECRET": "dry-run",
+            "STUDIO_CONTENT_TOKEN": "dry-run"}
+          vars: '{"INSTANCE_NAME": "dry-run"}'

@@ -1,0 +1,91 @@
+name: Release
+
+# Releasing is pushing a `vX.Y.Z` tag on a commit of main whose CI passed (Design 05 §3.5).
+# This creates the GitHub Release with notes from the commit labels, and moves the tags content
+# repositories follow: `vX` (the newest X.y.z) and `latest` (the newest release of all).
+#
+#   X: an instance has to do something (a renamed secret, a new required setting)
+#   Y: new features, and content format changes
+#   Z: fixes
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Require a checked commit of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+          passed=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success&per_page=1" --jq .total_count)
+          if [ "$passed" = "0" ]; then
+            echo "::error::CI has not passed on $SHA; wait for it, then push the tag again"
+            exit 1
+          fi
+
+      - name: Write the release notes
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          previous=$(git tag --list 'v*.*.*' --sort=-v:refname | grep -vx "$TAG" | head -n 1 || true)
+          range=${previous:+$previous..}$TAG
+          section() {
+            lines=$(git log --format=%s "$range" | sed -n "s/^$2: /- /p")
+            if [ -n "$lines" ]; then printf '### %s\n\n%s\n\n' "$1" "$lines"; fi
+          }
+          {
+            section "Features" feat
+            section "Fixes" fix
+            if [ -n "$previous" ]; then
+              echo "Full changes: https://github.com/$REPO/compare/$previous...$TAG"
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+
+      # Only forward: a fix released for an older major moves neither `latest` nor a newer major.
+      - name: Move vX and latest
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          major=${TAG%%.*}
+          moved=()
+          if [ "$(git tag --list "$major.*.*" --sort=-v:refname | head -n 1)" = "$TAG" ]; then
+            git tag -f "$major" "$SHA"
+            moved+=("refs/tags/$major")
+          fi
+          if [ "$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)" = "$TAG" ]; then
+            git tag -f latest "$SHA"
+            moved+=("refs/tags/latest")
+          fi
+          if [ ${#moved[@]} -gt 0 ]; then git push -f origin "${moved[@]}"; fi
