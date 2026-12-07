@@ -148,11 +148,12 @@ describe("studio API", () => {
       for (const [k, v] of Object.entries(extra)) form.set(k, v);
       return call("/api/media", { method: "POST", body: form });
     };
-    const first = await upload(PNG, { width: "10", height: "20" });
+    const first = await upload(PNG);
     expect(first.status).toBe(201);
-    const image = (await first.json()) as { url: string; width: number; height: number };
-    expect(image.url).toMatch(/^https:\/\/img\.test\/media\/\d{4}\/\d{2}\/[0-9a-f]{32}\.png$/);
-    expect([image.width, image.height]).toEqual([10, 20]);
+    const image = (await first.json()) as { url: string };
+    expect(image).toEqual({
+      url: expect.stringMatching(/^https:\/\/img\.test\/media\/\d{4}\/\d{2}\/[0-9a-f]{32}\.png$/),
+    });
     const again = (await (await upload(PNG)).json()) as { url: string };
     expect(again.url).toBe(image.url);
     const hidden = (await (await upload(PNG, { private: "1" })).json()) as { url: string };

@@ -218,6 +218,7 @@ function NoteComposer({
   const [doc, setDoc] = useState<Doc>(initial?.doc ?? EMPTY_DOC);
   const [tags, setTags] = useState(initial?.tags.join(" ") ?? "");
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const empty = plainText(doc).trim() === "" && !JSON.stringify(doc).includes('"image"');
 
   async function submit() {
@@ -238,6 +239,7 @@ function NoteComposer({
           onChange={setDoc}
           upload={(file) => uploadImage(file)}
           onError={(msg) => notify.error(msg)}
+          onUploadingChange={setUploading}
           compact
           placeholder="记录此刻的想法…"
           className="min-h-24 text-prose-sm"
@@ -260,7 +262,13 @@ function NoteComposer({
               取消
             </Button>
           )}
-          <Button size="sm" variant="primary" loading={busy} disabled={empty} onClick={submit}>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={busy}
+            disabled={empty || uploading}
+            onClick={submit}
+          >
             {submitLabel}
           </Button>
         </span>

@@ -69,6 +69,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   );
   const [previewing, setPreviewing] = useState(false);
   const [message, setMessage] = useState("");
+  const [uploading, setUploading] = useState(false);
   const draft = useDraft<PostDraft>(detail.post, detail.draftUpdatedAt, async (post, expected) => {
     const { updatedAt } = await unwrap(
       api.PUT("/api/posts/{id}/draft", {
@@ -104,7 +105,9 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   }
 
   const toggle = (next: Panel) => setPanel((current) => (current === next ? null : next));
-  const canPublish = draft.settled && status !== "published";
+  // Images still uploading are not in the draft yet.
+  const settled = draft.settled && !uploading;
+  const canPublish = settled && status !== "published";
 
   return (
     <div className={cn("transition-[padding] duration-200", panel && "xl:pr-84")}>
@@ -231,6 +234,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
           onChange={(doc: Doc) => edit({ doc })}
           upload={(file) => uploadImage(file, secret.current)}
           onError={(msg) => notify.error(msg)}
+          onUploadingChange={setUploading}
         />
       </div>
 
@@ -256,7 +260,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
         {panel === "settings" ? (
           <PostSettings post={post} status={status} onChange={edit} onReload={onReload} />
         ) : panel === "history" ? (
-          <HistoryPanel id={id} canRestore={draft.settled} onRestored={onReload} />
+          <HistoryPanel id={id} canRestore={settled} onRestored={onReload} />
         ) : null}
       </SidePanel>
     </div>

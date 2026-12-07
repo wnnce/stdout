@@ -1,11 +1,13 @@
+import { useBlocker } from "@tanstack/react-router";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { confirm } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/cn";
+import type { Uploader } from "@/lib/upload";
 import { type Doc, toPlainDoc } from "@blog/document/types";
 import { BlockHandle } from "./BlockHandle";
 import { BubbleToolbar } from "./BubbleToolbar";
 import { createExtensions } from "./extensions";
-import type { Uploader } from "./image-upload";
 import { TableToolbar } from "./TableToolbar";
 
 export interface DocEditorProps {
@@ -13,6 +15,11 @@ export interface DocEditorProps {
   onChange: (doc: Doc) => void;
   upload: Uploader;
   onError: (message: string) => void;
+  /**
+   * Whether images are still uploading. Their placeholders are not in the document yet, so a
+   * page must not publish or submit it until this is false again.
+   */
+  onUploadingChange?: (uploading: boolean) => void;
   /** Compact mode for boxed inputs (e.g. notes): hides the outer block handle. */
   compact?: boolean;
   placeholder?: string;
@@ -21,22 +28,26 @@ export interface DocEditorProps {
 
 /**
  * The rich-text editor. It is uncontrolled: `initialContent` is read once, changes come out
- * through `onChange`. Remount it (with a `key`) to load a different document.
+ * through `onChange`. Remount it (with a `key`) to load a different document. Leaving the page
+ * while images are uploading asks first.
  */
 export function DocEditor({
   initialContent,
   onChange,
   upload,
   onError,
+  onUploadingChange,
   compact = false,
   placeholder,
   className,
 }: DocEditorProps) {
+  const [uploading, setUploading] = useState(false);
   // Built once: the editor is created with these and never reconfigured.
   const [extensions] = useState(() =>
     createExtensions({
       upload,
       onError,
+      onUploadsChange: (count) => setUploading(count > 0),
       ...(placeholder !== undefined ? { placeholder } : {}),
     }),
   );
@@ -51,6 +62,20 @@ export function DocEditor({
       },
     },
     onUpdate: ({ editor: current }) => onChange(toPlainDoc(current.getJSON() as Doc)),
+  });
+
+  useEffect(() => onUploadingChange?.(uploading), [uploading, onUploadingChange]);
+
+  useBlocker({
+    shouldBlockFn: async () =>
+      !(await confirm({
+        title: "图片还在上传",
+        description: "离开后正在上传的图片会丢失，确定要离开吗？",
+        confirmLabel: "离开",
+        tone: "danger",
+      })),
+    enableBeforeUnload: () => uploading,
+    disabled: !uploading,
   });
 
   return (

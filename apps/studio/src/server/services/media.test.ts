@@ -28,7 +28,7 @@ describe("media", () => {
   });
 
   test("uploads are refused without storage, too large, or not an image", async () => {
-    const input = { bytes: PNG, width: null, height: null, secret: false };
+    const input = { bytes: PNG, secret: false };
     await expect(service().upload(input)).rejects.toMatchObject({
       code: ErrorCode.MEDIA_DISABLED,
     });
@@ -45,6 +45,6 @@ describe("media", () => {
     const svg = new TextEncoder().encode("<svg onload=alert(1)>");
     await expect(media.upload({ ...input, bytes: svg })).rejects.toThrow("只支持");
     expect(puts).toEqual([]);
-    expect((await media.upload({ ...input, width: 10 })).width).toBe(10);
+    expect((await media.upload(input)).url).toMatch(/^https:\/\/img\.test\/media\//);
   });
 });

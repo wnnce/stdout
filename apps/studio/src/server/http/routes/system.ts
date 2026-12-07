@@ -24,13 +24,11 @@ export function createSystemRouter(deps: SystemRouteDeps): OpenAPIHono {
 
   router.openapi(uploadMediaRoute, async (c) => {
     const form = c.req.valid("form");
-    const image = await deps.media.upload({
+    const uploaded = await deps.media.upload({
       bytes: new Uint8Array(await form.file.arrayBuffer()),
-      width: form.width ?? null,
-      height: form.height ?? null,
       secret: form.private === "1",
     });
-    return c.json(image, 201);
+    return c.json(uploaded, 201);
   });
 
   return router;

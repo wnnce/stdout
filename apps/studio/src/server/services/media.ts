@@ -1,6 +1,6 @@
 /**
- * Image uploads. The browser shrinks photos to WebP first; the studio checks the bytes (never
- * the claimed type) and names the object by its SHA-256 so it can be cached forever. Images of
+ * Image uploads. The browser shrinks photos to WebP first and keeps what it measured (size,
+ * ThumbHash) to itself; the studio checks the bytes (never the claimed type) and names the object by its SHA-256 so it can be cached forever. Images of
  * locked posts get a random name instead, so their URLs cannot be guessed from the content.
  */
 import type { Clock } from "../domain/clock";
@@ -11,17 +11,12 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export interface UploadInput {
   readonly bytes: Uint8Array<ArrayBuffer>;
-  /** Dimensions measured by the browser, stored with the image node. */
-  readonly width: number | null;
-  readonly height: number | null;
   /** An unguessable name, for images of locked posts. */
   readonly secret: boolean;
 }
 
-export interface UploadedImage {
+export interface UploadedMedia {
   readonly url: string;
-  readonly width: number | null;
-  readonly height: number | null;
 }
 
 export interface MediaServiceDeps {
@@ -39,7 +34,7 @@ export class MediaService {
     return this.deps.storage !== null;
   }
 
-  async upload(input: UploadInput): Promise<UploadedImage> {
+  async upload(input: UploadInput): Promise<UploadedMedia> {
     const { storage } = this.deps;
     if (!storage) {
       throw new ServiceUnavailableError("没有配置 S3，无法上传图片", ErrorCode.MEDIA_DISABLED);
@@ -54,8 +49,7 @@ export class MediaService {
       now: this.deps.now(),
       random: input.secret,
     });
-    const url = await storage.put(key, input.bytes, type);
-    return { url, width: input.width, height: input.height };
+    return { url: await storage.put(key, input.bytes, type) };
   }
 }
 

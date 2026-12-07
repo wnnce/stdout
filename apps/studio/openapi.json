@@ -818,29 +818,15 @@
           "publishedAt"
         ]
       },
-      "UploadedImage": {
+      "UploadedMedia": {
         "type": "object",
         "properties": {
           "url": {
             "type": "string"
-          },
-          "width": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "height": {
-            "type": [
-              "integer",
-              "null"
-            ]
           }
         },
         "required": [
-          "url",
-          "width",
-          "height"
+          "url"
         ]
       }
     },
@@ -2554,14 +2540,6 @@
                     "type": "string",
                     "format": "binary"
                   },
-                  "width": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0
-                  },
-                  "height": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0
-                  },
                   "private": {
                     "type": "string",
                     "enum": [
@@ -2583,7 +2561,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UploadedImage"
+                  "$ref": "#/components/schemas/UploadedMedia"
                 }
               }
             }

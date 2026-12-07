@@ -41,6 +41,7 @@ export function AboutPage() {
 function AboutEditor({ about }: { about: About }) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(about.draftUpdatedAt !== null);
+  const [uploading, setUploading] = useState(false);
   const draft = useDraft<Doc>(about.doc, about.draftUpdatedAt, async (doc, expected) => {
     const { updatedAt } = await unwrap(
       api.PUT("/api/about/draft", { body: { doc, expectedUpdatedAt: expected } }),
@@ -71,7 +72,7 @@ function AboutEditor({ about }: { about: About }) {
             variant="primary"
             size="sm"
             loading={publish.isPending}
-            disabled={!draft.settled || !(pending || draft.edited)}
+            disabled={!draft.settled || uploading || !(pending || draft.edited)}
             onClick={() => publish.mutate()}
           >
             发布
@@ -87,6 +88,7 @@ function AboutEditor({ about }: { about: About }) {
           }}
           upload={(file) => uploadImage(file)}
           onError={(msg) => notify.error(msg)}
+          onUploadingChange={setUploading}
         />
       </div>
     </PageContainer>

@@ -454,13 +454,11 @@ export interface paths {
                     "multipart/form-data": {
                         /** Format: binary */
                         file: string;
-                        height?: number;
                         /**
                          * @description 1: an unguessable name, for images of locked posts
                          * @enum {string}
                          */
                         private?: "1";
-                        width?: number;
                     };
                 };
             };
@@ -471,7 +469,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["UploadedImage"];
+                        "application/json": components["schemas"]["UploadedMedia"];
                     };
                 };
                 /** @description Invalid input or content */
@@ -1898,10 +1896,8 @@ export interface components {
             repo: string;
             store: string;
         };
-        UploadedImage: {
-            height: number | null;
+        UploadedMedia: {
             url: string;
-            width: number | null;
         };
     };
     responses: never;

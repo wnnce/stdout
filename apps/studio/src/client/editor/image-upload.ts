@@ -1,42 +1,26 @@
 import { type Editor, Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-
-export interface UploadedImage {
-  url: string;
-  width: number | null;
-  height: number | null;
-  blur?: string | null;
-}
-
-const PRELOAD_TIMEOUT_MS = 3000;
-
-/** Warms the browser cache before swapping out the local blob preview so the image does not flash. */
-function preloadImage(url: string): Promise<void> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    const done = () => {
-      window.clearTimeout(timer);
-      resolve();
-    };
-    const timer = window.setTimeout(done, PRELOAD_TIMEOUT_MS);
-    img.onload = done;
-    img.onerror = done;
-    img.src = url;
-  });
-}
-
-export type Uploader = (file: File) => Promise<UploadedImage>;
+import type { UploadedImage, Uploader } from "@/lib/upload";
 
 export interface ImageUploadOptions {
   upload: Uploader | null;
   onError: (message: string) => void;
+  /** The number of images still uploading, called whenever it changes. */
+  onUploadsChange: (count: number) => void;
 }
 
 type UploadAction =
-  { type: "add"; id: symbol; pos: number; previewUrl: string } | { type: "remove"; id: symbol };
+  | { type: "add"; id: symbol; pos: number; side: number; previewUrl: string }
+  | { type: "remove"; id: symbol };
 
 const uploadPluginKey = new PluginKey<DecorationSet>("imageUpload");
+
+/**
+ * Widgets at one position are shown in order of their `side`: each placeholder gets a larger
+ * one than the last, so placeholders added together stay in the order the files were chosen.
+ */
+let nextSide = 1;
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -73,64 +57,45 @@ function createPlaceholder(previewUrl: string): HTMLElement {
   return wrap;
 }
 
-function findPlaceholderPos(editor: Editor, id: symbol): number | null {
-  const set = uploadPluginKey.getState(editor.state);
-  const found = set?.find(undefined, undefined, (spec) => spec.id === id);
-  return found?.[0]?.from ?? null;
-}
-
-function removePlaceholder(editor: Editor, id: symbol): void {
-  if (editor.isDestroyed) return;
-  const action: UploadAction = { type: "remove", id };
+function dispatch(editor: Editor, action: UploadAction): void {
   editor.view.dispatch(
     editor.state.tr.setMeta(uploadPluginKey, action).setMeta("addToHistory", false),
   );
 }
 
-async function uploadOne(
-  editor: Editor,
-  upload: Uploader,
-  onError: (message: string) => void,
-  file: File,
-  pos: number,
-): Promise<void> {
-  const id = Symbol("image-upload");
-  const previewUrl = URL.createObjectURL(file);
-  const addAction: UploadAction = { type: "add", id, pos, previewUrl };
-  editor.view.dispatch(
-    editor.state.tr.setMeta(uploadPluginKey, addAction).setMeta("addToHistory", false),
-  );
-
-  try {
-    const image = await upload(file);
-    await preloadImage(image.url);
-    if (editor.isDestroyed) return;
-    const target = findPlaceholderPos(editor, id) ?? editor.state.selection.to;
-    const removeAction: UploadAction = { type: "remove", id };
-    editor
-      .chain()
-      .command(({ tr }) => {
-        tr.setMeta(uploadPluginKey, removeAction);
-        return true;
-      })
-      .insertContentAt(target, {
-        type: "image",
-        attrs: {
-          src: image.url,
-          width: image.width,
-          height: image.height,
-          ...(image.blur ? { blur: image.blur } : {}),
-        },
-      })
-      .run();
-  } catch (error) {
-    removePlaceholder(editor, id);
-    onError(error instanceof Error ? error.message : "图片上传失败");
-  } finally {
-    URL.revokeObjectURL(previewUrl);
-  }
+function placeholderPos(editor: Editor, id: symbol): number | null {
+  const set = uploadPluginKey.getState(editor.state);
+  return set?.find(undefined, undefined, (spec) => spec.id === id)[0]?.from ?? null;
 }
 
+/** Swaps the placeholder for the uploaded image, in one transaction. */
+function replacePlaceholder(editor: Editor, id: symbol, image: UploadedImage): void {
+  const target = placeholderPos(editor, id) ?? editor.state.selection.to;
+  const remove: UploadAction = { type: "remove", id };
+  editor
+    .chain()
+    .command(({ tr }) => {
+      tr.setMeta(uploadPluginKey, remove);
+      return true;
+    })
+    .insertContentAt(target, {
+      type: "image",
+      attrs: {
+        src: image.url,
+        width: image.width,
+        height: image.height,
+        ...(image.blur ? { blur: image.blur } : {}),
+      },
+    })
+    .run();
+}
+
+type Outcome = { image: UploadedImage } | { error: unknown };
+
+/**
+ * Placeholders go in first, in the order the files were chosen, and images replace them in that
+ * same order, whichever upload finishes first. A failed upload only loses its own placeholder.
+ */
 async function uploadAndInsert(
   editor: Editor,
   options: ImageUploadOptions,
@@ -139,8 +104,34 @@ async function uploadAndInsert(
 ): Promise<void> {
   const upload = options.upload;
   if (!upload || files.length === 0) return;
-  const target = pos ?? editor.state.selection.to;
-  await Promise.all(files.map((file) => uploadOne(editor, upload, options.onError, file, target)));
+  const at = pos ?? editor.state.selection.to;
+  const uploads = files.map((file) => {
+    const id = Symbol("image-upload");
+    const previewUrl = URL.createObjectURL(file);
+    dispatch(editor, { type: "add", id, pos: at, side: nextSide++, previewUrl });
+    // Settled right away, so a failure that arrives before its turn is never unhandled.
+    const outcome: Promise<Outcome> = upload(file).then(
+      (image) => ({ image }),
+      (error: unknown) => ({ error }),
+    );
+    return { id, previewUrl, outcome };
+  });
+  for (const { id, previewUrl, outcome } of uploads) {
+    const result = await outcome;
+    if (!editor.isDestroyed) {
+      if ("image" in result) {
+        replacePlaceholder(editor, id, result.image);
+      } else {
+        dispatch(editor, { type: "remove", id });
+        options.onError(result.error instanceof Error ? result.error.message : "图片上传失败");
+      }
+    }
+    URL.revokeObjectURL(previewUrl);
+  }
+}
+
+function countPlaceholders(set: DecorationSet | undefined): number {
+  return set?.find().length ?? 0;
 }
 
 /** Uploads images that are pasted, dropped, or picked from the slash menu. */
@@ -148,7 +139,7 @@ export const ImageUpload = Extension.create<ImageUploadOptions>({
   name: "imageUpload",
 
   addOptions() {
-    return { upload: null, onError: () => undefined };
+    return { upload: null, onError: () => undefined, onUploadsChange: () => undefined };
   },
 
   addCommands() {
@@ -181,7 +172,7 @@ export const ImageUpload = Extension.create<ImageUploadOptions>({
               const pos = Math.max(0, Math.min(action.pos, tr.doc.content.size));
               const widget = Decoration.widget(pos, () => createPlaceholder(action.previewUrl), {
                 id: action.id,
-                side: 1,
+                side: action.side,
               });
               next = next.add(tr.doc, [widget]);
             } else if (action?.type === "remove") {
@@ -190,6 +181,18 @@ export const ImageUpload = Extension.create<ImageUploadOptions>({
             }
             return next;
           },
+        },
+        // Every placeholder is an upload in flight: report the count when it changes.
+        view: () => {
+          let reported = 0;
+          return {
+            update(view) {
+              const count = countPlaceholders(uploadPluginKey.getState(view.state));
+              if (count === reported) return;
+              reported = count;
+              options.onUploadsChange(count);
+            },
+          };
         },
         props: {
           decorations(state) {
