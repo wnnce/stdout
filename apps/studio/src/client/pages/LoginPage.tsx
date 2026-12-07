@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { ArrowRight, Feather } from "lucide-react";
+import { ArrowRight, Terminal } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect } from "react";
 import { sessionQuery } from "@/api/queries";
@@ -39,7 +39,7 @@ export function LoginPage() {
       >
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-fg">
-            <Feather className="size-5" />
+            <Terminal className="size-5 shrink-0" strokeWidth={2.25} />
             <h1 className="text-heading font-semibold tracking-tight">Studio</h1>
           </div>
           <p className="text-small text-fg-muted">使用授权的 GitHub 账号登录写作工作台。</p>

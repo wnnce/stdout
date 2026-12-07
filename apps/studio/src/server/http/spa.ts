@@ -12,9 +12,10 @@ export function serveClient(app: OpenAPIHono, root: string): void {
     if (target.startsWith(`${base}${sep}`)) {
       const file = Bun.file(target);
       if (await file.exists()) {
-        return new Response(file, {
-          headers: { "Cache-Control": "public, max-age=31536000, immutable" },
-        });
+        const cache = c.req.path.startsWith("/assets/")
+          ? "public, max-age=31536000, immutable"
+          : "no-cache";
+        return new Response(file, { headers: { "Cache-Control": cache } });
       }
     }
     return new Response(Bun.file(resolve(base, "index.html")), {

@@ -10,7 +10,6 @@ import {
   ChevronsUpDown,
   CircleUser,
   ExternalLink,
-  Feather,
   FileText,
   Info,
   Link2,
@@ -24,6 +23,7 @@ import {
   Settings,
   ShieldAlert,
   Sun,
+  Terminal,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
@@ -149,7 +149,7 @@ export function AppShell() {
             aria-label={collapsed ? "Studio" : undefined}
             className="flex min-w-0 items-center gap-2 rounded-md p-1 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           >
-            <Feather className="size-4 shrink-0 text-fg" />
+            <Terminal className="size-4 shrink-0 text-fg" strokeWidth={2.25} />
             {!collapsed && (
               <span className="truncate text-body font-semibold tracking-tight text-fg">
                 Studio
