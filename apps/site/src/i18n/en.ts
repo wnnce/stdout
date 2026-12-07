@@ -99,10 +99,6 @@ export const en: Messages = {
     diagramSource: "View source",
     unavailablePost: "Unavailable post",
     zoom: "View full screen",
-    zoomIn: "Zoom in",
-    zoomOut: "Zoom out",
-    zoomReset: "Reset zoom",
-    close: "Close",
   },
   footer: {
     rss: "RSS",

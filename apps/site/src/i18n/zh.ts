@@ -97,10 +97,6 @@ export const zh = {
     diagramSource: "查看源码",
     unavailablePost: "文章不可用",
     zoom: "全屏查看",
-    zoomIn: "放大",
-    zoomOut: "缩小",
-    zoomReset: "重置缩放",
-    close: "关闭",
   },
   footer: {
     rss: "RSS",
