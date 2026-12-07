@@ -1,4 +1,4 @@
-# For a content repository that pins an exact release (uses: <owner>/<repo>@v1.2.3): copy this
+# For a content repository that pins an exact release (uses: wnnce/stdout@v1.2.3): copy this
 # file to .github/dependabot.yml, and Dependabot opens a pull request for each new release.
 # Merging it deploys the new version; reverting it goes back.
 version: 2

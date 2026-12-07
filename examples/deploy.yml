@@ -1,7 +1,6 @@
 # The content repository's whole deploy: copy this file to .github/workflows/deploy.yml in a
-# (private) repository, replace <owner>/<repo> with this code's repository, and set the secrets
-# listed in its README. The first run deploys the reading site, even with no content/ yet; every
-# run's summary says what is missing for the rest.
+# (private) repository and set the secrets listed in the README. The first run deploys the
+# reading site, even with no content/ yet; every run's summary says what is missing for the rest.
 name: Deploy
 
 on:
@@ -22,7 +21,7 @@ jobs:
     timeout-minutes: 20
     steps:
       # @latest: the newest release. Or @v1 (newest 1.x), or an exact @v1.2.3 with Dependabot.
-      - uses: <owner>/<repo>@latest
+      - uses: wnnce/stdout@latest
         with:
           secrets: ${{ toJSON(secrets) }}
           vars: ${{ toJSON(vars) }}

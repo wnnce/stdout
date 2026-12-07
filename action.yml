@@ -1,7 +1,7 @@
 # The deploy action (Design 05): run from a content repository, it builds this repository's
 # reading site and studio from that repository's content/ and deploys them to Cloudflare.
 #
-#   - uses: <owner>/<repo>@latest
+#   - uses: wnnce/stdout@latest
 #     with:
 #       secrets: ${{ toJSON(secrets) }}
 #       vars: ${{ toJSON(vars) }}
