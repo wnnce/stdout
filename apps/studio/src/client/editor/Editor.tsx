@@ -1,4 +1,5 @@
 import { useBlocker } from "@tanstack/react-router";
+import type { Editor } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useState } from "react";
 import { confirm } from "@/components/ui/ConfirmDialog";
@@ -20,6 +21,8 @@ export interface DocEditorProps {
    * page must not publish or submit it until this is false again.
    */
   onUploadingChange?: (uploading: boolean) => void;
+  /** The editor, once it exists: for what lives beside it on the page (the outline). */
+  onReady?: (editor: Editor) => void;
   /** Compact mode for boxed inputs (e.g. notes): hides the outer block handle. */
   compact?: boolean;
   placeholder?: string;
@@ -37,6 +40,7 @@ export function DocEditor({
   upload,
   onError,
   onUploadingChange,
+  onReady,
   compact = false,
   placeholder,
   className,
@@ -65,6 +69,10 @@ export function DocEditor({
   });
 
   useEffect(() => onUploadingChange?.(uploading), [uploading, onUploadingChange]);
+
+  useEffect(() => {
+    if (editor) onReady?.(editor);
+  }, [editor, onReady]);
 
   useBlocker({
     shouldBlockFn: async () =>

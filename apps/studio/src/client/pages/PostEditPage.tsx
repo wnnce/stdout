@@ -1,5 +1,6 @@
 import type { Doc } from "@blog/document";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Editor as TiptapEditor } from "@tiptap/core";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowLeft, Eye, History, Lock, PenLine, Pin, SlidersHorizontal } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -20,7 +21,9 @@ import { cn } from "@/lib/cn";
 import { forgetReferences } from "@/lib/references";
 import { uploadImage } from "@/lib/upload";
 import { useDraft } from "@/lib/useDraft";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { HistoryPanel } from "./post/HistoryPanel";
+import { PostOutline } from "./post/Outline";
 import { PostSettings } from "./post/PostSettings";
 import { Preview } from "./post/Preview";
 
@@ -30,6 +33,25 @@ type Panel = "settings" | "history";
 
 /** Wide enough (Tailwind's xl) for the editor and the inspector side by side. */
 const WIDE_QUERY = "(min-width: 80rem)";
+
+const OUTLINE_STORAGE_KEY = "studio:outline-docked";
+
+/** Whether the outline column is shown on wide screens; it is, until folded away. */
+function readOutlineDocked(): boolean {
+  try {
+    return window.localStorage.getItem(OUTLINE_STORAGE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function writeOutlineDocked(docked: boolean): void {
+  try {
+    window.localStorage.setItem(OUTLINE_STORAGE_KEY, docked ? "1" : "0");
+  } catch {
+    // Storage may be unavailable in private mode.
+  }
+}
 
 export function PostEditPage() {
   const { id } = route.useParams();
@@ -70,6 +92,12 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   const [previewing, setPreviewing] = useState(false);
   const [message, setMessage] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [editor, setEditor] = useState<TiptapEditor | null>(null);
+  const wide = useMediaQuery(WIDE_QUERY);
+  // Wide screens remember whether the column is shown; narrow ones open the drawer when asked.
+  const [outlineDocked, setOutlineDocked] = useState(readOutlineDocked);
+  const [outlineDrawer, setOutlineDrawer] = useState(false);
+  const outlineOpen = wide ? outlineDocked : outlineDrawer;
   const draft = useDraft<PostDraft>(detail.post, detail.draftUpdatedAt, async (post, expected) => {
     const { updatedAt } = await unwrap(
       api.PUT("/api/posts/{id}/draft", {
@@ -108,6 +136,15 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   }
 
   const toggle = (next: Panel) => setPanel((current) => (current === next ? null : next));
+
+  function setOutlineOpen(open: boolean) {
+    if (!wide) {
+      setOutlineDrawer(open);
+      return;
+    }
+    setOutlineDocked(open);
+    writeOutlineDocked(open);
+  }
   // Images still uploading are not in the draft yet.
   const settled = draft.settled && !uploading;
   const canPublish = settled && status !== "published";
@@ -196,64 +233,76 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
         </div>
       </header>
 
-      {/* Hidden, not unmounted, while previewing: the editor keeps its state and history. */}
-      <div className={cn("mx-auto max-w-reading px-8 py-12 sm:px-12", previewing && "hidden")}>
-        <textarea
-          value={post.title}
-          onChange={(event) => edit({ title: event.target.value.replace(/\n/g, "") })}
-          placeholder="无标题"
-          rows={1}
-          aria-label="标题"
-          className="mb-3 field-sizing-content w-full resize-none bg-transparent text-display font-bold tracking-tight text-fg outline-none placeholder:text-fg-faint/60"
+      <div className="flex">
+        <PostOutline
+          editor={editor}
+          docked={wide}
+          open={outlineOpen}
+          available={!previewing}
+          onOpenChange={setOutlineOpen}
         />
+        <div className="min-w-0 flex-1">
+          {/* Hidden, not unmounted, while previewing: the editor keeps its state and history. */}
+          <div className={cn("mx-auto max-w-reading px-8 py-12 sm:px-12", previewing && "hidden")}>
+            <textarea
+              value={post.title}
+              onChange={(event) => edit({ title: event.target.value.replace(/\n/g, "") })}
+              placeholder="无标题"
+              rows={1}
+              aria-label="标题"
+              className="mb-3 field-sizing-content w-full resize-none bg-transparent text-display font-bold tracking-tight text-fg outline-none placeholder:text-fg-faint/60"
+            />
 
-        <button
-          type="button"
-          onClick={() => setPanel("settings")}
-          className="mb-8 flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-subtle pb-4 text-left text-caption text-fg-faint transition-colors outline-none hover:text-fg-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
-        >
-          <span className="font-mono">/posts/{post.slug || "未设置链接名"}</span>
-          {post.tags.length > 0 ? (
-            post.tags.map((tag) => <span key={tag}>#{tag}</span>)
-          ) : (
-            <span>添加标签…</span>
-          )}
-          {post.pinned && (
-            <span className="inline-flex items-center gap-1 text-fg-muted">
-              <Pin className="size-3" />
-              置顶
-            </span>
-          )}
-          {post.encryption && (
-            <span className="inline-flex items-center gap-1 text-warning-text">
-              <Lock className="size-3" />
-              {post.encryption.group}
-            </span>
-          )}
-        </button>
+            <button
+              type="button"
+              onClick={() => setPanel("settings")}
+              className="mb-8 flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-subtle pb-4 text-left text-caption text-fg-faint transition-colors outline-none hover:text-fg-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <span className="font-mono">/posts/{post.slug || "未设置链接名"}</span>
+              {post.tags.length > 0 ? (
+                post.tags.map((tag) => <span key={tag}>#{tag}</span>)
+              ) : (
+                <span>添加标签…</span>
+              )}
+              {post.pinned && (
+                <span className="inline-flex items-center gap-1 text-fg-muted">
+                  <Pin className="size-3" />
+                  置顶
+                </span>
+              )}
+              {post.encryption && (
+                <span className="inline-flex items-center gap-1 text-warning-text">
+                  <Lock className="size-3" />
+                  {post.encryption.group}
+                </span>
+              )}
+            </button>
 
-        <DocEditor
-          initialContent={detail.post.doc}
-          onChange={(doc: Doc) => edit({ doc })}
-          upload={(file) => uploadImage(file, secret.current)}
-          onError={(msg) => notify.error(msg)}
-          onUploadingChange={setUploading}
-        />
+            <DocEditor
+              initialContent={detail.post.doc}
+              onChange={(doc: Doc) => edit({ doc })}
+              upload={(file) => uploadImage(file, secret.current)}
+              onError={(msg) => notify.error(msg)}
+              onUploadingChange={setUploading}
+              onReady={setEditor}
+            />
+          </div>
+
+          <AnimatePresence>
+            {previewing && (
+              <motion.div
+                key="preview"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, transition: { duration: 0.1 } }}
+                transition={{ duration: 0.16 }}
+              >
+                <Preview title={post.title} doc={post.doc} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
-
-      <AnimatePresence>
-        {previewing && (
-          <motion.div
-            key="preview"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, transition: { duration: 0.1 } }}
-            transition={{ duration: 0.16 }}
-          >
-            <Preview title={post.title} doc={post.doc} />
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <SidePanel
         open={panel !== null}
