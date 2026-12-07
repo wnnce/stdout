@@ -5,16 +5,23 @@ Guidance for developing astro-blog. It applies to the whole repository unless a 
 
 ## What This Project Is
 
-A personal blog as a static site plus a private editor:
+A personal blog as a static site plus a private editor. This repository holds only the code; each
+blog's content lives in its own (usually private) content repository, which deploys itself with
+this repository's action (Design 05):
 
 - `apps/site`: Astro, builds static HTML from the JSON files in `content/`. Terminal-style themes
   (GitHub Light and One Dark Pro, following the system), bilingual interface (zh at `/`, en at `/en/`), Pagefind search,
   Giscus comments, posts encrypted at build time and decrypted in the browser.
 - `apps/studio`: the editor (Vite + React SPA, Hono API on Bun, one process). Login with GitHub
   for one account (`STUDIO_AUTH=github`, required when public) or none on a trusted network
-  (`STUDIO_AUTH=off`, development). Drafts in SQLite; publishing writes `content/` files as one git
-  commit through the GitHub API (or into a local directory).
-- `content/`: the blog's content. Only the studio writes here.
+  (`STUDIO_AUTH=off`, development). Drafts in SQLite (D1 on Workers); publishing writes `content/`
+  files as one git commit to the content repository through the GitHub API (or into a local
+  directory).
+- `content/`: a blog's content, at the root of its content repository (`CONTENT_ROOT`). Only the
+  studio writes there. Every file is optional: an empty repository builds.
+- `action.yml` + `deploy/`: the deploy action a content repository runs: it works out names and
+  addresses from the repository's secrets and variables, builds both apps, creates the Cloudflare
+  resources and deploys. This repository itself deploys nothing; it releases `vX.Y.Z` tags.
 
 It is a personal project. That shapes how changes should be made:
 
@@ -34,8 +41,8 @@ Where to start reading:
    working agreements, current state, open decisions, lessons learned). It may be stale; verify
    against the code, and keep it current.
 2. `docs/README.md`: the documentation map.
-3. `docs/designs/01-astro-blog/README.md` (the overall design), `docs/architecture/site.md` and
-   `docs/architecture/studio-server.md`.
+3. `docs/designs/01-astro-blog/README.md` (the overall design), `docs/architecture/site.md`,
+   `docs/architecture/studio-server.md` and `docs/architecture/deploy.md`.
 
 When code and a design disagree, the code wins; record the divergence in the design's
 implementation notes.
@@ -57,7 +64,9 @@ implementation notes.
 | `packages/content` | Schemas and paths for `content/`, loader (Node), stats for the heatmap |
 | `packages/crypto` | Locked posts: AES-GCM + PBKDF2, Web Crypto only (build and browser) |
 | `packages/styles` | Token contract (`theme.css`), `base.css`, `content.css`, `terminal.css` |
-| `test/` | Architecture, convention, content and i18n tests; checks on the built site (`test/build/`) |
+| `deploy/` | The deploy action's code (`action.yml` runs it): `settings` (the only reader of `process.env`), `plan` (pure: names, addresses, what is enabled), `cloudflare`, `wrangler` (generated configurations), `summary`, `main` |
+| `examples/` | `content/`: the sample content (tests, e2e, the default `CONTENT_ROOT`); `deploy.yml` and `dependabot.yml` for a content repository to copy |
+| `test/` | Architecture, convention, content and i18n tests; checks on the built site (`test/build/`), on the example content only (instances run no tests) |
 | `e2e/` | Browser tests of the reading site, driven through obscura over CDP |
 | `docs/` | Documentation (Chinese); see `docs/README.md` |
 | `.agents/skills/` | `blog-review`, `blog-testing`, `blog-docs`: how to review, test, and document |
@@ -65,7 +74,7 @@ implementation notes.
 Boundaries between packages and apps are enforced by `test/architecture.test.ts`; see its header.
 In short: browser code (site scripts, studio client, crypto) never uses Node or `process.env` and
 never imports the renderer's values; the site never imports React; the studio client and server
-meet only over HTTP.
+meet only over HTTP; `deploy/` imports no workspace package.
 
 ## Studio Server
 
@@ -75,7 +84,7 @@ one, never from a higher one; `test/layers.ts` enforces this, together with the 
 | # | Directory | What lives there |
 | --- | --- | --- |
 | 1 | `domain/` | `AppError`s and error codes, `Clock`, the post draft schema, publishing types (`COMMIT_PATTERN`, deploy states) |
-| 2 | `platform/` | Infrastructure: `config`, `Logger`, `db/` (Drizzle), `Drafts` (draft table, optimistic locking), `content/` (`ContentStore` with `GitHubStore` and `LocalStore`, `ContentIndex`, `readJson`, `jsonChange`), `media/s3` |
+| 2 | `platform/` | Infrastructure: `config`, `Logger`, `db/` (Drizzle), `Drafts` (draft table, optimistic locking), `content/` (`ContentStore` with `GitHubStore` and `LocalStore`, `FormatGuardedStore` around them, `ContentIndex`, `readJson`, `jsonChange`), `media/s3` |
 | 3 | `services/` | One service per area: `PostService`, `NoteService`, `AboutService`, `SettingsService`, `MediaService`, `PreviewService`, `StatusService`; shared by them: `ContentCatalog` (published summaries) and `ReferenceService` (post references) |
 | 4 | `http/` | `security.ts` (headers), `guard.ts` (Host, Origin, `X-Studio`), `session.ts` (login required), `rate-limit.ts`, `contracts/` (OpenAPI), `routes/`, `openapi.ts` (validation and error mapping, the contract document), `app.ts`, `spa.ts` |
 
@@ -177,6 +186,15 @@ Report which checks were done live and which were only covered by tests.
 - Encrypted posts need `ENCRYPTION_GROUPS` (`{"group": ["password"]}`, each password at least 12
   characters) at build time. Only the `dev` script sets `BLOG_DEV_PASSWORDS=1`, which falls back
   to `dev-password-only`.
+- Content repositories follow released versions, so content written by a newer version can meet
+  older code. Every schema change in `packages/content` needs a default for new fields, an
+  upgrade on read for structural changes, and a bump of `CONTENT_FORMAT` (older code then refuses
+  to build or publish newer content instead of dropping fields).
+- A setting has one name everywhere (GitHub secrets and variables, the Worker, `.env`). GitHub
+  refuses secret names starting with `GITHUB_`, hence `STUDIO_CONTENT_TOKEN` and
+  `STUDIO_OAUTH_CLIENT_*`.
+- Bun loads a `.env` only into its own process; the root `dev` and `studio` scripts pass
+  `--env-file=.env` so the filtered app scripts see the root `.env`.
 - Shared content styles reference `--tk-*` tokens, not Tailwind's `--color-*`: the latter resolve
   once at `:root`, so a theme scoped to an element (the studio preview) would not apply.
 - Documents sent to the studio API must be plain JSON: the editor emits `toPlainDoc(...)`.
@@ -220,7 +238,7 @@ bun run typecheck     # tsc + astro check
 bun test              # unit, convention and content tests
 bun run build         # site (with Pagefind) and studio; needs ENCRYPTION_GROUPS
 bun run test:dist     # checks on the built site
-bun run check         # all of the above, the same as CI
+bun run check         # all of the above, the same as CI (on examples/; CI also dry-runs the action)
 bun run e2e           # browser tests (obscura); not part of check
 ```
 
@@ -253,7 +271,8 @@ See `docs/README.md` for the map, the writing rules, and the sync rules, and use
 
 Use `label: title`: a short, imperative, lowercase title without a trailing period. Labels: `feat`,
 `fix`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, and `content` (commits the studio makes
-when publishing, and hand edits to `content/`).
+when publishing, in a content repository, and hand edits to `examples/content/` here). Release
+notes are built from `feat` and `fix` titles, so write those for the people running an instance.
 
 ```text
 feat: page the studio's note list by month

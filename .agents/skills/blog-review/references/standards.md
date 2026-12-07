@@ -166,8 +166,10 @@ Judge with the `blog-testing` skill. In short:
 
 ## 11. Content, security, and hygiene
 
-- **Content**: a change to a schema in `@blog/content` keeps every file in `content/` valid
-  (`test/content.test.ts`) and is reflected in the studio's forms and contracts.
+- **Content**: a change to a schema in `@blog/content` keeps every file in `examples/content/`
+  valid (`test/content.test.ts`), keeps older content readable, bumps `CONTENT_FORMAT`, and is
+  reflected in the studio's forms and contracts. Content repositories follow releases, so a
+  change that needs them to act is a major version.
 - **Encryption**: passwords live only in `ENCRYPTION_GROUPS`; nothing from a locked post (text,
   headings, search index, OG card) reaches the built site unencrypted.
 - **Studio**: no route bypasses the guard; untrusted input is not joined into file paths or git

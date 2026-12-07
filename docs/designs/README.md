@@ -22,6 +22,7 @@
 | 02 | [studio 服务端分层与 API 契约](02-studio-server-layering/README.md) | Implemented | 2026-12-06 |
 | 03 | [文章引用](03-post-references/README.md) | Implemented | 2026-12-06 |
 | 04 | [更轻的 GitHub 内容存储](04-lighter-github-store/README.md) | Implemented | 2026-12-06 |
+| 05 | [代码公开、内容私有，一个 workflow 文件拉起整套博客](05-public-code-private-content/README.md) | Implemented | 2026-12-07 |
 
 ## 架构决策记录（ADR）
 

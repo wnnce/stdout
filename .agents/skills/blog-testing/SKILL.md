@@ -79,12 +79,14 @@ Go through the list that matches the change:
   not-found cases with their error code.
 - **Studio HTTP**: the guard (Host, Origin, `X-Studio`); status codes (201 on create, 204 without a
   body); error codes; the contract regenerated.
-- **Content formats**: every file in `content/` still validates; the site build and the studio
-  accept and reject the same things.
+- **Content formats**: every file in `examples/content/` still validates, an empty content
+  directory still builds, and content in an older format still reads; the site build and the
+  studio accept and reject the same things.
 - **Rendering**: the HTML for the new node or mark, escaping of untrusted text, the plain-text and
   word-count output.
-- **Encryption and locked posts**: the right password opens, a wrong one does not; nothing locked
-  reaches the built site in plaintext (`site.check.ts`).
+- **Encryption and locked posts**: the right password opens, a wrong one does not (`e2e/`); a
+  locked page is marked `noindex`, stays out of search and backlinks (`site.check.ts`). A change
+  to what a locked page renders gets a targeted assertion on that page's HTML.
 - **Site pages and scripts**: both locales; reader-facing text in `i18n/zh.ts` and `en.ts`;
   browser behavior in `e2e/` only when it cannot be checked on the built HTML.
 - **Studio client**: pure logic (helpers in `lib/`) gets a unit test. There are no browser tests for

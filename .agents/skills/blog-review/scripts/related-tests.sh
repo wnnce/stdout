@@ -35,7 +35,7 @@ importers() { # importers <module name> <files...>: files importing a path that 
       *.test.ts)
         case "$file" in e2e/*) ;; *) echo "$file" ;; esac
         ;;
-      apps/*.ts | apps/*.tsx | apps/*.astro | packages/*.ts | test/*.ts)
+      apps/*.ts | apps/*.tsx | apps/*.astro | packages/*.ts | deploy/*.ts | test/*.ts)
         module=$(basename "${file%.*}")
         # shellcheck disable=SC2086
         importers "$module" $tests
@@ -47,7 +47,7 @@ importers() { # importers <module name> <files...>: files importing a path that 
         echo test/architecture.test.ts
         echo test/conventions.test.ts
         ;;
-      content/*)
+      examples/content/*)
         echo test/content.test.ts
         ;;
     esac

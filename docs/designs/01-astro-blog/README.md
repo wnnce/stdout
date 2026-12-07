@@ -496,3 +496,7 @@ bun run check        # 以上全部，再加构建产物检查；CI 跑的就是
 - **覆盖了 §10.3 的主题配置**：`site.json` 不再有 `themes`，"单一主题"和"读者可选"两种模式都去掉了，只保留亮暗自动（GitHub Light / One Dark Pro，读者可以手动切换）。studio 设置页的主题部分和 `GET /api/themes` 一起删除。
 - 两套主题的 token 取值从当时的 Shiki 主题里提取一次，固定写在 `@blog/document/themes`，颜色和之前完全一致。我们的代码不再依赖 `shiki`（Astro 自己处理 Markdown 时仍会用到它）。
 - 这样做是为了让 studio 能放进 Cloudflare Workers：从 `shiki` 根入口导入会带上全部语法和主题文件。
+
+### 15.13 代码和内容分仓（2026-12-07）
+
+- **覆盖了 §4"代码和内容放在同一个私有仓库"、§15.10 的阅读端部署方式，以及 `site.json` 里的 `url`**：本仓库只放代码，示例内容在 `examples/content/`；每个博客的内容放在自己的内容仓库里，由本仓库的部署 action 构建和部署两端；站点地址改由部署推导出的 `SITE_URL` 提供。见 [Design 05](../05-public-code-private-content/README.md) 和 [ADR-0002](../adrs/ADR-0002-public-code-private-content.md)。

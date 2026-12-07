@@ -10,5 +10,6 @@
 | --- | --- | --- |
 | [阅读端](site.md) | `apps/site/` | 构建流程、中英路由、加密和解锁、主题、构建时与浏览器之间的交接、开发服务器 |
 | [studio 服务端](studio-server.md) | `apps/studio/src/server/`, `apps/studio/src/client/api/` | 四层结构、草稿和发布的流程、API 契约、冲突检测 |
+| [部署 action](deploy.md) | `action.yml`, `deploy/`, `.github/workflows/` | 内容仓库怎样拉起整套博客：配置推导、构建、Cloudflare 资源、运行摘要、发布流程 |
 
 `packages/` 和内容格式目前仍以 [Design 01](../designs/01-astro-blog/README.md) 及其 §15 实现备注为准。改动到这些部分时，按模板补写对应的架构文档。

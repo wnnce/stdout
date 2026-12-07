@@ -27,7 +27,7 @@
 
 | 文档 | 说明 |
 | --- | --- |
-| [README](../README.md) | 本地运行、部署 studio、发布和构建 |
+| [README](../README.md) | 部署一个实例（内容仓库）、本地开发、发布新版本 |
 | [AGENTS.md](../AGENTS.md) | 开发规范：目录结构、分层、代码风格、测试、提交 |
 | [Design 01](designs/01-astro-blog/README.md) | 整体设计：需求、架构、内容格式、加密、阅读端、studio |
 
@@ -37,6 +37,7 @@
 | --- | --- | --- |
 | [阅读端](architecture/site.md) | `apps/site/` | 构建流程、中英路由、加密和解锁、主题、构建时与浏览器之间的交接 |
 | [studio 服务端](architecture/studio-server.md) | `apps/studio/src/server/` | 四层结构、草稿和发布的流程、API 契约、冲突检测 |
+| [部署 action](architecture/deploy.md) | `action.yml`, `deploy/` | 内容仓库怎样拉起整套博客：配置推导、构建、Cloudflare 资源、运行摘要、发布流程 |
 
 ## 参考文档
 

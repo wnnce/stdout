@@ -97,7 +97,7 @@ sequenceDiagram
   - 会话 cookie 用 `Strict`：所有 API 都只由 studio 自己的页面调用，不需要跨站。
   - `STUDIO_PUBLIC_URL` 是 https 时，两个 cookie 都加上 `Secure`。
 - **限速**：登录和回调两个接口合计每分钟最多 30 次，超出返回 429。
-- **`STUDIO_AUTH=off`**：不登录，启动日志打一条警告，界面顶部一直显示提示。生产模式必须显式写明这一项，否则拒绝启动；`dev` 脚本里默认是 off。
+- **`STUDIO_AUTH=off`**：不登录，启动日志打一条警告，界面顶部一直显示提示。生产模式必须显式写明这一项，否则拒绝启动；`dev` 脚本里默认是 off。Workers 入口只接受 `github`：Worker 总在公网上。
 
 ### 3.2 关键分支
 
@@ -105,6 +105,9 @@ sequenceDiagram
 - **撤回发布**：删除文件后把草稿的 `baseSha` 设为 null，下次发布会重新创建文件。
 - **恢复旧版本**：把旧版本放进草稿。已有草稿的保留原来的 `baseSha`，没有草稿的用当前文件的 sha。
 - **随记**：没有草稿，每次修改直接是一次 commit。列表按月份从新到旧读取，读满一页就停下。
+- **站点设置不存在**（新的空实例）：`GET /api/site` 返回默认值和 `sha: null`，第一次保存时创建 `site.json`。
+- **内容格式**（Design 05 §3.5）：`compose.ts` 把内容存储包在 `FormatGuardedStore` 里，每次写入前先读 `content/format.json`（不存在算 0）。比代码的 `CONTENT_FORMAT` 新：拒绝写入，返回 409 `content_format_too_new`，因为旧代码保存时会丢掉它不认识的字段；比代码旧：先单独提交一次，把格式记成当前值。读取不受影响。
+- **预览里的文章链接**指向线上站点，地址来自 `SITE_URL`（部署 action 设置）。
 - **文章引用**（Design 03）：
   - 编辑器输入 `[[` 时调用 `GET /api/post-refs/search`，只能搜到已发布的文章；节点视图通过 `GET /api/post-refs?ids=` 批量取得标题。
   - 发布文章、发布关于页、创建或修改随记之前，都要经过 `ReferenceService.assertPublished`：引用未发布的文章会返回 400 `unpublished_reference`（文章引用自己是允许的）。
@@ -138,7 +141,7 @@ sequenceDiagram
 
 - **GitHub 的请求量**（Design 04）：
   - 每次读取只发 1 次请求，并且都带上 ETag 做条件请求。内容没变时 GitHub 返回 304（不计入速率限制），直接用缓存的结果；缓存最多保留 500 条，超出时淘汰最久没用的。
-  - 一次预览 2 次请求（读站点设置、列文章），一次发布最多 4 次。冷启动时，还没进入摘要缓存的文件，每个要多读 1 次。
+  - 一次预览 1 次请求（列文章），一次发布最多 4 次（其中 1 次是检查 `content/format.json`）。冷启动时，还没进入摘要缓存的文件，每个要多读 1 次。
   - 这些数字由 `github-requests.test.ts` 用假的 GitHub 守着，请求变多测试就会失败。
 - **已知限制**：列目录用的是整个仓库的递归文件树，树过大（GitHub 会截断）时会直接报错。
 - **相关设计**：[Design 01 §11 和 §15.4](../designs/01-astro-blog/README.md)、[Design 02](../designs/02-studio-server-layering/README.md)、[Design 04](../designs/04-lighter-github-store/README.md)

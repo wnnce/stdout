@@ -97,7 +97,7 @@ The verdict is exactly one of three values. Check them in this order:
    when:
    - the intent is unclear, or the change contradicts the request or its design document;
    - the change makes a decision the author should take: a new architectural direction, a change
-     to the content format in `content/`, a change to how locked posts are encrypted or how the
+     to the content format (`packages/content`, `CONTENT_FORMAT`), a change to how locked posts are encrypted or how the
      studio is protected, a new dependency of real weight;
    - you suspect a P1 but cannot confirm or rule it out;
    - correctness depends on something you could not check: a required check could not run, or

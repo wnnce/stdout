@@ -4,10 +4,10 @@
 | --- | --- |
 | **状态** | `Stable` |
 | **对应源码** | `apps/site/`, `packages/document/`, `packages/content/`, `packages/crypto/` |
-| **最后更新** | `2026-12-06` |
+| **最后更新** | `2026-12-07` |
 | **相关文档** | [Design 01](../designs/01-astro-blog/README.md) · [前端速查](../references/frontend.md) |
 
-> 阅读端是 Astro 构建的纯静态站点。构建时从 `content/` 读取 JSON，渲染出中英两套页面、RSS、站点地图和 OG 分享图，再由 Pagefind 生成搜索索引。加密文章在构建时整体加密，读者在浏览器里输入密码后解密显示。页面不用 React，交互由 `src/scripts/` 里的原生 TypeScript 小脚本完成。
+> 阅读端是 Astro 构建的纯静态站点。构建时从内容仓库的 `content/`（`CONTENT_ROOT`，默认是本仓库的 `examples/`）读取 JSON，渲染出中英两套页面、RSS、站点地图和 OG 分享图，再由 Pagefind 生成搜索索引。加密文章在构建时整体加密，读者在浏览器里输入密码后解密显示。页面不用 React，交互由 `src/scripts/` 里的原生 TypeScript 小脚本完成。
 
 ## 1. 职责与边界
 
@@ -17,6 +17,7 @@
   - 文档渲染：由 `@blog/document` 负责（speed-highlight、KaTeX、beautiful-mermaid）。
   - 加密算法：由 `@blog/crypto` 负责。
   - 写内容：只有 studio 会写 `content/`。
+  - 部署：由部署 action 负责，见[部署 action](deploy.md)。
 - **依赖方向**：
   - 页面引用组件和 `lib/`。
   - `lib/` 是构建时代码，可以用 Node。
@@ -35,7 +36,7 @@
 
 | 概念 | 说明 | 位置 | 维护方 |
 | --- | --- | --- | --- |
-| 站点环境 | `CONTENT_ROOT`、`ENCRYPTION_GROUPS`、`BLOG_DEV_PASSWORDS`、`HOST`、`PORT`、`ALLOWED_HOSTS`，用 zod 校验 | 进程环境变量 | `lib/env.ts` 的 `siteEnv()`；其他代码不读 `process.env` |
+| 站点环境 | `CONTENT_ROOT`（相对路径从仓库根目录算起，默认 `examples`）、`SITE_URL`（站点地址，默认 `http://localhost:4321`）、`ENCRYPTION_GROUPS`、`BLOG_DEV_PASSWORDS`、`HOST`、`PORT`、`ALLOWED_HOSTS`、`OG_CACHE_DIR`，用 zod 校验 | 进程环境变量 | `lib/env.ts` 的 `siteEnv()`；其他代码不读 `process.env` |
 | 内容 | 校验过的站点设置、文章、随记、友链、公告 | 构建进程内的缓存 | `lib/content.ts` 的 `getContent()` |
 | 交接数据 | 构建时生成、交给浏览器脚本的数据：加密文章解密后的内容 `LockedBody`、主题配置 `ThemeConfig` | 密文和 `window.__theme` | 类型统一定义在 `scripts/contracts.ts`，两边都从这里引用 |
 | 组密钥 | 由组密码经 PBKDF2 派生。salt 由站点地址和组名算出，同一组的所有文章共用 | 浏览器 `localStorage` 的 `blog-key:<组>` | `scripts/unlock.ts` |
@@ -56,7 +57,7 @@ flowchart LR
 
 ### 3.1 主流程
 
-1. `astro build` 读取 `siteEnv()`：`astro.config.ts` 从这里拿内容目录，并用 `siteSchema` 校验 `site.json`，从中取出站点地址。
+1. `astro build` 读取 `siteEnv()`：`astro.config.ts` 从这里拿内容目录和站点地址（`SITE_URL`）。canonical、hreflang、站点地图、RSS、robots.txt 和加密组的盐都用这个地址；它是部署信息，不在 `site.json` 里。内容的每个文件都可以不存在，缺了就取默认值，所以空的内容仓库也能构建；`content/format.json` 记录的格式比代码新时，构建直接失败（Design 05 §3.5）。
 2. 每个页面的 `getStaticPaths` 对 `LOCALES` 的每种语言各生成一份。文案由 `translator(locale)` 提供。
 3. 文章正文由 `render()` 渲染，按"版本、语言、代码主题"缓存。代码块上的复制按钮、图表的查看源码等文案按语言填入。
 4. 目录由 `lib/toc.ts` 的 `tocHtml()` 生成。普通文章通过 `Toc.astro` 输出这段 HTML；加密文章把它放进密文。
@@ -86,7 +87,7 @@ OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。�
 1. 构建时，`lock()` 把 `LockedBody`（正文 HTML、目录 HTML、字数、阅读时间）序列化后加密：
    - 每篇文章有一个随机的内容密钥。
    - 组里的每个密码各派生一个组密钥，各自包装一份内容密钥。
-2. 页面只包含密文、组的提示语和解锁表单。描述用组的提示语，不用摘要；不显示评论；标记为 `noindex`。`test/build/site.check.ts` 检查构建产物里没有泄露任何明文。
+2. 页面只包含密文、组的提示语和解锁表单。描述用组的提示语，不用摘要；不显示评论；标记为 `noindex`。`test/build/site.check.ts` 检查加密文章的页面带有 `data-locked` 和 `noindex`、不进搜索索引，也不出现在反向链接里；e2e 检查正确的密码能解锁、错误的不能。
 3. 在浏览器里，`unlock.ts` 先尝试已经记住的组密钥，失败再等读者输入密码。解开后插入正文和目录，再对正文执行代码块和缩放的增强，并启用目录跟随滚动。
 4. 密码只来自 `ENCRYPTION_GROUPS`，每个至少 12 个字符，否则构建失败。只有 `dev` 脚本会设置 `BLOG_DEV_PASSWORDS=1`，这时没有配置密码的组会退回到 `dev-password-only`。
 
@@ -120,11 +121,11 @@ OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。�
 
 ### 3.6 部署
 
-- 阅读端部署为 Cloudflare 上一个只托管静态文件的 Worker（`wrangler.jsonc`）：
+- 阅读端部署为 Cloudflare 上一个只托管静态文件的 Worker，配置由部署 action 在部署时生成（`deploy/src/wrangler.ts`）：
   - 找不到的路径返回站点自己的 `404.html`，状态码 404。
   - `html_handling` 设为 `drop-trailing-slash`：`/posts/x` 直接返回 `posts/x/index.html`，`/posts/x/` 重定向到 `/posts/x`，跟 canonical 地址保持一致。
   - `public/_headers` 让带内容哈希的 `/_astro/*` 文件长期缓存。
-- CI（`.github/workflows/ci.yml`）在 `main` 上，只在阅读端会受影响的文件改动时才部署，部署的是同一次运行里通过了 `bun run check` 的那份 `dist/`。部署任务一次只跑一个，按 push 的顺序执行。
+- 部署在内容仓库的 Actions 里运行，先用同一份内容跑 `test:dist`，通过后才部署，见[部署 action](deploy.md)。本仓库的 CI 只做检查。
 
 ## 4. 关键约束
 
