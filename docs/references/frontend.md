@@ -29,7 +29,7 @@
 ## 组件
 
 - 阅读端：Astro 组件，不用 React；交互写成 `src/scripts/` 里的原生 TS。浮层用原生 `<dialog>`。
-- studio：`components/ui/` 里有 `Button`、`IconButton`、`Input`、`Textarea`、`Badge`、`Popover`、`Menu`，基于 Radix。
+- studio：`components/ui/` 里有 `Button`、`IconButton`、`Input`、`Textarea`、`Badge`、`Popover`、`Menu`、`Select`、`Switch`、`SidePanel`、`ConfirmDialog`（命令式 `confirm`）和 `Toast`（命令式 `notify`），基于 Radix 和 Motion。
 
 ## 文案
 

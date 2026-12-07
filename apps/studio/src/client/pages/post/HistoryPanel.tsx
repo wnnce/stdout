@@ -7,6 +7,8 @@ import { ErrorState } from "@/components/ErrorState";
 import { ListSkeleton } from "@/components/Skeleton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { confirm } from "@/components/ui/ConfirmDialog";
+import { notify } from "@/components/ui/Toast";
 import { formatTime } from "@/lib/date";
 import { listItemMotion } from "@/lib/motion";
 
@@ -24,14 +26,15 @@ export function HistoryPanel({
   const restore = useMutation({
     mutationFn: (commit: string) =>
       unwrap(api.POST("/api/posts/{id}/restore", { params: { path: { id } }, body: { commit } })),
-    onSuccess: onRestored,
+    onSuccess: () => {
+      notify.success("已恢复该版本到草稿");
+      onRestored();
+    },
+    onError: (error) => notify.error(errorMessage(error)),
   });
 
   return (
     <div className="p-4">
-      {restore.isError && (
-        <p className="mb-3 text-small text-danger-text">{errorMessage(restore.error)}</p>
-      )}
       {!canRestore && <p className="mb-3 text-caption text-fg-faint">草稿保存后才能恢复历史版本</p>}
       {query.isPending ? (
         <ListSkeleton rows={4} />
@@ -58,9 +61,13 @@ export function HistoryPanel({
                       loading={restore.isPending && restore.variables === revision.commit}
                       disabled={!canRestore || restore.isPending}
                       onClick={() => {
-                        if (window.confirm("用这个版本替换当前草稿？发布前不会影响网站。")) {
-                          restore.mutate(revision.commit);
-                        }
+                        void confirm({
+                          title: "恢复这个历史版本？",
+                          description: "将用这个版本替换当前草稿，发布前不会影响线上网站。",
+                          confirmLabel: "恢复到草稿",
+                        }).then((ok) => {
+                          if (ok) restore.mutate(revision.commit);
+                        });
                       }}
                     >
                       恢复

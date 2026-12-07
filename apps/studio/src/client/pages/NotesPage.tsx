@@ -16,7 +16,9 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageContainer, PageHeader } from "@/components/PageLayout";
 import { ListSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
+import { confirm } from "@/components/ui/ConfirmDialog";
 import { IconButton } from "@/components/ui/IconButton";
+import { notify } from "@/components/ui/Toast";
 import { DocEditor } from "@/editor/Editor";
 import { formatTime } from "@/lib/date";
 import { listItemMotion } from "@/lib/motion";
@@ -49,6 +51,7 @@ export function NotesPage() {
           onSubmit={async (doc, tags) => {
             await unwrap(api.POST("/api/notes", { body: { doc, tags } }));
             setComposer((c) => c + 1);
+            notify.success("随记已发布");
             void queryClient.invalidateQueries({ queryKey: keys.status });
             await queryClient.invalidateQueries({ queryKey: keys.noteLists });
           }}
@@ -63,7 +66,6 @@ function NoteList() {
   const queryClient = useQueryClient();
   const query = useInfiniteQuery(noteListQuery);
   const [editing, setEditing] = useState<Note | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const loadMore = () => {
     if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
   };
@@ -85,7 +87,8 @@ function NoteList() {
           },
       );
     },
-    onError: (error) => setProblem(errorMessage(error)),
+    onSuccess: () => notify.success("随记已删除"),
+    onError: (error) => notify.error(errorMessage(error)),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: keys.notes });
       void queryClient.invalidateQueries({ queryKey: keys.status });
@@ -96,7 +99,7 @@ function NoteList() {
     try {
       setEditing(await queryClient.fetchQuery(noteQuery(id)));
     } catch (error) {
-      setProblem(errorMessage(error));
+      notify.error(errorMessage(error));
     }
   }
 
@@ -107,7 +110,6 @@ function NoteList() {
   const notes = [...new Map(query.data.pages.flatMap((p) => p.items).map((n) => [n.id, n]))];
   return (
     <>
-      {problem && <p className="mt-4 text-small text-danger-text">{problem}</p>}
       {notes.length > 0 ? (
         <ol className="mt-8 divide-y divide-border-subtle border-t border-border-subtle">
           <AnimatePresence initial={false}>
@@ -128,6 +130,7 @@ function NoteList() {
                           }),
                         );
                         setEditing(null);
+                        notify.success("随记已更新");
                         void queryClient.invalidateQueries({ queryKey: keys.status });
                         await queryClient.invalidateQueries({ queryKey: keys.notes });
                       }}
@@ -151,7 +154,14 @@ function NoteList() {
                             label="删除"
                             icon={<Trash2 />}
                             onClick={() => {
-                              if (window.confirm("删除这条随记？")) remove.mutate(id);
+                              void confirm({
+                                title: "删除这条随记？",
+                                description: "删除后会从站点随记流中移除。",
+                                confirmLabel: "删除",
+                                tone: "danger",
+                              }).then((ok) => {
+                                if (ok) remove.mutate(id);
+                              });
                             }}
                           />
                         </span>
@@ -208,16 +218,14 @@ function NoteComposer({
   const [doc, setDoc] = useState<Doc>(initial?.doc ?? EMPTY_DOC);
   const [tags, setTags] = useState(initial?.tags.join(" ") ?? "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const empty = plainText(doc).trim() === "" && !JSON.stringify(doc).includes('"image"');
 
   async function submit() {
     setBusy(true);
-    setError(null);
     try {
       await onSubmit(doc, splitTags(tags));
     } catch (e) {
-      setError(errorMessage(e));
+      notify.error(errorMessage(e));
       setBusy(false);
     }
   }
@@ -229,7 +237,7 @@ function NoteComposer({
           initialContent={initial?.doc ?? EMPTY_DOC}
           onChange={setDoc}
           upload={(file) => uploadImage(file)}
-          onError={setError}
+          onError={(msg) => notify.error(msg)}
           compact
           placeholder="记录此刻的想法…"
           className="min-h-24 text-prose-sm"
@@ -246,7 +254,6 @@ function NoteComposer({
             className="w-full min-w-28 bg-transparent text-small text-fg outline-none placeholder:text-fg-faint"
           />
         </label>
-        {error && <span className="truncate text-caption text-danger-text">{error}</span>}
         <span className="ml-auto flex items-center gap-1.5">
           {onCancel && (
             <Button size="sm" variant="ghost" onClick={onCancel}>

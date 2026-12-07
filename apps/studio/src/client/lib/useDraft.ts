@@ -1,6 +1,8 @@
 import { useBlocker } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ApiError, errorMessage } from "@/api/client";
+import { confirm } from "@/components/ui/ConfirmDialog";
+import { notify } from "@/components/ui/Toast";
 
 const AUTOSAVE_DELAY_MS = 800;
 
@@ -46,7 +48,9 @@ export function useDraft<T>(
         setProblem(null);
       } catch (error) {
         const conflict = error instanceof ApiError && error.status === 409;
-        setProblem({ version: target, message: errorMessage(error), conflict });
+        const message = errorMessage(error);
+        setProblem({ version: target, message, conflict });
+        if (conflict) notify.warn(message);
       } finally {
         setSaving(false);
       }
@@ -56,7 +60,13 @@ export function useDraft<T>(
 
   // Leaving with edits not yet on the server (in the studio or the browser) asks first.
   useBlocker({
-    shouldBlockFn: () => !window.confirm("还有修改没保存，离开会丢失。确定离开？"),
+    shouldBlockFn: async () =>
+      !(await confirm({
+        title: "还有未保存的修改",
+        description: "离开后未保存的修改会丢失，确定要离开吗？",
+        confirmLabel: "离开",
+        tone: "danger",
+      })),
     enableBeforeUnload: () => dirty,
     disabled: !dirty,
   });

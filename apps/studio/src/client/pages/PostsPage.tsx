@@ -16,9 +16,11 @@ import { PageContainer, PageHeader } from "@/components/PageLayout";
 import { PostStatusBadge } from "@/components/PostStatusBadge";
 import { ListSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
+import { confirm } from "@/components/ui/ConfirmDialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/Menu";
+import { notify } from "@/components/ui/Toast";
 import { backlinkWarning } from "@/lib/backlinks";
 import { cn } from "@/lib/cn";
 import { formatTime } from "@/lib/date";
@@ -66,6 +68,7 @@ export function PostsPage() {
       void queryClient.invalidateQueries({ queryKey: keys.postLists });
       void navigate({ to: "/posts/$id", params: { id } });
     },
+    onError: (error) => notify.error(errorMessage(error)),
   });
 
   return (
@@ -110,9 +113,6 @@ export function PostsPage() {
         </div>
       </div>
 
-      {create.isError && (
-        <p className="mb-4 text-small text-danger-text">{errorMessage(create.error)}</p>
-      )}
       <PostList q={q} status={status} />
     </PageContainer>
   );
@@ -270,7 +270,8 @@ function PostRow({ post }: { post: PostSummary }) {
           },
       );
     },
-    onError: (error) => window.alert(errorMessage(error)),
+    onSuccess: () => notify.success("文章已删除"),
+    onError: (error) => notify.error(errorMessage(error)),
     onSettled: () => {
       forgetReferences();
       void queryClient.invalidateQueries({ queryKey: keys.posts });
@@ -280,8 +281,13 @@ function PostRow({ post }: { post: PostSummary }) {
 
   async function confirmRemove() {
     const warning = await backlinkWarning(post.id);
-    const message = `删除《${post.title || "无标题"}》？已发布的版本会从网站上移除，git 历史里仍然保留。${warning}`;
-    if (window.confirm(message)) remove.mutate();
+    const ok = await confirm({
+      title: `删除《${post.title || "无标题"}》？`,
+      description: `已发布的版本会从网站上移除，git 历史里仍然保留。${warning}`,
+      confirmLabel: "删除文章",
+      tone: "danger",
+    });
+    if (ok) remove.mutate();
   }
 
   const hasMeta = Boolean(post.slug) || post.tags.length > 0;

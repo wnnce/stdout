@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { SidePanel } from "@/components/ui/SidePanel";
+import { notify } from "@/components/ui/Toast";
 import { DocEditor } from "@/editor/Editor";
 import { cn } from "@/lib/cn";
 import { forgetReferences } from "@/lib/references";
@@ -67,7 +68,6 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
     window.matchMedia(WIDE_QUERY).matches ? "settings" : null,
   );
   const [previewing, setPreviewing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const draft = useDraft<PostDraft>(detail.post, detail.draftUpdatedAt, async (post, expected) => {
     const { updatedAt } = await unwrap(
@@ -90,17 +90,16 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
     onSuccess: () => {
       setStatus("published");
       setMessage("");
-      setNotice("已发布，网站会在构建完成后更新");
+      notify.success("已发布，网站会在构建完成后更新");
       forgetReferences();
       void queryClient.invalidateQueries({ queryKey: keys.posts });
       void queryClient.invalidateQueries({ queryKey: keys.status });
     },
-    onError: (error) => setNotice(errorMessage(error)),
+    onError: (error) => notify.error(errorMessage(error)),
   });
 
   function edit(patch: Partial<PostDraft>) {
     draft.update((current) => ({ ...current, ...patch }));
-    setNotice(null);
     if (status === "published") setStatus("changed");
   }
 
@@ -126,7 +125,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
             draft.problem ? "text-danger-text" : "text-fg-faint",
           )}
         >
-          {notice ?? draft.status}
+          {draft.status}
         </span>
 
         <div className="ml-auto flex items-center gap-1">
@@ -231,7 +230,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
           initialContent={detail.post.doc}
           onChange={(doc: Doc) => edit({ doc })}
           upload={(file) => uploadImage(file, secret.current)}
-          onError={setNotice}
+          onError={(msg) => notify.error(msg)}
         />
       </div>
 
@@ -255,13 +254,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
         onClose={() => setPanel(null)}
       >
         {panel === "settings" ? (
-          <PostSettings
-            post={post}
-            status={status}
-            onChange={edit}
-            onReload={onReload}
-            onNotice={setNotice}
-          />
+          <PostSettings post={post} status={status} onChange={edit} onReload={onReload} />
         ) : panel === "history" ? (
           <HistoryPanel id={id} canRestore={draft.settled} onRestored={onReload} />
         ) : null}

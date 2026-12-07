@@ -7,9 +7,11 @@ import { fileQuery, keys } from "@/api/queries";
 import type { PostDraft, PostStatus } from "@/api/types";
 import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/Button";
+import { confirm } from "@/components/ui/ConfirmDialog";
 import { Input, Textarea } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { SwitchRow } from "@/components/ui/Switch";
+import { notify } from "@/components/ui/Toast";
 import { backlinkWarning } from "@/lib/backlinks";
 import { toDateTimeLocal } from "@/lib/date";
 import { forgetReferences } from "@/lib/references";
@@ -34,14 +36,12 @@ export function PostSettings({
   status,
   onChange,
   onReload,
-  onNotice,
 }: {
   post: PostDraft;
   status: PostStatus;
   onChange: (patch: Partial<PostDraft>) => void;
   /** After a discard or unpublish: the editor reads the post again. */
   onReload: () => void;
-  onNotice: (message: string) => void;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -50,7 +50,7 @@ export function PostSettings({
   // Discard, unpublish and delete: each changes what is published, so listings refresh after.
   const action = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
-    onError: (error) => onNotice(errorMessage(error)),
+    onError: (error) => notify.error(errorMessage(error)),
     onSettled: () => {
       forgetReferences();
       void queryClient.invalidateQueries({ queryKey: keys.posts });
@@ -164,9 +164,21 @@ export function PostSettings({
               className="w-full"
               size="sm"
               disabled={busy}
-              onClick={() => {
-                if (window.confirm("丢弃未发布的修改，回到线上版本？")) {
-                  run(() => unwrap(api.DELETE("/api/posts/{id}/draft", path(post.id))), onReload);
+              onClick={async () => {
+                const ok = await confirm({
+                  title: "丢弃未发布的修改？",
+                  description: "草稿将恢复到当前线上版本，未发布的改动无法找回。",
+                  confirmLabel: "丢弃修改",
+                  tone: "danger",
+                });
+                if (ok) {
+                  run(
+                    () => unwrap(api.DELETE("/api/posts/{id}/draft", path(post.id))),
+                    () => {
+                      notify.info("已恢复到线上版本");
+                      onReload();
+                    },
+                  );
                 }
               }}
             >
@@ -180,8 +192,20 @@ export function PostSettings({
               disabled={busy}
               onClick={async () => {
                 const warning = await backlinkWarning(post.id);
-                if (window.confirm(`撤回发布？文章会从网站上移除，内容保留为草稿。${warning}`)) {
-                  run(() => unwrap(api.POST("/api/posts/{id}/unpublish", path(post.id))), onReload);
+                const ok = await confirm({
+                  title: "撤回发布？",
+                  description: `文章会从网站上移除，内容保留为草稿。${warning}`,
+                  confirmLabel: "撤回发布",
+                  tone: "danger",
+                });
+                if (ok) {
+                  run(
+                    () => unwrap(api.POST("/api/posts/{id}/unpublish", path(post.id))),
+                    () => {
+                      notify.success("已撤回发布，内容已保留为草稿");
+                      onReload();
+                    },
+                  );
                 }
               }}
             >
@@ -195,14 +219,19 @@ export function PostSettings({
             disabled={busy}
             onClick={async () => {
               const warning = await backlinkWarning(post.id);
-              if (
-                window.confirm(
-                  `删除这篇文章？已发布的版本会从网站上移除，git 历史里仍然保留。${warning}`,
-                )
-              ) {
+              const ok = await confirm({
+                title: "删除这篇文章？",
+                description: `已发布的版本会从网站上移除，git 历史里仍然保留。${warning}`,
+                confirmLabel: "删除文章",
+                tone: "danger",
+              });
+              if (ok) {
                 run(
                   () => unwrap(api.DELETE("/api/posts/{id}", path(post.id))),
-                  () => void navigate({ to: "/" }),
+                  () => {
+                    notify.success("文章已删除");
+                    void navigate({ to: "/" });
+                  },
                 );
               }
             }}

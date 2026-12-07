@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { PageContainer, PageHeader } from "@/components/PageLayout";
 import { DocumentSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
+import { notify } from "@/components/ui/Toast";
 import { DocEditor } from "@/editor/Editor";
 import { cn } from "@/lib/cn";
 import { uploadImage } from "@/lib/upload";
@@ -39,7 +40,6 @@ export function AboutPage() {
 
 function AboutEditor({ about }: { about: About }) {
   const queryClient = useQueryClient();
-  const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(about.draftUpdatedAt !== null);
   const draft = useDraft<Doc>(about.doc, about.draftUpdatedAt, async (doc, expected) => {
     const { updatedAt } = await unwrap(
@@ -51,13 +51,11 @@ function AboutEditor({ about }: { about: About }) {
     mutationFn: () => unwrap(api.POST("/api/about/publish")),
     onSuccess: () => {
       setPending(false);
-      setNotice("已发布");
+      notify.success("关于页已发布");
       void queryClient.invalidateQueries({ queryKey: keys.status });
     },
-    onError: (error) => setNotice(errorMessage(error)),
+    onError: (error) => notify.error(errorMessage(error)),
   });
-
-  const statusText = notice ?? draft.status;
 
   return (
     <PageContainer>
@@ -65,7 +63,7 @@ function AboutEditor({ about }: { about: About }) {
         title="关于页"
         description={
           <span className={cn(draft.problem ? "text-danger-text" : "text-fg-muted")}>
-            {statusText || "展示在站点 /about 页面，修改会自动保存草稿。"}
+            {draft.status || "展示在站点 /about 页面，修改会自动保存草稿。"}
           </span>
         }
         actions={
@@ -86,10 +84,9 @@ function AboutEditor({ about }: { about: About }) {
           onChange={(doc) => {
             draft.update(doc);
             setPending(true);
-            setNotice(null);
           }}
           upload={(file) => uploadImage(file)}
-          onError={setNotice}
+          onError={(msg) => notify.error(msg)}
         />
       </div>
     </PageContainer>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { errorMessage } from "@/api/client";
 import type { ContentFile } from "@/api/files";
 import { fileQuery, keys } from "@/api/queries";
+import { notify } from "@/components/ui/Toast";
 
 /**
  * A whole content file edited as a form (site.json, links.json, notices.json), starting from
@@ -21,7 +22,9 @@ export function useFileForm<T>(file: ContentFile<T>, loaded: { data: T; sha: str
       setSavedData(next);
       queryClient.setQueryData(fileQuery(file).queryKey, { data: next, sha: saved.sha });
       void queryClient.invalidateQueries({ queryKey: keys.status });
+      notify.success("已保存并发布");
     },
+    onError: (error) => notify.error(errorMessage(error)),
   });
   const dirty = JSON.stringify(data) !== JSON.stringify(savedData);
   const message = mutation.isError

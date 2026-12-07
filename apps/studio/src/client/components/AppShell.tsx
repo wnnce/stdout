@@ -30,6 +30,7 @@ import { useState } from "react";
 import { errorMessage } from "@/api/client";
 import { keys, sessionQuery, statusQuery } from "@/api/queries";
 import type { StudioStatus } from "@/api/types";
+import { confirm } from "@/components/ui/ConfirmDialog";
 import {
   Menu,
   MenuContent,
@@ -38,6 +39,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/Menu";
+import { notify } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
 import { logout } from "@/lib/session";
 import { type ThemeChoice, useTheme } from "@/lib/theme";
@@ -394,7 +396,7 @@ function AccountMenu({
   const authOff = session?.mode === "off";
   const deploy = deployOf(status);
   const run = (everywhere: boolean) =>
-    logout(everywhere).catch((error) => window.alert(errorMessage(error)));
+    logout(everywhere).catch((error) => notify.error(errorMessage(error)));
 
   const subtitle = deploy
     ? `网站${deploy.text}`
@@ -506,7 +508,14 @@ function AccountMenu({
             <MenuItem
               danger
               onSelect={() => {
-                if (window.confirm("让所有设备上的登录都失效？")) void run(true);
+                void confirm({
+                  title: "让所有设备上的登录都失效？",
+                  description: "当前及其他已登录设备都会退出登录。",
+                  confirmLabel: "全部退出",
+                  tone: "danger",
+                }).then((ok) => {
+                  if (ok) void run(true);
+                });
               }}
             >
               所有设备退出
