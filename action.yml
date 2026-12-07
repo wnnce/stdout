@@ -9,14 +9,15 @@
 # The whole caller is examples/deploy.yml. Being a composite action, it runs with this
 # repository's code at the referenced version in github.action_path: code and deploy logic are
 # always the same version. What to set is in README.md; every run's summary says what is missing.
+# Expressions are evaluated even in input descriptions, so those never contain ${{ }}.
 name: Deploy the blog
 description: Build the reading site and the studio from this repository's content and deploy them to Cloudflare.
 inputs:
   secrets:
-    description: The calling repository's secrets, as `${{ toJSON(secrets) }}`. Unknown names are ignored.
+    description: The calling repository's secrets, as toJSON(secrets) in an expression. Unknown names are ignored.
     required: true
   vars:
-    description: The calling repository's variables, as `${{ toJSON(vars) }}`.
+    description: The calling repository's variables, as toJSON(vars) in an expression.
     required: false
     default: "{}"
   checkout:
