@@ -12,6 +12,15 @@ export function isBlockColor(value: unknown): value is BlockColor {
 
 export const DEFAULT_CALLOUT = { color: "blue" as BlockColor, emoji: "💡" };
 
+/** Valid percentage range for a resized image; 100% (full width) is stored as unset. */
+export const IMAGE_SIZE_MIN = 15;
+export const IMAGE_SIZE_MAX = 100;
+
+export function parseImageSize(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= IMAGE_SIZE_MIN && n < IMAGE_SIZE_MAX ? n : null;
+}
+
 /** Languages offered in the code block picker; anything else renders as plain text. */
 export const CODE_LANGUAGES = [
   "plaintext",

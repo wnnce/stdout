@@ -144,6 +144,20 @@ describe("renderDocument", () => {
     expect(await html({ type: "image", attrs: { src: "data:text/html,x" } })).toBe("");
     expect(
       await html({
+        type: "image",
+        attrs: { src: "https://cdn.test/a.webp", size: 65 },
+      }),
+    ).toBe(
+      '<figure class="image" style="--img-width: 65%"><div class="zoomable" data-zoom><img src="https://cdn.test/a.webp" loading="lazy" decoding="async"></div></figure>',
+    );
+    // 100% (default) and out-of-range/non-integer sizes do not emit an inline width.
+    for (const ignored of [100, 10, 120, 50.5, "60%;color:red"]) {
+      expect(
+        await html({ type: "image", attrs: { src: "https://cdn.test/a.webp", size: ignored } }),
+      ).not.toContain("--img-width");
+    }
+    expect(
+      await html({
         type: "taskList",
         content: [{ type: "taskItem", attrs: { checked: true }, content: [p(text("done"))] }],
       }),

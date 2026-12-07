@@ -8,7 +8,13 @@
 import { renderMermaidSVG } from "beautiful-mermaid";
 import katex from "katex";
 import { LruCache } from "./cache";
-import { type CodeLanguage, DEFAULT_CALLOUT, isBlockColor, isCodeLanguage } from "./constants";
+import {
+  type CodeLanguage,
+  DEFAULT_CALLOUT,
+  isBlockColor,
+  isCodeLanguage,
+  parseImageSize,
+} from "./constants";
 import { highlightCode } from "./highlight";
 import { escapeHtml } from "./html";
 import { POST_REF } from "./refs";
@@ -273,8 +279,9 @@ function renderNode(node: DocNode, ctx: Context): string {
       const src = safeImageSrc(attrs.src);
       if (!src) return "";
       const caption = typeof attrs.caption === "string" ? attrs.caption.trim() : "";
+      const size = parseImageSize(attrs.size);
       const img = `<img${attr("src", src)}${attr("alt", String(attrs.alt ?? caption))}${attr("width", positiveInt(attrs.width))}${attr("height", positiveInt(attrs.height))} loading="lazy" decoding="async">`;
-      return `<figure class="image"><div class="zoomable" data-zoom>${img}</div>${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
+      return `<figure class="image"${size ? attr("style", `--img-width: ${size}%`) : ""}><div class="zoomable" data-zoom>${img}</div>${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
     }
     case "callout": {
       const color = isBlockColor(attrs.color) ? attrs.color : DEFAULT_CALLOUT.color;

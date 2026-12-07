@@ -289,6 +289,22 @@
     & img {
       display: inline-block;
     }
+    & .zoomable img {
+      cursor: zoom-in;
+    }
+  }
+  .content figure.image[style*="--img-width"] > .zoomable {
+    width: var(--img-width);
+    margin-inline: auto;
+    & img {
+      width: 100%;
+      height: auto;
+    }
+  }
+  @media (max-width: 40rem) {
+    .content figure.image[style*="--img-width"] > .zoomable {
+      width: 100%;
+    }
   }
   .content :where(figure.image figcaption, .image-caption) {
     margin-top: 0.5em;
@@ -302,11 +318,15 @@
     background: transparent;
     text-align: center;
     outline: none;
+    &:focus-visible {
+      outline: none;
+    }
   }
   .content .image-caption:placeholder-shown {
     opacity: 0;
   }
   .content figure.image:hover .image-caption,
+  .content figure.image[data-selected] .image-caption,
   .content .image-caption:focus {
     opacity: 1;
   }
@@ -472,7 +492,7 @@
       color: var(--tk-fg-faint);
       pointer-events: none;
     }
-    & .ProseMirror-selectednode:not(figure.image) {
+    & .ProseMirror-selectednode:not(.node-image, figure.image) {
       outline: 1.5px solid var(--tk-focus);
       outline-offset: 2px;
       border-radius: var(--radius-md);
@@ -484,6 +504,159 @@
     }
     & a {
       cursor: text;
+    }
+
+    /* Image resize frame and handles (editor only). */
+    & .image-frame {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      line-height: 0;
+      user-select: none;
+      & > img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+      }
+      &[data-sized] > img,
+      &[data-resizing="true"] > img {
+        width: 100%;
+      }
+      &[data-resizing="true"] {
+        will-change: width;
+      }
+    }
+    & .image-resize-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      z-index: 2;
+      display: flex;
+      width: 1rem;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      cursor: ew-resize;
+      touch-action: none;
+      outline: none;
+      opacity: 0;
+      transition: opacity 150ms;
+      &:focus-visible {
+        outline: none;
+      }
+      &[data-side="left"] {
+        left: 0.25rem;
+      }
+      &[data-side="right"] {
+        right: 0.25rem;
+      }
+      &::after {
+        content: "";
+        width: 4px;
+        height: clamp(1.75rem, 32%, 3.5rem);
+        border: 1px solid var(--tk-border-strong);
+        border-radius: 9999px;
+        background-color: var(--tk-canvas);
+        box-shadow: var(--tk-shadow-xs);
+        transition:
+          background-color 120ms,
+          border-color 120ms,
+          transform 120ms;
+      }
+      &:hover::after {
+        background-color: var(--tk-fg);
+        border-color: var(--tk-canvas);
+        transform: scaleY(1.08);
+      }
+    }
+    & .image-frame:hover .image-resize-handle,
+    & .image-frame[data-selected] .image-resize-handle,
+    & .image-frame[data-resizing="true"] .image-resize-handle {
+      opacity: 1;
+    }
+    & .image-frame[data-resizing="true"] .image-resize-handle::after {
+      background-color: var(--tk-fg);
+      border-color: var(--tk-canvas);
+    }
+    & .image-size-badge {
+      position: absolute;
+      bottom: 0.625rem;
+      left: 50%;
+      z-index: 3;
+      transform: translateX(-50%);
+      border: 1px solid var(--tk-border);
+      border-radius: var(--radius-md);
+      background-color: var(--tk-elevated);
+      padding: 0.125rem 0.5rem;
+      font-family: var(--tk-font-mono);
+      font-size: var(--text-caption);
+      line-height: var(--text-caption--line-height);
+      font-variant-numeric: tabular-nums;
+      color: var(--tk-fg);
+      box-shadow: var(--tk-shadow-xs);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 120ms;
+    }
+    & .image-frame[data-resizing="true"] .image-size-badge {
+      opacity: 1;
+    }
+
+    /* Image upload placeholder (ProseMirror widget decoration, outside document JSON). */
+    & .image-uploading {
+      position: relative;
+      display: flex;
+      min-height: 7.5rem;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin-block: 1em;
+      border: 1px dashed var(--tk-border-strong);
+      border-radius: var(--radius-lg);
+      background-color: var(--tk-surface);
+      user-select: none;
+      & > img {
+        display: block;
+        max-height: 24rem;
+        max-width: 100%;
+        width: auto;
+        height: auto;
+        opacity: 0.4;
+      }
+    }
+    & .image-uploading-pill {
+      position: absolute;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      border: 1px solid var(--tk-border);
+      border-radius: 9999px;
+      background-color: var(--tk-elevated);
+      padding: 0.35rem 0.75rem;
+      font-size: var(--text-caption);
+      line-height: var(--text-caption--line-height);
+      color: var(--tk-fg-muted);
+      box-shadow: var(--tk-shadow-xs);
+    }
+    & .image-uploading-spinner {
+      width: 0.875rem;
+      height: 0.875rem;
+      border: 1.5px solid var(--tk-border-strong);
+      border-top-color: var(--tk-fg);
+      border-radius: 9999px;
+      animation: image-upload-spin 700ms linear infinite;
+    }
+  }
+  @keyframes image-upload-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .doc-editor .image-uploading-spinner {
+      animation: none;
     }
   }
   .drag-handle {

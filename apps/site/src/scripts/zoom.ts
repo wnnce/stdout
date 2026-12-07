@@ -36,7 +36,19 @@ export function setupZoom(): void {
   });
 }
 
-/** Adds a full-screen button to every diagram and image under `root`. */
+function openZoom(box: HTMLElement): void {
+  const view = dialog();
+  const canvas = view?.querySelector("[data-zoom-canvas]");
+  if (!view || !canvas) return;
+  const copy = box.cloneNode(true) as HTMLElement;
+  copy.querySelector(".zoom-open")?.remove();
+  canvas.replaceChildren(copy);
+  step = RESET;
+  apply();
+  view.showModal();
+}
+
+/** Adds a full-screen button to every diagram and image under `root`, and click-to-zoom on images. */
 export function enhanceZoom(root: ParentNode): void {
   const label = document.querySelector<HTMLTemplateElement>("[data-zoom-label]")?.innerHTML ?? "";
   for (const box of root.querySelectorAll<HTMLElement>(".content [data-zoom]")) {
@@ -49,17 +61,11 @@ export function enhanceZoom(root: ParentNode): void {
     button.title = label;
     button.innerHTML =
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path></svg>';
-    button.addEventListener("click", () => {
-      const view = dialog();
-      const canvas = view?.querySelector("[data-zoom-canvas]");
-      if (!view || !canvas) return;
-      const copy = box.cloneNode(true) as HTMLElement;
-      copy.querySelector(".zoom-open")?.remove();
-      canvas.replaceChildren(copy);
-      step = RESET;
-      apply();
-      view.showModal();
-    });
+    button.addEventListener("click", () => openZoom(box));
     box.append(button);
+
+    if (box.closest("figure.image")) {
+      box.querySelector("img")?.addEventListener("click", () => openZoom(box));
+    }
   }
 }
