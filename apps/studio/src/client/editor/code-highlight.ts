@@ -7,7 +7,8 @@ import { GRAMMARS, isCodeLanguage } from "@blog/document/constants";
 import { tokenize } from "@speed-highlight/core";
 import { Extension } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import { AttrStep } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 export interface TokenRange {
@@ -59,93 +60,166 @@ function eachCodeBlock(doc: PmNode, visit: (node: PmNode, pos: number) => void):
   });
 }
 
-const pluginKey = new PluginKey<DecorationSet>("codeHighlight");
-
 /**
- * Decorations for every code block whose tokens are known. A block still being tokenized keeps
- * its previous decorations, moved along with the edit, so its colors do not flicker.
+ * Tokenizes the code blocks of `doc` whose tokens are not cached (or being computed, in
+ * `pending`); resolves with the cache keys it added.
  */
-function decorate(doc: PmNode, previous: DecorationSet | null): DecorationSet {
-  const decorations: Decoration[] = [];
-  eachCodeBlock(doc, (node, pos) => {
+export async function tokenizeMissing(
+  doc: PmNode,
+  pending: Set<string>,
+): Promise<ReadonlySet<string>> {
+  const missing = new Map<string, { grammar: string; code: string }>();
+  eachCodeBlock(doc, (node) => {
     const source = sourceOf(node);
-    if (!source) return;
-    const start = pos + 1;
-    const end = start + node.content.size;
-    const ranges = cache.get(source.key);
-    if (ranges) {
-      for (const range of ranges) {
-        const attrs = { class: `shj-syn-${range.type}` };
-        decorations.push(Decoration.inline(start + range.from, start + range.to, attrs));
-      }
-    } else if (previous) {
-      decorations.push(...previous.find(start, end).filter((d) => d.from >= start && d.to <= end));
+    if (source && !cache.has(source.key) && !pending.has(source.key)) {
+      missing.set(source.key, source);
     }
   });
+  await Promise.all(
+    [...missing].map(async ([key, { grammar, code }]) => {
+      pending.add(key);
+      try {
+        remember(key, await tokenRanges(code, grammar));
+      } catch {
+        // A grammar that fails to load leaves the block plain.
+        remember(key, []);
+      } finally {
+        pending.delete(key);
+      }
+    }),
+  );
+  return new Set(missing.keys());
+}
+
+/** The plugin's key; a transaction carrying the keys `tokenizeMissing` added redecorates them. */
+export const codeHighlightKey = new PluginKey<DecorationSet>("codeHighlight");
+
+/** The decorations for one code block, or null while its tokens are not known yet. */
+function blockDecorations(node: PmNode, pos: number): Decoration[] | null {
+  const source = sourceOf(node);
+  if (!source) return [];
+  const ranges = cache.get(source.key);
+  if (!ranges) return null;
+  const start = pos + 1;
+  return ranges.map((range) =>
+    Decoration.inline(
+      start + range.from,
+      start + range.to,
+      { class: `shj-syn-${range.type}` },
+      { token: range.type },
+    ),
+  );
+}
+
+/** Decorations for every code block whose tokens are known. */
+function decorateAll(doc: PmNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  eachCodeBlock(doc, (node, pos) => decorations.push(...(blockDecorations(node, pos) ?? [])));
   return DecorationSet.create(doc, decorations);
+}
+
+/** The stretches of the new document each step of `tr` replaced or changed. */
+function touchedRanges(tr: Transaction): [number, number][] {
+  const ranges: [number, number][] = [];
+  tr.steps.forEach((step, index) => {
+    const later = tr.mapping.slice(index + 1);
+    const touch = (from: number, to: number) => {
+      ranges.push([later.map(from, -1), later.map(to, 1)]);
+    };
+    step.getMap().forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+      touch(newStart, newEnd);
+    });
+    // Changing a node's attributes (the language) maps no positions.
+    if (step instanceof AttrStep) touch(step.pos, step.pos + 1);
+  });
+  return ranges;
+}
+
+/** Code blocks overlapping the given stretches, by position. */
+function blocksIn(doc: PmNode, ranges: readonly [number, number][]): Map<number, PmNode> {
+  const blocks = new Map<number, PmNode>();
+  const size = doc.content.size;
+  for (const [from, to] of ranges) {
+    doc.nodesBetween(Math.min(from, size), Math.min(to, size), (node, pos) => {
+      if (node.type.name !== "codeBlock") return true;
+      blocks.set(pos, node);
+      return false;
+    });
+  }
+  return blocks;
+}
+
+/**
+ * Only the code blocks an edit touched (or whose tokens just arrived) are redecorated; the rest
+ * keep their decorations, moved along with the edit. A block still being tokenized keeps its
+ * previous decorations too, so its colors do not flicker while typing.
+ */
+function nextDecorations(tr: Transaction, set: DecorationSet): DecorationSet {
+  const ready = tr.getMeta(codeHighlightKey) as ReadonlySet<string> | undefined;
+  if (!tr.docChanged && !ready) return set;
+  const doc = tr.doc;
+  const blocks = tr.docChanged ? blocksIn(doc, touchedRanges(tr)) : new Map<number, PmNode>();
+  if (ready) {
+    eachCodeBlock(doc, (node, pos) => {
+      const source = sourceOf(node);
+      if (source && ready.has(source.key)) blocks.set(pos, node);
+    });
+  }
+  let next = set.map(tr.mapping, doc);
+  for (const [pos, node] of blocks) {
+    const fresh = blockDecorations(node, pos);
+    if (!fresh) continue;
+    const start = pos + 1;
+    const end = start + node.content.size;
+    const stale = next.find(start, end).filter((d) => d.from >= start && d.to <= end);
+    next = next.remove(stale).add(doc, fresh);
+  }
+  return next;
+}
+
+/** The highlighting plugin: decorations in its state, tokenizing in its view. */
+export function codeHighlightPlugin(): Plugin<DecorationSet> {
+  return new Plugin<DecorationSet>({
+    key: codeHighlightKey,
+    state: {
+      init: (_, state) => decorateAll(state.doc),
+      apply: (tr, set) => nextDecorations(tr, set),
+    },
+    props: { decorations: (state) => codeHighlightKey.getState(state) },
+    view: (view) => {
+      let destroyed = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const pending = new Set<string>();
+
+      async function highlight() {
+        const ready = await tokenizeMissing(view.state.doc, pending);
+        if (destroyed || ready.size === 0) return;
+        view.dispatch(
+          view.state.tr.setMeta(codeHighlightKey, ready).setMeta("addToHistory", false),
+        );
+      }
+      const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void highlight(), TOKENIZE_DELAY_MS);
+      };
+
+      schedule();
+      return {
+        update: (current, previous) => {
+          if (!current.state.doc.eq(previous.doc)) schedule();
+        },
+        destroy: () => {
+          destroyed = true;
+          clearTimeout(timer);
+        },
+      };
+    },
+  });
 }
 
 export const CodeHighlight = Extension.create({
   name: "codeHighlight",
   addProseMirrorPlugins() {
-    return [
-      new Plugin<DecorationSet>({
-        key: pluginKey,
-        state: {
-          init: (_, state) => decorate(state.doc, null),
-          apply: (tr, set, _old, state) =>
-            tr.docChanged || tr.getMeta(pluginKey)
-              ? decorate(state.doc, set.map(tr.mapping, tr.doc))
-              : set,
-        },
-        props: { decorations: (state) => pluginKey.getState(state) },
-        view: (view) => {
-          let destroyed = false;
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          const pending = new Set<string>();
-
-          async function tokenizeMissing() {
-            const missing = new Map<string, { grammar: string; code: string }>();
-            eachCodeBlock(view.state.doc, (node) => {
-              const source = sourceOf(node);
-              if (source && !cache.has(source.key) && !pending.has(source.key)) {
-                missing.set(source.key, source);
-              }
-            });
-            if (missing.size === 0) return;
-            await Promise.all(
-              [...missing].map(async ([key, { grammar, code }]) => {
-                pending.add(key);
-                try {
-                  remember(key, await tokenRanges(code, grammar));
-                } catch {
-                  // A grammar that fails to load leaves the block plain.
-                  remember(key, []);
-                } finally {
-                  pending.delete(key);
-                }
-              }),
-            );
-            if (destroyed) return;
-            view.dispatch(view.state.tr.setMeta(pluginKey, true).setMeta("addToHistory", false));
-          }
-          const schedule = () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => void tokenizeMissing(), TOKENIZE_DELAY_MS);
-          };
-
-          schedule();
-          return {
-            update: (current, previous) => {
-              if (!current.state.doc.eq(previous.doc)) schedule();
-            },
-            destroy: () => {
-              destroyed = true;
-              clearTimeout(timer);
-            },
-          };
-        },
-      }),
-    ];
+    return [codeHighlightPlugin()];
   },
 });
