@@ -1,0 +1,99 @@
+# The deploy action (Design 05): run from a content repository, it builds this repository's
+# reading site and studio from that repository's content/ and deploys them to Cloudflare.
+#
+#   - uses: <owner>/<repo>@latest
+#     with:
+#       secrets: ${{ toJSON(secrets) }}
+#       vars: ${{ toJSON(vars) }}
+#
+# The whole caller is examples/deploy.yml. Being a composite action, it runs with this
+# repository's code at the referenced version in github.action_path: code and deploy logic are
+# always the same version. What to set is in README.md; every run's summary says what is missing.
+name: Deploy the blog
+description: Build the reading site and the studio from this repository's content and deploy them to Cloudflare.
+inputs:
+  secrets:
+    description: The calling repository's secrets, as `${{ toJSON(secrets) }}`. Unknown names are ignored.
+    required: true
+  vars:
+    description: The calling repository's variables, as `${{ toJSON(vars) }}`.
+    required: false
+    default: "{}"
+  checkout:
+    description: Check out the calling repository first. Off when it is already checked out.
+    required: false
+    default: "true"
+  content-path:
+    description: The directory that holds content/, relative to the workspace.
+    required: false
+    default: "."
+  dry-run:
+    description: Build and generate the Cloudflare configuration, but deploy nothing (this repository's CI).
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Check out the content
+      if: inputs.checkout == 'true'
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+
+    - name: Set up Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.5
+
+    - name: Install
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: bun install --frozen-lockfile
+
+    - name: Plan
+      id: plan
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        BLOG_SECRETS: ${{ inputs.secrets }}
+        BLOG_VARS: ${{ inputs.vars }}
+        BLOG_OWNER_TYPE: ${{ github.event.repository.owner.type }}
+        BLOG_DEFAULT_BRANCH: ${{ github.event.repository.default_branch || github.ref_name }}
+        BLOG_CONTENT_ROOT: ${{ github.workspace }}/${{ inputs.content-path }}
+        BLOG_DRY_RUN: ${{ inputs.dry-run }}
+      run: bun deploy/src/main.ts plan
+
+    # OG cards are kept by the SHA-256 of their SVG: unchanged cards are not drawn again.
+    - name: Restore OG cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/blog-og-cache
+        key: blog-og-${{ github.sha }}
+        restore-keys: blog-og-
+
+    # SITE_URL and CONTENT_ROOT come from the plan step.
+    - name: Build the site
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        ENCRYPTION_GROUPS: ${{ fromJSON(inputs.secrets).ENCRYPTION_GROUPS }}
+        OG_CACHE_DIR: ${{ runner.temp }}/blog-og-cache
+      run: bun run --filter @blog/site build
+
+    - name: Build the studio
+      if: steps.plan.outputs.studio == 'true'
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: bun run --filter @blog/studio build
+
+    - name: Deploy
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        BLOG_SECRETS: ${{ inputs.secrets }}
+        BLOG_VARS: ${{ inputs.vars }}
+        BLOG_OWNER_TYPE: ${{ github.event.repository.owner.type }}
+        BLOG_DEFAULT_BRANCH: ${{ github.event.repository.default_branch || github.ref_name }}
+        BLOG_CONTENT_ROOT: ${{ github.workspace }}/${{ inputs.content-path }}
+        BLOG_DRY_RUN: ${{ inputs.dry-run }}
+      run: bun deploy/src/main.ts deploy

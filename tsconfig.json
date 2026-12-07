@@ -9,6 +9,7 @@
     "packages/**/*.tsx",
     "apps/studio/**/*.ts",
     "apps/studio/**/*.tsx",
+    "deploy/**/*.ts",
     "test/**/*.ts",
     "*.ts"
   ],

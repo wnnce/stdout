@@ -100,6 +100,12 @@
         "vite": "^8.4.1",
       },
     },
+    "deploy": {
+      "name": "@blog/deploy",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+    },
     "packages/content": {
       "name": "@blog/content",
       "dependencies": {
@@ -228,6 +234,8 @@
     "@blog/content": ["@blog/content@workspace:packages/content"],
 
     "@blog/crypto": ["@blog/crypto@workspace:packages/crypto"],
+
+    "@blog/deploy": ["@blog/deploy@workspace:deploy"],
 
     "@blog/document": ["@blog/document@workspace:packages/document"],
 

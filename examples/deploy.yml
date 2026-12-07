@@ -1,0 +1,28 @@
+# The content repository's whole deploy: copy this file to .github/workflows/deploy.yml in a
+# (private) repository, replace <owner>/<repo> with this code's repository, and set the secrets
+# listed in its README. The first run deploys the reading site, even with no content/ yet; every
+# run's summary says what is missing for the rest.
+name: Deploy
+
+on:
+  push:
+    branches: [main] # publishing in the studio is a push
+  workflow_dispatch: # redeploy by hand, e.g. to pick up a new release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # @latest: the newest release. Or @v1 (newest 1.x), or an exact @v1.2.3 with Dependabot.
+      - uses: <owner>/<repo>@latest
+        with:
+          secrets: ${{ toJSON(secrets) }}
+          vars: ${{ toJSON(vars) }}

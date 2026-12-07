@@ -8,7 +8,8 @@
  * environment; the site ships no React; the studio's client and server only meet over HTTP (the
  * client's types are generated from the server's contracts). The studio server's own layers are
  * checked by `studioServerViolations` in `./layers.ts`, and nothing its Workers entry reaches may
- * use Bun.
+ * use Bun. The deploy action (`deploy/`) stands alone: it imports no workspace package, it only
+ * runs the apps' builds.
  */
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
@@ -70,6 +71,7 @@ const AREAS: Area[] = [
     prefix: "apps/studio/",
     packages: ["@blog/document", "@blog/content", "@blog/crypto", "@blog/styles"],
   },
+  { name: "deploy", prefix: "deploy/", packages: [], within: ["deploy/"] },
 ];
 
 /**
@@ -181,7 +183,7 @@ describe("architecture", () => {
 
   test("the source respects the boundaries", async () => {
     const found: string[] = [];
-    for (const file of await sourceFiles("{apps,packages}/**/*.{ts,tsx,astro}")) {
+    for (const file of await sourceFiles("{apps,packages,deploy}/**/*.{ts,tsx,astro}")) {
       if (file.endsWith(".d.ts")) continue;
       found.push(...violations(file, await read(file)));
     }
