@@ -289,16 +289,52 @@
     & img {
       display: inline-block;
     }
-    & .zoomable img {
-      cursor: zoom-in;
+    & > .zoomable {
+      display: inline-block;
+      max-width: 100%;
+      line-height: 0;
+      vertical-align: top;
+      border-radius: var(--radius-lg);
+      & > img {
+        display: block;
+        cursor: zoom-in;
+        transition: opacity 260ms ease-out;
+      }
+      &[style*="--img-lqip"] {
+        background-image: var(--img-lqip);
+        background-size: cover;
+        background-position: center;
+      }
+      &:has(> img[data-loading]):not([style*="--img-lqip"]) {
+        background-color: var(--tk-surface);
+      }
+      & > img[data-loading] {
+        opacity: 0;
+      }
     }
   }
-  .content figure.image[style*="--img-width"] > .zoomable {
-    width: var(--img-width);
+  .content figure.image[style*="--img-width"] > .zoomable,
+  .content figure.image[style*="--img-ratio"] > .zoomable {
+    display: block;
+    width: var(--img-width, 100%);
     margin-inline: auto;
-    & img {
+    & > img {
       width: 100%;
       height: auto;
+    }
+  }
+  .content figure.image[style*="--img-ratio"] > .zoomable {
+    max-height: none;
+    aspect-ratio: var(--img-ratio);
+    overflow: hidden;
+    & > img {
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .content figure.image > .zoomable > img {
+      transition: none;
     }
   }
   @media (max-width: 40rem) {
@@ -508,13 +544,15 @@
       cursor: text;
     }
 
-    /* Image resize frame and handles (editor only). */
+    /* Image resize frame and 8 handles (Feishu-style edge pills & corner dots, monochrome tokens). */
     & .image-frame {
       position: relative;
       display: inline-block;
       max-width: 100%;
       line-height: 0;
+      border-radius: var(--radius-lg);
       user-select: none;
+      transition: box-shadow 150ms;
       & > img {
         display: block;
         max-width: 100%;
@@ -524,23 +562,29 @@
       &[data-resizing="true"] > img {
         width: 100%;
       }
+      &[data-cropped] > img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      &:hover,
+      &[data-selected],
       &[data-resizing="true"] {
-        will-change: width;
+        box-shadow: 0 0 0 1px var(--tk-border-strong);
+      }
+      &[data-resizing="true"] {
+        will-change: width, aspect-ratio;
       }
     }
     & .image-resize-handle {
       position: absolute;
-      top: 0;
-      bottom: 0;
       z-index: 2;
       display: flex;
-      width: 1rem;
       align-items: center;
       justify-content: center;
       border: 0;
       padding: 0;
       background: transparent;
-      cursor: ew-resize;
       touch-action: none;
       outline: none;
       opacity: 0;
@@ -548,17 +592,9 @@
       &:focus-visible {
         outline: none;
       }
-      &[data-side="left"] {
-        left: 0.25rem;
-      }
-      &[data-side="right"] {
-        right: 0.25rem;
-      }
       &::after {
         content: "";
-        width: 4px;
-        height: clamp(1.75rem, 32%, 3.5rem);
-        border: 1px solid var(--tk-border-strong);
+        border: 1.5px solid var(--tk-border-strong);
         border-radius: 9999px;
         background-color: var(--tk-canvas);
         box-shadow: var(--tk-shadow-xs);
@@ -570,17 +606,104 @@
       &:hover::after {
         background-color: var(--tk-fg);
         border-color: var(--tk-canvas);
-        transform: scaleY(1.08);
+      }
+      &[data-handle="left"],
+      &[data-handle="right"] {
+        top: 1rem;
+        bottom: 1rem;
+        width: 1rem;
+        cursor: ew-resize;
+        &::after {
+          width: 5px;
+          height: clamp(1.5rem, 24%, 2.75rem);
+        }
+        &:hover::after {
+          transform: scaleY(1.1);
+        }
+      }
+      &[data-handle="left"] {
+        left: -0.5rem;
+      }
+      &[data-handle="right"] {
+        right: -0.5rem;
+      }
+      &[data-handle="top"],
+      &[data-handle="bottom"] {
+        left: 1rem;
+        right: 1rem;
+        height: 1rem;
+        cursor: ns-resize;
+        &::after {
+          height: 5px;
+          width: clamp(1.5rem, 24%, 2.75rem);
+        }
+        &:hover::after {
+          transform: scaleX(1.1);
+        }
+      }
+      &[data-handle="top"] {
+        top: -0.5rem;
+      }
+      &[data-handle="bottom"] {
+        bottom: -0.5rem;
+      }
+      &[data-handle="nw"],
+      &[data-handle="ne"],
+      &[data-handle="sw"],
+      &[data-handle="se"] {
+        z-index: 3;
+        width: 1rem;
+        height: 1rem;
+        &::after {
+          width: 9px;
+          height: 9px;
+          border-width: 1.5px;
+        }
+        &:hover::after {
+          transform: scale(1.2);
+        }
+      }
+      &[data-handle="nw"] {
+        top: -0.5rem;
+        left: -0.5rem;
+        cursor: nwse-resize;
+      }
+      &[data-handle="ne"] {
+        top: -0.5rem;
+        right: -0.5rem;
+        cursor: nesw-resize;
+      }
+      &[data-handle="sw"] {
+        bottom: -0.5rem;
+        left: -0.5rem;
+        cursor: nesw-resize;
+      }
+      &[data-handle="se"] {
+        bottom: -0.5rem;
+        right: -0.5rem;
+        cursor: nwse-resize;
       }
     }
     & .image-frame:hover .image-resize-handle,
-    & .image-frame[data-selected] .image-resize-handle,
-    & .image-frame[data-resizing="true"] .image-resize-handle {
+    & .image-frame[data-selected] .image-resize-handle {
       opacity: 1;
     }
-    & .image-frame[data-resizing="true"] .image-resize-handle::after {
-      background-color: var(--tk-fg);
-      border-color: var(--tk-canvas);
+    & .image-frame[data-resizing="true"] .image-resize-handle {
+      opacity: 0.3;
+    }
+    & .image-frame[data-active-handle="left"] .image-resize-handle[data-handle="left"],
+    & .image-frame[data-active-handle="right"] .image-resize-handle[data-handle="right"],
+    & .image-frame[data-active-handle="top"] .image-resize-handle[data-handle="top"],
+    & .image-frame[data-active-handle="bottom"] .image-resize-handle[data-handle="bottom"],
+    & .image-frame[data-active-handle="nw"] .image-resize-handle[data-handle="nw"],
+    & .image-frame[data-active-handle="ne"] .image-resize-handle[data-handle="ne"],
+    & .image-frame[data-active-handle="sw"] .image-resize-handle[data-handle="sw"],
+    & .image-frame[data-active-handle="se"] .image-resize-handle[data-handle="se"] {
+      opacity: 1;
+      &::after {
+        background-color: var(--tk-fg);
+        border-color: var(--tk-canvas);
+      }
     }
     & .image-size-badge {
       position: absolute;

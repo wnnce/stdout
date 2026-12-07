@@ -8,6 +8,7 @@ import {
 } from "@blog/crypto";
 import type { LockedBody } from "./contracts";
 import { enhanceCode } from "./copy";
+import { enhanceImages } from "./images";
 import { setupToc } from "./toc";
 import { enhanceZoom } from "./zoom";
 
@@ -64,6 +65,7 @@ function show(root: HTMLElement, body: LockedBody): void {
   const forgetButton = root.querySelector<HTMLButtonElement>("[data-forget]");
   if (forgetButton) forgetButton.hidden = false;
   enhanceCode(content);
+  enhanceImages(content);
   enhanceZoom(content);
   setupToc();
   if (location.hash)

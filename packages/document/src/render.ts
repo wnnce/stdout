@@ -13,12 +13,14 @@ import {
   DEFAULT_CALLOUT,
   isBlockColor,
   isCodeLanguage,
+  parseImageRatio,
   parseImageSize,
 } from "./constants";
 import { highlightCode } from "./highlight";
 import { escapeHtml } from "./html";
 import { POST_REF } from "./refs";
 import { countWords, headingSlug, type PostTitle, plainText, readingMinutes } from "./text";
+import { parseThumbHash, thumbHashDataUrl } from "./thumbhash";
 import type { Doc, DocNode, TocEntry } from "./types";
 
 export interface RenderedDocument {
@@ -75,6 +77,13 @@ const MERMAID_COLORS = {
 const CACHED_BLOCKS = 2000;
 const typeset = new LruCache<string>(CACHED_BLOCKS);
 const diagrams = new LruCache<string | null>(CACHED_BLOCKS);
+const thumbHashes = new LruCache<string | null>(CACHED_BLOCKS);
+
+function renderThumbHash(value: unknown): string | null {
+  const hash = parseThumbHash(value);
+  if (!hash) return null;
+  return thumbHashes.get(hash, () => thumbHashDataUrl(hash));
+}
 
 // --- escaping and URLs -------------------------------------------------------------------------
 
@@ -280,8 +289,16 @@ function renderNode(node: DocNode, ctx: Context): string {
       if (!src) return "";
       const caption = typeof attrs.caption === "string" ? attrs.caption.trim() : "";
       const size = parseImageSize(attrs.size);
+      const ratio = parseImageRatio(attrs.ratio);
+      const placeholder = renderThumbHash(attrs.blur);
+      const figureVars = [
+        size ? `--img-width: ${size}%` : "",
+        ratio ? `--img-ratio: ${ratio}` : "",
+      ].filter(Boolean);
+      const figureStyle = figureVars.length > 0 ? attr("style", figureVars.join("; ")) : "";
       const img = `<img${attr("src", src)}${attr("alt", String(attrs.alt ?? caption))}${attr("width", positiveInt(attrs.width))}${attr("height", positiveInt(attrs.height))} loading="lazy" decoding="async">`;
-      return `<figure class="image"${size ? attr("style", `--img-width: ${size}%`) : ""}><div class="zoomable" data-zoom>${img}</div>${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
+      const zoomableStyle = placeholder ? attr("style", `--img-lqip: url(${placeholder})`) : "";
+      return `<figure class="image"${figureStyle}><div class="zoomable"${zoomableStyle} data-zoom>${img}</div>${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
     }
     case "callout": {
       const color = isBlockColor(attrs.color) ? attrs.color : DEFAULT_CALLOUT.color;

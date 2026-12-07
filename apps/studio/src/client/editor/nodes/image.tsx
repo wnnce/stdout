@@ -1,25 +1,78 @@
-import { IMAGE_SIZE_MAX, IMAGE_SIZE_MIN, parseImageSize } from "@blog/document/constants";
+import {
+  IMAGE_RATIO_MAX,
+  IMAGE_RATIO_MIN,
+  IMAGE_SIZE_MAX,
+  IMAGE_SIZE_MIN,
+  parseImageRatio,
+  parseImageSize,
+} from "@blog/document/constants";
+import { parseThumbHash } from "@blog/document/thumbhash";
 import ImageBase from "@tiptap/extension-image";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 
 const SNAP_FULL_PERCENT = 98;
+const SNAP_NATURAL_RATIO_TOLERANCE = 0.02;
 
-type ResizeSide = "left" | "right";
+type ResizeHandle = "left" | "right" | "top" | "bottom" | "nw" | "ne" | "sw" | "se";
+
+const HANDLES: readonly { id: ResizeHandle; label: string }[] = [
+  { id: "left", label: "拖拽调整宽度，双击恢复默认" },
+  { id: "right", label: "拖拽调整宽度，双击恢复默认" },
+  { id: "top", label: "拖拽调整高度，双击恢复默认" },
+  { id: "bottom", label: "拖拽调整高度，双击恢复默认" },
+  { id: "nw", label: "等比缩放，双击恢复默认" },
+  { id: "ne", label: "等比缩放，双击恢复默认" },
+  { id: "sw", label: "等比缩放，双击恢复默认" },
+  { id: "se", label: "等比缩放，双击恢复默认" },
+];
+
+const COMMON_RATIOS: readonly { value: number; label: string }[] = [
+  { value: 16 / 9, label: "16:9" },
+  { value: 3 / 2, label: "3:2" },
+  { value: 4 / 3, label: "4:3" },
+  { value: 1, label: "1:1" },
+  { value: 3 / 4, label: "3:4" },
+  { value: 9 / 16, label: "9:16" },
+];
 
 interface DragState {
   pointerId: number;
-  side: ResizeSide;
+  handle: ResizeHandle;
   startX: number;
+  startY: number;
   startWidth: number;
+  startHeight: number;
   containerWidth: number;
+  initialPercent: number;
+  naturalRatio: number;
+  startRatio: number;
+  baseRatio: number | null;
   currentPercent: number;
+  currentRatio: number | null;
   pendingPercent: number | null;
+  pendingRatio: number | null | undefined;
   rafId: number | null;
 }
 
 function clampPercent(value: number): number {
   return Math.max(IMAGE_SIZE_MIN, Math.min(IMAGE_SIZE_MAX, value));
+}
+
+function clampRatio(value: number): number {
+  const clamped = Math.max(IMAGE_RATIO_MIN, Math.min(IMAGE_RATIO_MAX, value));
+  return Math.round(clamped * 1000) / 1000;
+}
+
+function formatRatio(ratio: number): string {
+  for (const preset of COMMON_RATIOS) {
+    if (Math.abs(ratio / preset.value - 1) < 0.015) return preset.label;
+  }
+  return `${ratio.toFixed(2)}:1`;
+}
+
+function formatBadge(percent: number, ratio: number | null): string {
+  return ratio !== null ? `${percent}% · ${formatRatio(ratio)}` : `${percent}%`;
 }
 
 function parseSizeFromElement(element: HTMLElement): number | null {
@@ -28,18 +81,38 @@ function parseSizeFromElement(element: HTMLElement): number | null {
   return parseImageSize(element.getAttribute("data-size"));
 }
 
+function parseRatioFromElement(element: HTMLElement): number | null {
+  const raw = element.closest("figure")?.style.getPropertyValue("--img-ratio").trim();
+  if (raw) return parseImageRatio(raw);
+  return parseImageRatio(element.getAttribute("data-ratio"));
+}
+
+function applyFrameStyle(frame: HTMLDivElement, size: number | null, ratio: number | null): void {
+  frame.style.width = size !== null ? `${size}%` : ratio !== null ? "100%" : "";
+  if (ratio !== null) {
+    frame.dataset.cropped = "";
+    frame.style.aspectRatio = String(ratio);
+  } else {
+    delete frame.dataset.cropped;
+    frame.style.aspectRatio = "";
+  }
+}
+
 function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) {
-  const { src, alt, width, height, caption, size } = node.attrs as {
+  const { src, alt, width, height, caption, size, ratio } = node.attrs as {
     src: string;
     alt: string | null;
     width: number | null;
     height: number | null;
     caption: string | null;
     size: number | null;
+    ratio: number | null;
   };
   const validSize = parseImageSize(size);
+  const validRatio = parseImageRatio(ratio);
   const [captionDraft, setCaptionDraft] = useState(caption ?? "");
   const frameRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
   const badgeRef = useRef<HTMLSpanElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const captionFocusedRef = useRef(false);
@@ -59,34 +132,51 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
     };
   }, []);
 
-  function startResize(side: ResizeSide, event: ReactPointerEvent<HTMLButtonElement>) {
+  function startResize(handle: ResizeHandle, event: ReactPointerEvent<HTMLButtonElement>) {
     if (!editor.isEditable || event.button !== 0) return;
     const frame = frameRef.current;
     const figure = frame?.closest("figure");
     if (!frame || !figure) return;
 
     const containerWidth = figure.getBoundingClientRect().width;
-    const startWidth = frame.getBoundingClientRect().width;
-    if (containerWidth <= 0 || startWidth <= 0) return;
+    const frameRect = frame.getBoundingClientRect();
+    if (containerWidth <= 0 || frameRect.width <= 0 || frameRect.height <= 0) return;
 
     event.preventDefault();
     event.stopPropagation();
 
-    const initialPercent = clampPercent(Math.round((startWidth / containerWidth) * 100));
+    const img = imgRef.current;
+    const naturalRatio =
+      img && img.naturalWidth > 0 && img.naturalHeight > 0
+        ? img.naturalWidth / img.naturalHeight
+        : width && height && width > 0 && height > 0
+          ? width / height
+          : frameRect.width / frameRect.height;
+
+    const initialPercent = clampPercent(Math.round((frameRect.width / containerWidth) * 100));
     dragRef.current = {
       pointerId: event.pointerId,
-      side,
+      handle,
       startX: event.clientX,
-      startWidth,
+      startY: event.clientY,
+      startWidth: frameRect.width,
+      startHeight: frameRect.height,
       containerWidth,
+      initialPercent,
+      naturalRatio,
+      startRatio: validRatio ?? naturalRatio,
+      baseRatio: validRatio,
       currentPercent: initialPercent,
+      currentRatio: validRatio,
       pendingPercent: null,
+      pendingRatio: undefined,
       rafId: null,
     };
 
     frame.dataset.resizing = "true";
-    frame.style.width = `${initialPercent}%`;
-    if (badgeRef.current) badgeRef.current.textContent = `${initialPercent}%`;
+    frame.dataset.activeHandle = handle;
+    applyFrameStyle(frame, initialPercent, validRatio);
+    if (badgeRef.current) badgeRef.current.textContent = formatBadge(initialPercent, validRatio);
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -94,23 +184,54 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
 
-    const delta = (event.clientX - drag.startX) * (drag.side === "right" ? 1 : -1);
-    const rawPercent = Math.round(((drag.startWidth + delta * 2) / drag.containerWidth) * 100);
-    const nextPercent = clampPercent(rawPercent);
-    const shown = drag.pendingPercent ?? drag.currentPercent;
-    if (nextPercent === shown) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    let nextPercent = drag.initialPercent;
+    let nextRatio: number | null = drag.baseRatio;
+
+    if (drag.handle === "left" || drag.handle === "right") {
+      const sx = drag.handle === "right" ? 1 : -1;
+      const targetWidth = drag.startWidth + dx * sx * 2;
+      nextPercent = clampPercent(Math.round((targetWidth / drag.containerWidth) * 100));
+      const actualWidth = (drag.containerWidth * nextPercent) / 100;
+      nextRatio = clampRatio(actualWidth / drag.startHeight);
+    } else if (drag.handle === "top" || drag.handle === "bottom") {
+      const sy = drag.handle === "bottom" ? 1 : -1;
+      const minHeight = drag.startWidth / IMAGE_RATIO_MAX;
+      const maxHeight = drag.startWidth / IMAGE_RATIO_MIN;
+      const targetHeight = Math.max(minHeight, Math.min(maxHeight, drag.startHeight + dy * sy));
+      nextPercent = drag.initialPercent;
+      nextRatio = clampRatio(drag.startWidth / targetHeight);
+    } else {
+      const sx = drag.handle.includes("e") ? 1 : -1;
+      const sy = drag.handle.includes("s") ? 1 : -1;
+      const widthFromX = drag.startWidth + dx * sx * 2;
+      const widthFromY = (drag.startHeight + dy * sy) * drag.startRatio;
+      const targetWidth =
+        Math.abs(dx * 2) >= Math.abs(dy * drag.startRatio) ? widthFromX : widthFromY;
+      nextPercent = clampPercent(Math.round((targetWidth / drag.containerWidth) * 100));
+      nextRatio = drag.baseRatio;
+    }
+
+    const shownPercent = drag.pendingPercent ?? drag.currentPercent;
+    const shownRatio = drag.pendingRatio !== undefined ? drag.pendingRatio : drag.currentRatio;
+    if (nextPercent === shownPercent && nextRatio === shownRatio) return;
 
     drag.pendingPercent = nextPercent;
+    drag.pendingRatio = nextRatio;
     if (drag.rafId === null) {
       drag.rafId = requestAnimationFrame(() => {
         const active = dragRef.current;
-        if (!active || active.pendingPercent === null) return;
+        if (!active || active.pendingPercent === null || active.pendingRatio === undefined) return;
         const pct = active.pendingPercent;
+        const nextR = active.pendingRatio;
         active.currentPercent = pct;
+        active.currentRatio = nextR;
         active.pendingPercent = null;
+        active.pendingRatio = undefined;
         active.rafId = null;
-        if (frameRef.current) frameRef.current.style.width = `${pct}%`;
-        if (badgeRef.current) badgeRef.current.textContent = `${pct}%`;
+        if (frameRef.current) applyFrameStyle(frameRef.current, pct, nextR);
+        if (badgeRef.current) badgeRef.current.textContent = formatBadge(pct, nextR);
       });
     }
   }
@@ -121,6 +242,7 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
 
     if (drag.rafId !== null) cancelAnimationFrame(drag.rafId);
     const finalPercent = drag.pendingPercent ?? drag.currentPercent;
+    const finalRatio = drag.pendingRatio !== undefined ? drag.pendingRatio : drag.currentRatio;
     dragRef.current = null;
 
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -128,38 +250,42 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
     }
 
     const frame = frameRef.current;
-    if (frame) delete frame.dataset.resizing;
+    if (frame) {
+      delete frame.dataset.resizing;
+      delete frame.dataset.activeHandle;
+    }
 
     if (cancelled) {
-      if (frame) frame.style.width = validSize !== null ? `${validSize}%` : "";
+      if (frame) applyFrameStyle(frame, validSize, validRatio);
       return;
     }
 
-    const committed = finalPercent >= SNAP_FULL_PERCENT ? null : finalPercent;
-    if (frame) frame.style.width = committed !== null ? `${committed}%` : "";
-    if (committed !== validSize) updateAttributes({ size: committed });
+    const committedSize = finalPercent >= SNAP_FULL_PERCENT ? null : finalPercent;
+    const committedRatio =
+      finalRatio !== null &&
+      Math.abs(finalRatio / drag.naturalRatio - 1) < SNAP_NATURAL_RATIO_TOLERANCE
+        ? null
+        : finalRatio;
+
+    if (frame) applyFrameStyle(frame, committedSize, committedRatio);
+    if (committedSize !== validSize || committedRatio !== validRatio) {
+      updateAttributes({ size: committedSize, ratio: committedRatio });
+    }
   }
 
   function resetSize() {
-    if (!editor.isEditable || validSize === null) return;
-    if (frameRef.current) frameRef.current.style.width = "";
-    updateAttributes({ size: null });
+    if (!editor.isEditable || (validSize === null && validRatio === null)) return;
+    if (frameRef.current) applyFrameStyle(frameRef.current, null, null);
+    updateAttributes({ size: null, ratio: null });
   }
 
-  const handleProps = (side: ResizeSide) => ({
-    type: "button" as const,
-    tabIndex: -1,
-    draggable: false,
-    "data-side": side,
-    className: "image-resize-handle",
-    "aria-label": "拖拽调整图片宽度，双击恢复默认",
-    title: "拖拽调整宽度，双击恢复 100%",
-    onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => startResize(side, event),
-    onPointerMove: moveResize,
-    onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => finishResize(event, false),
-    onPointerCancel: (event: ReactPointerEvent<HTMLButtonElement>) => finishResize(event, true),
-    onDoubleClick: resetSize,
-  });
+  const frameStyle =
+    validSize !== null || validRatio !== null
+      ? {
+          width: validSize !== null ? `${validSize}%` : "100%",
+          ...(validRatio !== null ? { aspectRatio: String(validRatio) } : {}),
+        }
+      : undefined;
 
   return (
     <NodeViewWrapper as="figure" className="image" data-selected={selected ? "" : undefined}>
@@ -167,10 +293,12 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
         ref={frameRef}
         className="image-frame"
         data-selected={selected ? "" : undefined}
-        data-sized={validSize !== null ? "" : undefined}
-        style={validSize !== null ? { width: `${validSize}%` } : undefined}
+        data-sized={validSize !== null || validRatio !== null ? "" : undefined}
+        data-cropped={validRatio !== null ? "" : undefined}
+        style={frameStyle}
       >
         <img
+          ref={imgRef}
           src={src}
           alt={alt ?? caption ?? ""}
           width={width ?? undefined}
@@ -179,8 +307,23 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
         />
         {editor.isEditable && (
           <>
-            <button {...handleProps("left")} />
-            <button {...handleProps("right")} />
+            {HANDLES.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                tabIndex={-1}
+                draggable={false}
+                data-handle={id}
+                className="image-resize-handle"
+                aria-label={label}
+                title={label}
+                onPointerDown={(event) => startResize(id, event)}
+                onPointerMove={moveResize}
+                onPointerUp={(event) => finishResize(event, false)}
+                onPointerCancel={(event) => finishResize(event, true)}
+                onDoubleClick={resetSize}
+              />
+            ))}
             <span ref={badgeRef} aria-hidden="true" className="image-size-badge" />
           </>
         )}
@@ -231,7 +374,7 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
   );
 }
 
-/** Block image with width/height (to avoid layout shift), optional display width, and caption. */
+/** Block image with width/height, optional display size & crop ratio, ThumbHash, and caption. */
 export const Image = ImageBase.extend({
   // BlockHandle handles block dragging; native draggable on the outer wrapper breaks caption input focus/selection.
   draggable: false,
@@ -244,6 +387,16 @@ export const Image = ImageBase.extend({
       size: {
         default: null,
         parseHTML: parseSizeFromElement,
+        renderHTML: () => ({}),
+      },
+      ratio: {
+        default: null,
+        parseHTML: parseRatioFromElement,
+        renderHTML: () => ({}),
+      },
+      blur: {
+        default: null,
+        parseHTML: (element) => parseThumbHash(element.getAttribute("data-blur")),
         renderHTML: () => ({}),
       },
       caption: {

@@ -6,6 +6,24 @@ export interface UploadedImage {
   url: string;
   width: number | null;
   height: number | null;
+  blur?: string | null;
+}
+
+const PRELOAD_TIMEOUT_MS = 3000;
+
+/** Warms the browser cache before swapping out the local blob preview so the image does not flash. */
+function preloadImage(url: string): Promise<void> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const done = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(done, PRELOAD_TIMEOUT_MS);
+    img.onload = done;
+    img.onerror = done;
+    img.src = url;
+  });
 }
 
 export type Uploader = (file: File) => Promise<UploadedImage>;
@@ -85,6 +103,7 @@ async function uploadOne(
 
   try {
     const image = await upload(file);
+    await preloadImage(image.url);
     if (editor.isDestroyed) return;
     const target = findPlaceholderPos(editor, id) ?? editor.state.selection.to;
     const removeAction: UploadAction = { type: "remove", id };
@@ -96,7 +115,12 @@ async function uploadOne(
       })
       .insertContentAt(target, {
         type: "image",
-        attrs: { src: image.url, width: image.width, height: image.height },
+        attrs: {
+          src: image.url,
+          width: image.width,
+          height: image.height,
+          ...(image.blur ? { blur: image.blur } : {}),
+        },
       })
       .run();
   } catch (error) {

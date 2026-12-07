@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderDocument, safeHref, safeImageSrc, sanitizeSvg } from "./render";
+import { encodeThumbHash } from "./thumbhash";
 import type { Doc, DocNode } from "./types";
 
 const text = (value: string, marks?: DocNode["marks"]): DocNode => ({
@@ -156,6 +157,30 @@ describe("renderDocument", () => {
         await html({ type: "image", attrs: { src: "https://cdn.test/a.webp", size: ignored } }),
       ).not.toContain("--img-width");
     }
+    expect(
+      await html({
+        type: "image",
+        attrs: { src: "https://cdn.test/a.webp", size: 70, ratio: 16 / 9 },
+      }),
+    ).toContain('style="--img-width: 70%; --img-ratio: 1.778"');
+    for (const badRatio of [0, -1, 0.1, 10, "1;color:red"]) {
+      expect(
+        await html({ type: "image", attrs: { src: "https://cdn.test/a.webp", ratio: badRatio } }),
+      ).not.toContain("--img-ratio");
+    }
+    // Valid ThumbHash renders an inline PNG placeholder; invalid hashes are ignored.
+    const blur = encodeThumbHash(2, 2, new Uint8Array(16).fill(180));
+    const blurred = await html({
+      type: "image",
+      attrs: { src: "https://cdn.test/a.webp", blur },
+    });
+    expect(blurred).toContain('style="--img-lqip: url(data:image/png;base64,');
+    expect(
+      await html({
+        type: "image",
+        attrs: { src: "https://cdn.test/a.webp", blur: "javascript:alert(1)" },
+      }),
+    ).not.toContain("--img-lqip");
     expect(
       await html({
         type: "taskList",

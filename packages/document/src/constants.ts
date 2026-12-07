@@ -21,6 +21,16 @@ export function parseImageSize(value: unknown): number | null {
   return Number.isInteger(n) && n >= IMAGE_SIZE_MIN && n < IMAGE_SIZE_MAX ? n : null;
 }
 
+/** Valid display aspect-ratio (`width / height`) range for a cropped image frame. */
+export const IMAGE_RATIO_MIN = 0.25;
+export const IMAGE_RATIO_MAX = 5;
+
+export function parseImageRatio(value: unknown): number | null {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < IMAGE_RATIO_MIN || n > IMAGE_RATIO_MAX) return null;
+  return Math.round(n * 1000) / 1000;
+}
+
 /** Languages offered in the code block picker; anything else renders as plain text. */
 export const CODE_LANGUAGES = [
   "plaintext",

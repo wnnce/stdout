@@ -2,6 +2,7 @@
 import { enhanceCode } from "./copy";
 import { setupDrawer } from "./drawer";
 import { setupHeatmap } from "./heatmap";
+import { enhanceImages } from "./images";
 import { setupNotices } from "./notices";
 import { setupSearch } from "./search";
 import { setupTheme } from "./theme";
@@ -16,4 +17,5 @@ setupSearch();
 setupZoom();
 setupToc();
 enhanceCode(document);
+enhanceImages(document);
 enhanceZoom(document);
