@@ -37,7 +37,7 @@ runs:
   steps:
     - name: Check out the content
       if: inputs.checkout == 'true'
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         persist-credentials: false
 
@@ -66,7 +66,7 @@ runs:
 
     # OG cards are kept by the SHA-256 of their SVG: unchanged cards are not drawn again.
     - name: Restore OG cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/blog-og-cache
         key: blog-og-${{ github.sha }}
