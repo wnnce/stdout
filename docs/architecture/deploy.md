@@ -80,7 +80,7 @@ studio 的配置只齐了一部分时，studio 不部署，摘要里列出缺的
 
 ### 3.3 本仓库的 CI 和发布
 
-- `ci.yml`：`bun run check`（示例内容，加密文章用公开的示例密码），再用 `uses: ./` 以演练模式（`dry-run`）对一个空实例（`deploy/fixtures/empty`）跑一遍 action：会构建、检查、生成配置，但不访问 Cloudflare 和 GitHub。两项都不需要任何 secret。
+- `ci.yml`：先跑 `bun run check`（示例内容，加密文章用公开的示例密码）；通过以后，再用 `uses: ./` 以演练模式（`dry-run`）对一个空实例（`deploy/fixtures/empty`）跑一遍 action：会构建、生成配置，但不访问 Cloudflare 和 GitHub，结果只打印在日志里，不写运行摘要，免得看起来像真的部署过。两项都不需要任何 secret。
 - `release.yml`：push `vX.Y.Z` tag 时，确认这个 commit 在 main 上并且 CI 通过，按提交标签生成 release 说明，创建 Release，再把 `vX` 和 `latest` 移到这个版本（只往前移，给旧大版本发修复时不会回退）。
 
 ## 4. 关键约束

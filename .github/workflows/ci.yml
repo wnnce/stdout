@@ -5,8 +5,9 @@ name: CI
 # checks on the built site. The browser tests (e2e) need obscura and run only locally.
 #
 # This repository deploys nothing: each content repository deploys itself with the action in
-# action.yml (Design 05). The second job runs that action as a dry run on empty content, so the
-# action and an empty instance are checked too. No secrets are needed: forks pass as they are.
+# action.yml (Design 05). Once the check passes, the second job runs that action as a dry run on
+# empty content, so the action and an empty instance are checked too; a dry run reaches neither
+# Cloudflare nor GitHub and writes no run summary. No secrets are needed: forks pass as they are.
 on:
   push:
     branches: [main]
@@ -55,6 +56,7 @@ jobs:
 
   action:
     name: Deploy action (dry run)
+    needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
