@@ -28,7 +28,7 @@ export async function render(
   let rendered = cache.get(cacheKey);
   if (!rendered) {
     const t = translator(locale);
-    const { site, posts } = await getContent();
+    const { posts } = await getContent();
     const byId = new Map(posts.map((post) => [post.id, post]));
     for (const id of postRefs(doc)) {
       // Not fatal: deleting a post in the studio must not break the build.
@@ -36,7 +36,7 @@ export async function render(
     }
     const href = (post: Post) => {
       const path = localePath(locale, `/posts/${post.slug}`);
-      return links === "absolute" ? absolute(site, path) : path;
+      return links === "absolute" ? absolute(path) : path;
     };
     const resolvePost: ResolvePost = (id) => {
       const post = byId.get(id);

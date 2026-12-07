@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { siteSchema } from "@blog/content";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
@@ -8,12 +6,9 @@ import { siteEnv } from "./src/lib/env";
 
 const env = siteEnv();
 const contentRoot = env.contentRoot;
-const site = siteSchema.parse(
-  JSON.parse(readFileSync(resolve(contentRoot, "content/site.json"), "utf8")),
-);
 
 export default defineConfig({
-  site: site.url,
+  site: env.siteUrl,
   trailingSlash: "ignore",
   prefetch: { prefetchAll: true, defaultStrategy: "hover" },
   server: { host: env.host, port: env.port },

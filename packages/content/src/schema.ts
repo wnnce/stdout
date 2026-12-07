@@ -35,31 +35,34 @@ export const icpSchema = z.object({
 });
 export type Icp = z.infer<typeof icpSchema>;
 
+/**
+ * `site.json`. Every field has a default, so an instance without the file (a new, empty content
+ * repository) builds. The site's address is not content: deployment provides it as `SITE_URL`.
+ */
 export const siteSchema = z.object({
-  title: z.string().min(1).max(80),
-  description: z.string().max(300),
-  author: z.string().min(1).max(80),
-  /** Public origin, used for canonical links, the sitemap and feeds. */
-  url: httpUrl,
-  timezone: z.string().min(1),
+  title: z.string().min(1).max(80).default("stdout"),
+  description: z.string().max(300).default(""),
+  author: z.string().max(80).default(""),
+  /** Notes are filed by month in this zone; set it before the first note. */
+  timezone: z.string().min(1).default("UTC"),
   intro: z.string().max(500).default(""),
   footer: z.string().max(200).default(""),
   icp: icpSchema.nullable().default(null),
   social: z.array(socialLinkSchema).max(20).default([]),
-    giscus: z
-      .object({
-        repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
-        repoId: z.string().min(1),
-        category: z.string().min(1),
-        categoryId: z.string().min(1),
-      })
-      .nullable()
-      .default(null),
-    /** Encrypted posts name a group; passwords live in the build's secrets, never here. */
-    encryptionGroups: z
-      .array(z.object({ id: z.string().regex(SLUG_PATTERN), hint: z.string().max(100).default("") }))
-      .default([]),
-  });
+  giscus: z
+    .object({
+      repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
+      repoId: z.string().min(1),
+      category: z.string().min(1),
+      categoryId: z.string().min(1),
+    })
+    .nullable()
+    .default(null),
+  /** Encrypted posts name a group; passwords live in the build's secrets, never here. */
+  encryptionGroups: z
+    .array(z.object({ id: z.string().regex(SLUG_PATTERN), hint: z.string().max(100).default("") }))
+    .default([]),
+});
 export type Site = z.infer<typeof siteSchema>;
 
 export const linkSchema = z.object({

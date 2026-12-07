@@ -2,13 +2,7 @@ import { linksSchema, noticesSchema, siteSchema } from "@blog/content";
 import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
 import type { ZodType } from "zod";
-import {
-  badRequestResponse,
-  conflictResponse,
-  jsonBody,
-  jsonContent,
-  notFoundResponse,
-} from "./common";
+import { badRequestResponse, conflictResponse, jsonBody, jsonContent } from "./common";
 
 const TAGS = ["Settings"];
 
@@ -25,11 +19,10 @@ export const getSiteRoute = createRoute({
   method: "get",
   path: "/site",
   tags: TAGS,
-  summary: "content/site.json",
+  summary: "content/site.json, or the defaults while there is none",
   responses: {
     200: jsonContent(fileSchema(siteContract, "SiteFile"), "The site settings"),
     400: badRequestResponse,
-    404: notFoundResponse,
   },
 });
 

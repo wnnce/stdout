@@ -27,6 +27,9 @@ beforeAll(async () => {
       ...process.env,
       NODE_ENV: "production",
       ENCRYPTION_GROUPS: JSON.stringify({ friends: [PASSWORD] }),
+      // The example content, at the address the deploy action would pass.
+      CONTENT_ROOT: "examples",
+      SITE_URL: "https://blog.example.com",
     },
     stdout: "ignore",
     stderr: "pipe",
@@ -239,7 +242,7 @@ describe("reading site", () => {
   });
 
   test("notes timeline (paged) and calendar match content/", async () => {
-    const { site: config, notes } = await loadContent(ROOT);
+    const { site: config, notes } = await loadContent(path.join(ROOT, "examples"));
     // Follow "older" from /notes to the last page: every note shows up once, in order.
     const seen: string[] = [];
     let next: string | null = `${site.url}/notes`;

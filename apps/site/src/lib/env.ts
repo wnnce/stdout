@@ -32,8 +32,13 @@ export function parsePasswords(raw: string | undefined): Record<string, string[]
 }
 
 const schema = z.object({
-  /** The repository root that holds `content/`; defaults to this repository. */
+  /**
+   * The content repository's root, the directory that holds `content/`. Relative paths start at
+   * this repository's root; defaults to the examples.
+   */
   CONTENT_ROOT: z.string().optional(),
+  /** The site's public origin (canonical links, sitemap, feed); the deploy action sets it. */
+  SITE_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:4321"),
   /** `{"group": ["password", ...]}`, a GitHub Actions secret in CI. */
   ENCRYPTION_GROUPS: z.string().optional(),
   /** "1" only in the `dev` script: groups without a password use the dev password. */
@@ -48,6 +53,8 @@ const schema = z.object({
 
 export interface SiteEnv {
   readonly contentRoot: string;
+  /** Origin without a trailing slash, e.g. https://blog.example.com */
+  readonly siteUrl: string;
   readonly passwords: Readonly<Record<string, readonly string[]>>;
   readonly devPasswords: boolean;
   readonly host: string;
@@ -63,7 +70,8 @@ export function parseSiteEnv(
 ): SiteEnv {
   const env = schema.parse(source);
   return {
-    contentRoot: env.CONTENT_ROOT ?? resolve(cwd, "../.."),
+    contentRoot: resolve(cwd, "../..", env.CONTENT_ROOT ?? "examples"),
+    siteUrl: new URL(env.SITE_URL).origin,
     passwords: parsePasswords(env.ENCRYPTION_GROUPS),
     devPasswords: env.BLOG_DEV_PASSWORDS === "1",
     host: env.HOST,

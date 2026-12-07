@@ -17,7 +17,6 @@ export const SITE = {
   title: "Test",
   description: "",
   author: "Me",
-  url: "https://blog.test",
   timezone: "Asia/Shanghai",
   encryptionGroups: [{ id: "friends", hint: "" }],
 };
@@ -32,10 +31,11 @@ const run = (cwd: string, args: string[]) => {
   if (result.exitCode !== 0) throw new Error(result.stderr.toString());
 };
 
-/** A temporary git repository with `content/site.json` committed. */
+/** A temporary git repository with `content/site.json` committed; `null` leaves a file out. */
 export async function tempRepo(files: Record<string, unknown> = {}): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "studio-"));
   for (const [path, value] of Object.entries({ "content/site.json": SITE, ...files })) {
+    if (value === null) continue;
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), serialize(value));
   }
@@ -43,7 +43,7 @@ export async function tempRepo(files: Record<string, unknown> = {}): Promise<str
   run(root, ["config", "user.email", "test@example.com"]);
   run(root, ["config", "user.name", "Test"]);
   run(root, ["add", "."]);
-  run(root, ["commit", "-q", "-m", "init"]);
+  run(root, ["commit", "-q", "--allow-empty", "-m", "init"]);
   return root;
 }
 
@@ -79,6 +79,7 @@ export function createStudio(
     target: { store: "local", repo: root },
     storage: options.storage ?? null,
     mediaPrefix: "media",
+    siteUrl: "https://blog.test",
     github: options.github ?? null,
     now: options.now ?? steppingClock(),
     logger: silentLogger(),

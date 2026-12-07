@@ -166,7 +166,7 @@ function SettingsForm({ loaded }: { loaded: { data: Site; sha: string | null } }
             <Field label="作者">
               <Input value={site.author} onChange={(e) => set({ author: e.target.value })} />
             </Field>
-            <Field label="时区" hint="决定日期显示和随记归档">
+            <Field label="时区" hint="决定日期显示和随记归档；写第一条随记之前定好">
               <Input
                 value={site.timezone}
                 className="font-mono"
@@ -174,13 +174,6 @@ function SettingsForm({ loaded }: { loaded: { data: Site; sha: string | null } }
               />
             </Field>
           </div>
-          <Field label="网站地址" hint="用于 canonical、sitemap 和 RSS">
-            <Input
-              value={site.url}
-              className="font-mono"
-              onChange={(e) => set({ url: e.target.value })}
-            />
-          </Field>
         </SettingsSection>
 
         <SettingsSection

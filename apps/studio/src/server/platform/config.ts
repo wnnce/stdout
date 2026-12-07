@@ -11,21 +11,29 @@ const schema = z
     DATABASE_PATH: z.string().default("./data/studio.db"),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 
+    /** The site's public origin: links to posts in previews. The deploy action sets it. */
+    SITE_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:4321"),
+
     /** Where content is read from and published to. */
     CONTENT_STORE: z.enum(["github", "local"]).default("local"),
     /**
-     * local: the repository root that holds `content/` (default: this checkout); commits with
-     * git when it is a repo.
+     * local: the content repository's root, the directory that holds `content/`. Relative paths
+     * start at this repository's root; defaults to the examples. Commits with git when it is a
+     * repository and LOCAL_GIT_COMMIT=1.
      */
-    LOCAL_ROOT: z.string().optional(),
+    CONTENT_ROOT: z.string().default("examples"),
     LOCAL_GIT_COMMIT: z.enum(["0", "1"]).default("0"),
-    /** github: a fine-grained token with Contents (and Actions read) on this one repository. */
-    GITHUB_TOKEN: z.string().optional(),
-    GITHUB_REPO: z
+    /** github: the content repository, `owner/name`, and its branch. */
+    CONTENT_REPO: z
       .string()
       .regex(/^[\w.-]+\/[\w.-]+$/)
       .optional(),
-    GITHUB_BRANCH: z.string().default("main"),
+    CONTENT_BRANCH: z.string().default("main"),
+    /**
+     * github: a fine-grained token with Contents read/write and Actions read on the content
+     * repository only. (GitHub reserves the GITHUB_ prefix for secrets, hence the name.)
+     */
+    STUDIO_CONTENT_TOKEN: z.string().optional(),
 
     /** Standard S3: any compatible service (AWS, MinIO, R2, ...). */
     S3_ENDPOINT: z.url().optional(),
@@ -48,17 +56,17 @@ const schema = z
     /** The numeric id of the one GitHub account allowed in (ids, unlike logins, never change). */
     STUDIO_GITHUB_USER_ID: z.coerce.number().int().positive().optional(),
     /** A GitHub OAuth App whose callback URL is STUDIO_PUBLIC_URL + /api/auth/callback. */
-    GITHUB_OAUTH_CLIENT_ID: z.string().optional(),
-    GITHUB_OAUTH_CLIENT_SECRET: z.string().optional(),
+    STUDIO_OAUTH_CLIENT_ID: z.string().optional(),
+    STUDIO_OAUTH_CLIENT_SECRET: z.string().optional(),
     /** GitHub's web and API origins (another value only for GitHub Enterprise or tests). */
     GITHUB_URL: z.url().default("https://github.com"),
     GITHUB_API_URL: z.url().default("https://api.github.com"),
   })
   .superRefine((env, ctx) => {
-    if (env.CONTENT_STORE === "github" && (!env.GITHUB_TOKEN || !env.GITHUB_REPO)) {
+    if (env.CONTENT_STORE === "github" && (!env.STUDIO_CONTENT_TOKEN || !env.CONTENT_REPO)) {
       ctx.addIssue({
         code: "custom",
-        message: "CONTENT_STORE=github needs GITHUB_TOKEN and GITHUB_REPO",
+        message: "CONTENT_STORE=github needs STUDIO_CONTENT_TOKEN and CONTENT_REPO",
       });
     }
     if (env.NODE_ENV === "production" && !env.STUDIO_AUTH) {
@@ -72,8 +80,8 @@ const schema = z
         [
           "STUDIO_PUBLIC_URL",
           "STUDIO_GITHUB_USER_ID",
-          "GITHUB_OAUTH_CLIENT_ID",
-          "GITHUB_OAUTH_CLIENT_SECRET",
+          "STUDIO_OAUTH_CLIENT_ID",
+          "STUDIO_OAUTH_CLIENT_SECRET",
         ] as const
       ).filter((key) => !env[key]);
       if (missing.length > 0) {

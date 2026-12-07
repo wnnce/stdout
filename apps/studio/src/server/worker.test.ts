@@ -9,10 +9,18 @@ import worker, { type WorkerEnv } from "./worker";
 
 const realFetch = globalThis.fetch;
 const github = fakeGitHub({ "content/site.json": serialize(SITE) });
+/** GitHub's OAuth endpoints (GITHUB_URL, GITHUB_API_URL below): every code is account 42. */
+const oauth = (url: string): Response | null => {
+  if (url === "https://github.test/login/oauth/access_token") {
+    return Response.json({ access_token: "user-token" });
+  }
+  if (url === "https://api.github.test/user") return Response.json({ id: 42, login: "me" });
+  return null;
+};
 beforeAll(() => {
-  // The Worker's GitHubStore uses the global fetch, as it does on Workers.
-  globalThis.fetch = ((input: string, init?: RequestInit) =>
-    github.fetcher(input, init)) as typeof fetch;
+  // The Worker's GitHubStore and login use the global fetch, as they do on Workers.
+  globalThis.fetch = (async (input: string, init?: RequestInit) =>
+    oauth(String(input)) ?? github.fetcher(input, init)) as typeof fetch;
 });
 afterAll(() => {
   globalThis.fetch = realFetch;
@@ -24,20 +32,51 @@ const env: WorkerEnv = {
     fetch: async () =>
       new Response("<!doctype html>", { headers: { "content-type": "text/html" } }),
   },
-  STUDIO_AUTH: "off",
+  STUDIO_AUTH: "github",
   STUDIO_PUBLIC_URL: "https://studio.test",
-  GITHUB_TOKEN: "token",
-  GITHUB_REPO: "me/blog",
+  STUDIO_GITHUB_USER_ID: "42",
+  STUDIO_OAUTH_CLIENT_ID: "client",
+  STUDIO_OAUTH_CLIENT_SECRET: "secret",
+  GITHUB_URL: "https://github.test",
+  GITHUB_API_URL: "https://api.github.test",
+  STUDIO_CONTENT_TOKEN: "token",
+  CONTENT_REPO: "me/blog",
 };
 
-const call = (path: string, init: RequestInit = {}, host = "studio.test") =>
+let session = "";
+const request = (path: string, init: RequestInit = {}, host = "studio.test") =>
   worker.fetch(
     new Request(`https://${host}${path}`, {
       ...init,
-      headers: { host, "x-studio": "1", "content-type": "application/json", ...init.headers },
+      headers: {
+        host,
+        "x-studio": "1",
+        "content-type": "application/json",
+        ...(session ? { cookie: session } : {}),
+        ...init.headers,
+      },
     }),
     env,
   );
+const cookie = (response: Response, name: string) =>
+  response.headers
+    .getSetCookie()
+    .find((c) => c.startsWith(`${name}=`))
+    ?.split(";")[0] ?? "";
+
+/** Logs in once through the OAuth flow; later calls carry the session. */
+async function call(path: string, init: RequestInit = {}, host = "studio.test") {
+  if (!session) {
+    const start = await request("/api/auth/login?next=/");
+    const state = new URL(start.headers.get("location") ?? "").searchParams.get("state");
+    const callback = await request(`/api/auth/callback?code=c1&state=${state}`, {
+      headers: { cookie: cookie(start, "studio_oauth") },
+    });
+    session = cookie(callback, "studio_session");
+    expect(session).not.toBe("");
+  }
+  return request(path, init, host);
+}
 
 describe("worker", () => {
   // First: until a build succeeds, every request builds again.
@@ -48,6 +87,15 @@ describe("worker", () => {
     });
     expect(response.status).toBe(500);
     expect(await response.text()).toContain("STUDIO_PUBLIC_URL");
+  });
+
+  test("refuses to run without a login: a Worker is public", async () => {
+    const response = await worker.fetch(new Request("https://studio.test/"), {
+      ...env,
+      STUDIO_AUTH: "off",
+    });
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain("STUDIO_AUTH must be github on Workers");
   });
 
   test("drafts go through D1, with the optimistic lock", async () => {

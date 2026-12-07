@@ -7,8 +7,8 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "bun run --filter @blog/site dev",
-    "studio": "bun run --filter @blog/studio dev",
+    "dev": "bun --env-file=.env run --filter @blog/site dev",
+    "studio": "bun --env-file=.env run --filter @blog/studio dev",
     "build": "bun run --filter @blog/site build && bun run --filter @blog/studio build",
     "typecheck": "tsc --noEmit && bun run --filter @blog/site typecheck",
     "lint": "biome lint --diagnostic-level=error",

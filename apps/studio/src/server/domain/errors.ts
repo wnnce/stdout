@@ -17,7 +17,6 @@ export const ErrorCode = {
   POST_NOT_FOUND: "post_not_found",
   NOTE_NOT_FOUND: "note_not_found",
   REVISION_NOT_FOUND: "revision_not_found",
-  SITE_NOT_FOUND: "site_not_found",
   /** A content file in the store does not match its schema. */
   INVALID_CONTENT: "invalid_content",
   /** The draft was saved elsewhere (another tab) since the editor loaded it. */

@@ -32,6 +32,8 @@ export interface StudioParts {
   /** Null turns media uploads off. */
   readonly storage: MediaStorage | null;
   readonly mediaPrefix: string;
+  /** The live site's origin (`SITE_URL`). */
+  readonly siteUrl: string;
   /** Null when STUDIO_AUTH=off. */
   readonly github: AuthServiceDeps["github"];
   readonly now: Clock;
@@ -57,7 +59,7 @@ export function createServices(parts: StudioParts) {
     posts: new PostService({ store, drafts, catalog, references, settings, now }),
     notes: new NoteService({ store, catalog, references, settings, now }),
     about: new AboutService({ store, drafts, references, now }),
-    preview: new PreviewService({ settings, catalog }),
+    preview: new PreviewService({ catalog, siteUrl: parts.siteUrl }),
     status: new StatusService({ store, target: parts.target, media, logger }),
   };
 }
@@ -83,8 +85,8 @@ export function storageFromEnv(env: Env): MediaStorage | null {
 /** The GitHub login when STUDIO_AUTH=github (`parseEnv` has checked its settings are there). */
 export function githubLoginFromEnv(env: Env): AuthServiceDeps["github"] {
   if (env.STUDIO_AUTH !== "github") return null;
-  const clientId = env.GITHUB_OAUTH_CLIENT_ID;
-  const clientSecret = env.GITHUB_OAUTH_CLIENT_SECRET;
+  const clientId = env.STUDIO_OAUTH_CLIENT_ID;
+  const clientSecret = env.STUDIO_OAUTH_CLIENT_SECRET;
   const allowedUserId = env.STUDIO_GITHUB_USER_ID;
   const publicUrl = env.STUDIO_PUBLIC_URL;
   if (!clientId || !clientSecret || !allowedUserId || !publicUrl) {

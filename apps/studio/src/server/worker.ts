@@ -1,8 +1,8 @@
 /**
  * Studio entry on Cloudflare Workers: D1 for the database (migrated by `wrangler d1 migrations
  * apply`), content on GitHub, and the built client from the static-assets binding. Configured by
- * the Worker's variables and secrets; see `apps/studio/wrangler.jsonc`. `main.ts` is the entry
- * under Bun; both wire the services through `compose.ts`.
+ * the Worker's variables and secrets, which the deploy action (`deploy/`) generates and uploads.
+ * `main.ts` is the entry under Bun; both wire the services through `compose.ts`.
  */
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { createServices, githubLoginFromEnv, storageFromEnv } from "./compose";
@@ -31,17 +31,22 @@ function build(bindings: WorkerEnv): OpenAPIHono {
   );
   // A Worker has no file system or git: content is always on GitHub.
   const env = parseEnv({ ...strings, NODE_ENV: "production", CONTENT_STORE: "github" });
-  const { GITHUB_TOKEN, GITHUB_REPO, STUDIO_PUBLIC_URL } = env;
-  if (!GITHUB_TOKEN || !GITHUB_REPO) throw new Error("GITHUB_TOKEN and GITHUB_REPO are required");
+  const { STUDIO_CONTENT_TOKEN, CONTENT_REPO, STUDIO_PUBLIC_URL } = env;
+  if (!STUDIO_CONTENT_TOKEN || !CONTENT_REPO) {
+    throw new Error("STUDIO_CONTENT_TOKEN and CONTENT_REPO are required");
+  }
   if (!STUDIO_PUBLIC_URL) throw new Error("STUDIO_PUBLIC_URL is required on Workers");
+  // A Worker is on the public internet: never without a login.
+  if (env.STUDIO_AUTH !== "github") throw new Error("STUDIO_AUTH must be github on Workers");
 
   const logger = new Logger({ level: env.LOG_LEVEL });
   const services = createServices({
     db: openD1(bindings.DB),
-    store: new GitHubStore(GITHUB_TOKEN, GITHUB_REPO, env.GITHUB_BRANCH),
-    target: { store: "github", repo: GITHUB_REPO },
+    store: new GitHubStore(STUDIO_CONTENT_TOKEN, CONTENT_REPO, env.CONTENT_BRANCH),
+    target: { store: "github", repo: CONTENT_REPO },
     storage: storageFromEnv(env),
     mediaPrefix: env.S3_PREFIX,
+    siteUrl: env.SITE_URL,
     github: githubLoginFromEnv(env),
     now: systemClock,
     logger,

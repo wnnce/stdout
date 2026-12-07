@@ -10,7 +10,6 @@ const site = {
   title: "Blog",
   description: "",
   author: "Me",
-  url: "https://blog.test",
   timezone: "Asia/Shanghai",
   encryptionGroups: [{ id: "friends" }],
 };
@@ -81,6 +80,18 @@ describe("loadContent", () => {
     expect(problems).toContain("file name must be content/posts/cccccccc.json");
     expect(problems).toContain("content/posts/broken.json");
     expect(problems).toContain("file name must be content/notes/2026/12/dddddddd.json");
+  });
+
+  test("an empty repository loads with defaults", async () => {
+    const content = await loadContent(await repo({}));
+    expect(content.site).toMatchObject({ title: "stdout", author: "", timezone: "UTC" });
+    expect(content.site.encryptionGroups).toEqual([]);
+    expect(content).toMatchObject({ links: [], notices: [], about: null, posts: [], notes: [] });
+  });
+
+  test("a site.json from before the address moved to deployment still loads", async () => {
+    const dir = await repo({ "content/site.json": { ...site, url: "https://old.test" } });
+    expect((await loadContent(dir)).site).not.toHaveProperty("url");
   });
 
   test("rejects an invalid document and site settings", async () => {

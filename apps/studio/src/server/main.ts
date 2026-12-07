@@ -20,11 +20,11 @@ const logger = new Logger({ level: env.LOG_LEVEL });
 
 let store: ContentStore;
 let target: { store: string; repo: string };
-if (env.CONTENT_STORE === "github" && env.GITHUB_TOKEN && env.GITHUB_REPO) {
-  store = new GitHubStore(env.GITHUB_TOKEN, env.GITHUB_REPO, env.GITHUB_BRANCH);
-  target = { store: "github", repo: env.GITHUB_REPO };
+if (env.CONTENT_STORE === "github" && env.STUDIO_CONTENT_TOKEN && env.CONTENT_REPO) {
+  store = new GitHubStore(env.STUDIO_CONTENT_TOKEN, env.CONTENT_REPO, env.CONTENT_BRANCH);
+  target = { store: "github", repo: env.CONTENT_REPO };
 } else {
-  const root = env.LOCAL_ROOT ?? resolve(import.meta.dir, "../../../..");
+  const root = resolve(import.meta.dir, "../../../..", env.CONTENT_ROOT);
   store = new LocalStore(root, env.LOCAL_GIT_COMMIT === "1");
   target = { store: "local", repo: root };
 }
@@ -35,6 +35,7 @@ const services = createServices({
   target,
   storage: storageFromEnv(env),
   mediaPrefix: env.S3_PREFIX,
+  siteUrl: env.SITE_URL,
   github: githubLoginFromEnv(env),
   now: systemClock,
   logger,

@@ -29,9 +29,10 @@ const { locale, title, description, type = "website", image, noindex, jsonLd, wi
 const { site } = await getContent();
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 const pageTitle = title ? `${title} · ${site.title}` : site.title;
-const pageDescription = description || site.description;
-const canonical = absolute(site, path);
-const ogImage = image ?? absolute(site, "/og/site.png");
+// A new instance may have no description yet; pages still need one.
+const pageDescription = description || site.description || site.title;
+const canonical = absolute(path);
+const ogImage = image ?? absolute("/og/site.png");
 
 const themeConfig: ThemeConfig = { light: LIGHT_THEME.id, dark: DARK_THEME.id };
 ---
@@ -47,14 +48,14 @@ const themeConfig: ThemeConfig = { light: LIGHT_THEME.id, dark: DARK_THEME.id };
     <meta name="generator" content={Astro.generator} />
     {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical} />
-    {alternates(site, path).map((alt) => (
+    {alternates(path).map((alt) => (
       <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
     ))}
     <link
       rel="alternate"
       type="application/rss+xml"
       title={site.title}
-      href={absolute(site, "/rss.xml")}
+      href={absolute("/rss.xml")}
     />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

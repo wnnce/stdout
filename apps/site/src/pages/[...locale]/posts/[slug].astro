@@ -44,7 +44,7 @@ const locked = post.encryption !== null;
 const group = site.encryptionGroups.find((g) => g.id === post.encryption?.group);
 const payload =
   locked && post.encryption
-    ? await lock(site, post.encryption.group, {
+    ? await lock(post.encryption.group, {
         html: rendered.html,
         tocHtml: tocHtml(rendered.toc, t("post.toc")),
         wordCount: rendered.wordCount,
@@ -63,7 +63,7 @@ const comments = Boolean(site.giscus) && post.comments && !locked;
   title={post.title}
   description={description}
   type="article"
-  image={absolute(site, `/og/${post.id}.png`)}
+  image={absolute(`/og/${post.id}.png`)}
   noindex={locked}
   jsonLd={postJsonLd(site, post, locale, description)}
   wide

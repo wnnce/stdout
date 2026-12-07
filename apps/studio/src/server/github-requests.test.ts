@@ -34,11 +34,11 @@ function setup() {
 }
 
 describe("GitHub requests per operation", () => {
-  test("a preview reads the site settings and the post list: 2 requests, then only 304s", async () => {
+  test("a preview reads only the post list: 1 request, then only 304s", async () => {
     const { studio, count } = setup();
     // The first time, each post is also read once to fill the summary cache (one post here).
-    expect(await count(() => studio.preview.render(doc("x")))).toEqual({ total: 3, fresh: 3 });
-    expect(await count(() => studio.preview.render(doc("y")))).toEqual({ total: 2, fresh: 0 });
+    expect(await count(() => studio.preview.render(doc("x")))).toEqual({ total: 2, fresh: 2 });
+    expect(await count(() => studio.preview.render(doc("y")))).toEqual({ total: 1, fresh: 0 });
   });
 
   test("publishing a post takes at most 4 requests, one of them the write", async () => {

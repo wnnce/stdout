@@ -2,6 +2,7 @@ import { excerpt } from "@blog/content";
 import rss from "@astrojs/rss";
 import type { APIRoute } from "astro";
 import { getContent } from "../lib/content";
+import { siteEnv } from "../lib/env";
 import { render } from "../lib/render";
 
 /** One feed: content is not translated, so it lives at the default locale's URLs. */
@@ -27,7 +28,7 @@ export const GET: APIRoute = async () => {
   return rss({
     title: site.title,
     description: site.description,
-    site: site.url,
+    site: siteEnv().siteUrl,
     items,
     customData: "<language>zh-CN</language>",
   });

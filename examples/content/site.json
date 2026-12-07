@@ -2,7 +2,6 @@
   "title": "stdout",
   "description": "写代码，也写字。一个终端风格的个人博客。",
   "author": "Ran",
-  "url": "https://blog.example.com",
   "timezone": "Asia/Shanghai",
   "intro": "你好，这里记录我写代码时的想法、踩过的坑和一些随手记下的东西。",
   "footer": "Powered by [Astro](https://astro.build)",

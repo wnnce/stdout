@@ -14,8 +14,8 @@ import {
   siteSchema,
 } from "@blog/content";
 import type { z } from "zod";
-import { describeIssues, ErrorCode, NotFoundError, ValidationError } from "../domain/errors";
-import { jsonChange, type ParsedFile, readJson } from "../platform/content/files";
+import { describeIssues, ValidationError } from "../domain/errors";
+import { jsonChange, readJson } from "../platform/content/files";
 import type { ContentStore } from "../platform/content/types";
 
 /** A settings file as the editor sees it; `sha` is null while the file does not exist. */
@@ -31,10 +31,14 @@ export interface SettingsServiceDeps {
 export class SettingsService {
   constructor(private readonly deps: SettingsServiceDeps) {}
 
-  async site(): Promise<ParsedFile<Site>> {
-    const site = await readJson(this.deps.store, SITE_FILE, siteSchema);
-    if (!site) throw new NotFoundError("content/site.json 不存在", ErrorCode.SITE_NOT_FOUND);
-    return site;
+  /** `site.json`, or the defaults while a new instance has none. */
+  async site(): Promise<SettingsFile<Site>> {
+    return (
+      (await readJson(this.deps.store, SITE_FILE, siteSchema)) ?? {
+        data: siteSchema.parse({}),
+        sha: null,
+      }
+    );
   }
 
   /** Validates and commits `site.json`; returns the new blob sha. */

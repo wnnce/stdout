@@ -3,7 +3,6 @@
  * environment variable (a GitHub Actions secret in CI), read by `siteEnv()`. They are never part
  * of the repository.
  */
-import type { Site } from "@blog/content";
 import {
   deriveGroupKey,
   type EncryptedPayload,
@@ -23,7 +22,7 @@ export const DEV_PASSWORD = "dev-password-only";
 
 const keys = new Map<string, Promise<{ salt: string; keys: Uint8Array<ArrayBuffer>[] }>>();
 
-function groupKeys(site: Site, group: string) {
+function groupKeys(group: string) {
   let entry = keys.get(group);
   if (!entry) {
     entry = (async () => {
@@ -37,7 +36,8 @@ function groupKeys(site: Site, group: string) {
         console.warn(`[encrypt] group "${group}" has no password; using "${DEV_PASSWORD}" in dev`);
         passwords = [DEV_PASSWORD];
       }
-      const salt = await groupSalt(site.url, group);
+      // Bound to the site's origin: the same password gives other keys on another site.
+      const salt = await groupSalt(siteEnv().siteUrl, group);
       return {
         salt,
         keys: await Promise.all(passwords.map((p) => deriveGroupKey(p, salt, PBKDF2_ITERATIONS))),
@@ -48,7 +48,7 @@ function groupKeys(site: Site, group: string) {
   return entry;
 }
 
-export async function lock(site: Site, group: string, body: LockedBody): Promise<EncryptedPayload> {
-  const { salt, keys: groupKeysList } = await groupKeys(site, group);
+export async function lock(group: string, body: LockedBody): Promise<EncryptedPayload> {
+  const { salt, keys: groupKeysList } = await groupKeys(group);
   return encrypt(JSON.stringify(body), { group, salt, groupKeys: groupKeysList });
 }

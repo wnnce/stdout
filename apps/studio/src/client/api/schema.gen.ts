@@ -1555,7 +1555,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** content/site.json */
+        /** content/site.json, or the defaults while there is none */
         get: {
             parameters: {
                 query?: never;
@@ -1576,15 +1576,6 @@ export interface paths {
                 };
                 /** @description Invalid input or content */
                 400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description No such resource */
-                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1839,7 +1830,9 @@ export interface components {
             sha: string;
         };
         Site: {
+            /** @default  */
             author: string;
+            /** @default  */
             description: string;
             /** @default [] */
             encryptionGroups: {
@@ -1874,10 +1867,10 @@ export interface components {
                 label: string;
                 url: string;
             }[];
+            /** @default UTC */
             timezone: string;
+            /** @default stdout */
             title: string;
-            /** Format: uri */
-            url: string;
         };
         SiteFile: {
             data: components["schemas"]["Site"];

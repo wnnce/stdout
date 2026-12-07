@@ -70,7 +70,10 @@ async function jsonFiles(dir: string): Promise<string[]> {
   }
 }
 
-/** Loads `content/` under `root` (the repository root). Throws `ContentError` listing every problem. */
+/**
+ * Loads `content/` under `root` (the content repository's root); every file is optional. Throws
+ * `ContentError` listing every problem.
+ */
 export async function loadContent(root: string): Promise<Content> {
   const problems: string[] = [];
 
@@ -93,16 +96,19 @@ export async function loadContent(root: string): Promise<Content> {
     return result.data;
   }
 
-  const site = await parse(join(root, SITE_FILE), siteSchema);
-  const links = (await exists(join(root, LINKS_FILE)))
-    ? await parse(join(root, LINKS_FILE), linksSchema)
-    : [];
-  const notices = (await exists(join(root, NOTICES_FILE)))
-    ? await parse(join(root, NOTICES_FILE), noticesSchema)
-    : [];
-  const about = (await exists(join(root, ABOUT_FILE)))
-    ? await parse(join(root, ABOUT_FILE), pageSchema)
-    : null;
+  async function optional<S extends z.ZodType>(
+    file: string,
+    schema: S,
+    fallback: z.output<S> | null,
+  ): Promise<z.output<S> | null> {
+    const path = join(root, file);
+    return (await exists(path)) ? parse(path, schema) : fallback;
+  }
+
+  const site = await optional(SITE_FILE, siteSchema, siteSchema.parse({}));
+  const links = await optional(LINKS_FILE, linksSchema, []);
+  const notices = await optional(NOTICES_FILE, noticesSchema, []);
+  const about = await optional(ABOUT_FILE, pageSchema, null);
 
   const posts: Post[] = [];
   for (const file of await jsonFiles(join(root, POSTS_DIR))) {

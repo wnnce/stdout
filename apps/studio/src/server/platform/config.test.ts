@@ -5,8 +5,8 @@ const github = {
   STUDIO_AUTH: "github",
   STUDIO_PUBLIC_URL: "https://studio.test",
   STUDIO_GITHUB_USER_ID: "42",
-  GITHUB_OAUTH_CLIENT_ID: "client",
-  GITHUB_OAUTH_CLIENT_SECRET: "secret",
+  STUDIO_OAUTH_CLIENT_ID: "client",
+  STUDIO_OAUTH_CLIENT_SECRET: "secret",
 };
 
 describe("config", () => {
@@ -18,10 +18,22 @@ describe("config", () => {
 
   test("GitHub login needs every one of its settings", () => {
     expect(parseEnv({ NODE_ENV: "production", ...github }).STUDIO_GITHUB_USER_ID).toBe(42);
-    expect(() => parseEnv({ ...github, GITHUB_OAUTH_CLIENT_SECRET: undefined })).toThrow(
-      "GITHUB_OAUTH_CLIENT_SECRET",
+    expect(() => parseEnv({ ...github, STUDIO_OAUTH_CLIENT_SECRET: undefined })).toThrow(
+      "STUDIO_OAUTH_CLIENT_SECRET",
     );
     expect(() => parseEnv({ ...github, STUDIO_PUBLIC_URL: "ftp://studio.test" })).toThrow();
+  });
+
+  test("GitHub content needs the repository and its token", () => {
+    expect(() => parseEnv({ CONTENT_STORE: "github", CONTENT_REPO: "me/blog" })).toThrow(
+      "CONTENT_STORE=github needs STUDIO_CONTENT_TOKEN and CONTENT_REPO",
+    );
+    const env = parseEnv({
+      CONTENT_STORE: "github",
+      CONTENT_REPO: "me/blog",
+      STUDIO_CONTENT_TOKEN: "t",
+    });
+    expect(env).toMatchObject({ CONTENT_BRANCH: "main", SITE_URL: "http://localhost:4321" });
   });
 
   test("errors name each bad variable but never show its value", () => {
