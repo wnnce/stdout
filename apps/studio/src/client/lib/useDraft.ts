@@ -51,9 +51,9 @@ export function useDraft<T>(
         const message = errorMessage(error);
         setProblem({ version: target, message, conflict });
         if (conflict) notify.warn(message);
-      } finally {
-        setSaving(false);
       }
+      // After the catch, not in a finally: React Compiler cannot compile `finally` yet.
+      setSaving(false);
     }, AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [dirty, saving, blocked, version, value, saved.updatedAt, save]);

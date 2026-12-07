@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowLeft, Eye, History, Lock, PenLine, Pin, SlidersHorizontal } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
 import { keys, postQuery } from "@/api/queries";
 import type { PostDetail, PostDraft, PostStatus } from "@/api/types";
@@ -82,8 +82,11 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   });
   const post = draft.value;
   // Uploads of locked posts get unguessable names; the editor reads the flag at upload time.
-  const secret = useRef(post.encryption !== null);
-  secret.current = post.encryption !== null;
+  const locked = post.encryption !== null;
+  const secret = useRef(locked);
+  useEffect(() => {
+    secret.current = locked;
+  }, [locked]);
 
   const publish = useMutation({
     mutationFn: () =>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 /**
  * Infinite scrolling: calls `onVisible` whenever the returned element comes near the viewport,
@@ -6,14 +6,13 @@ import { useEffect, useRef } from "react";
  */
 export function useSentinel(onVisible: () => void, enabled: boolean) {
   const sentinel = useRef<HTMLDivElement>(null);
-  const latest = useRef(onVisible);
-  latest.current = onVisible;
+  const visible = useEffectEvent(onVisible);
   useEffect(() => {
     const element = sentinel.current;
     if (!enabled || !element) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) latest.current();
+        if (entries.some((entry) => entry.isIntersecting)) visible();
       },
       { rootMargin: "400px" },
     );

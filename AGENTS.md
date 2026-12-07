@@ -167,7 +167,9 @@ Report which checks were done live and which were only covered by tests.
 - Styling: only token utilities; see `docs/references/frontend.md`.
 - Reader-facing text goes through `apps/site/src/i18n`; add keys to `zh.ts` and `en.ts`. The
   studio is Chinese only.
-- React Compiler is on in the studio: no hand-written `useMemo` / `useCallback`.
+- React Compiler is on in the studio: no hand-written `useMemo` / `useCallback`. Every component and
+  hook must compile (`src/client/react-compiler.test.ts`): no refs read or written during render
+  (`useEffectEvent` for the latest callback), no `finally`.
 - Studio data goes through TanStack Query (`api/queries.ts`): reads are query options there, writes
   are mutations that invalidate the keys they change. Documents being edited are always read
   fresh (`gcTime: 0`, `refetchOnMount: "always"`): an editor that opened on a cached copy would
@@ -215,6 +217,8 @@ Report which checks were done live and which were only covered by tests.
   page on mount.
 - Astro moves build output with `rename()`: an `--outDir` on another filesystem (like `/tmp`)
   fails with EXDEV.
+- React Compiler 1.0 needs Babel 7: under Babel 8 it skips every function that destructures with a
+  default (`{ compact = false }`), and the build stays silent. Keep the studio's `@babel/core` on 7.
 - Prettier's Tailwind plugin reorders classes inside `cn("...")` strings, and moves
   `biome-ignore` comments away from multi-line JSX attributes.
 
