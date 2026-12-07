@@ -1,7 +1,7 @@
 import { IMAGE_SIZE_MAX, IMAGE_SIZE_MIN, parseImageSize } from "@blog/document/constants";
 import ImageBase from "@tiptap/extension-image";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 
 const SNAP_FULL_PERCENT = 98;
 
@@ -38,9 +38,16 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
     size: number | null;
   };
   const validSize = parseImageSize(size);
+  const [captionDraft, setCaptionDraft] = useState(caption ?? "");
   const frameRef = useRef<HTMLDivElement>(null);
   const badgeRef = useRef<HTMLSpanElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  const captionFocusedRef = useRef(false);
+  const captionComposingRef = useRef(false);
+
+  useEffect(() => {
+    if (!captionFocusedRef.current) setCaptionDraft(caption ?? "");
+  }, [caption]);
 
   useEffect(() => {
     return () => {
@@ -155,12 +162,7 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
   });
 
   return (
-    <NodeViewWrapper
-      as="figure"
-      className="image"
-      data-drag-handle
-      data-selected={selected ? "" : undefined}
-    >
+    <NodeViewWrapper as="figure" className="image" data-selected={selected ? "" : undefined}>
       <div
         ref={frameRef}
         className="image-frame"
@@ -184,9 +186,44 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
         )}
       </div>
       <input
-        value={caption ?? ""}
+        type="text"
+        value={captionDraft}
         readOnly={!editor.isEditable}
-        onChange={(event) => updateAttributes({ caption: event.target.value })}
+        draggable={false}
+        onFocus={() => {
+          captionFocusedRef.current = true;
+        }}
+        onBlur={(event) => {
+          captionFocusedRef.current = false;
+          captionComposingRef.current = false;
+          const next = event.currentTarget.value;
+          if (next !== (caption ?? "")) updateAttributes({ caption: next });
+        }}
+        onChange={(event) => {
+          const next = event.target.value;
+          setCaptionDraft(next);
+          if (!captionComposingRef.current) updateAttributes({ caption: next });
+        }}
+        onCompositionStart={() => {
+          captionComposingRef.current = true;
+        }}
+        onCompositionEnd={(event) => {
+          captionComposingRef.current = false;
+          updateAttributes({ caption: event.currentTarget.value });
+        }}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => event.stopPropagation()}
+        onDragStart={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
         placeholder="添加图片说明"
         className="image-caption"
       />
@@ -196,6 +233,9 @@ function ImageView({ node, updateAttributes, selected, editor }: NodeViewProps) 
 
 /** Block image with width/height (to avoid layout shift), optional display width, and caption. */
 export const Image = ImageBase.extend({
+  // BlockHandle handles block dragging; native draggable on the outer wrapper breaks caption input focus/selection.
+  draggable: false,
+
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -215,6 +255,13 @@ export const Image = ImageBase.extend({
     };
   },
   addNodeView() {
-    return ReactNodeViewRenderer(ImageView);
+    const render = ReactNodeViewRenderer(ImageView);
+    return (props) => {
+      const view = render(props);
+      // Leaf ReactNodeView ignores DOM mutations except "selection" by default in Tiptap, which
+      // causes ProseMirror to steal focus back when clicking the caption <input>.
+      view.ignoreMutation = () => true;
+      return view;
+    };
   },
 }).configure({ inline: false, allowBase64: false, resize: false });

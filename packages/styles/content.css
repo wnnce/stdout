@@ -313,10 +313,12 @@
     color: var(--tk-fg-faint);
   }
   .content .image-caption {
+    display: block;
     width: 100%;
     border: 0;
     background: transparent;
     text-align: center;
+    cursor: text;
     outline: none;
     &:focus-visible {
       outline: none;
