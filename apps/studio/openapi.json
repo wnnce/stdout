@@ -948,6 +948,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1181,7 +1191,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1311,7 +1321,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1357,7 +1367,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1538,7 +1548,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1662,7 +1672,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1756,7 +1766,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1870,7 +1880,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2089,7 +2099,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2166,7 +2176,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2407,7 +2417,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2515,7 +2525,7 @@
             }
           },
           "409": {
-            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {

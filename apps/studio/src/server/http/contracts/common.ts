@@ -22,7 +22,7 @@ export const badRequestResponse = jsonContent(errorResponseSchema, "Invalid inpu
 export const notFoundResponse = jsonContent(errorResponseSchema, "No such resource");
 export const conflictResponse = jsonContent(
   errorResponseSchema,
-  "Changed elsewhere since it was read (draft_conflict or content_conflict)",
+  "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
 );
 export const unavailableResponse = jsonContent(errorResponseSchema, "Not configured");
 

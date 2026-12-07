@@ -6,6 +6,7 @@
 import type { Clock } from "./domain/clock";
 import type { Env } from "./platform/config";
 import { ContentIndex } from "./platform/content/content-index";
+import { FormatGuardedStore } from "./platform/content/format-guard";
 import type { ContentStore } from "./platform/content/types";
 import type { Db } from "./platform/db/db";
 import { Drafts } from "./platform/drafts";
@@ -41,7 +42,9 @@ export interface StudioParts {
 }
 
 export function createServices(parts: StudioParts) {
-  const { db, store, now, logger } = parts;
+  const { db, now, logger } = parts;
+  // Every write first checks content/format.json (Design 05).
+  const store = new FormatGuardedStore(parts.store);
   const drafts = new Drafts(db, now);
   const index = new ContentIndex({ db, store, logger });
   const settings = new SettingsService({ store });

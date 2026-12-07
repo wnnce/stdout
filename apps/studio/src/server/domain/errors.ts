@@ -23,6 +23,8 @@ export const ErrorCode = {
   DRAFT_CONFLICT: "draft_conflict",
   /** A content file changed in the store since it was read. */
   CONTENT_CONFLICT: "content_conflict",
+  /** The content was written by a newer version of the studio (`content/format.json`). */
+  CONTENT_FORMAT_TOO_NEW: "content_format_too_new",
   MEDIA_DISABLED: "media_disabled",
   /** Published content may reference only published posts. */
   UNPUBLISHED_REFERENCE: "unpublished_reference",
@@ -96,6 +98,19 @@ export class ServiceUnavailableError extends AppError {
 export class ContentConflictError extends ConflictError {
   constructor(readonly paths: readonly string[]) {
     super(`文件在别处被修改过：${paths.join("、")}。请刷新后重试`, ErrorCode.CONTENT_CONFLICT);
+  }
+}
+
+/** The content's format is newer than this code knows; writing could drop what it does not. */
+export class ContentFormatError extends ConflictError {
+  constructor(
+    readonly found: number,
+    readonly supported: number,
+  ) {
+    super(
+      `内容格式是 ${found}，这个版本的 studio 只支持到 ${supported}。请先升级博客的代码再发布`,
+      ErrorCode.CONTENT_FORMAT_TOO_NEW,
+    );
   }
 }
 

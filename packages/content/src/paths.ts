@@ -2,6 +2,7 @@
 export const CONTENT_DIR = "content";
 
 export const SITE_FILE = `${CONTENT_DIR}/site.json`;
+export const FORMAT_FILE = `${CONTENT_DIR}/format.json`;
 export const LINKS_FILE = `${CONTENT_DIR}/links.json`;
 export const NOTICES_FILE = `${CONTENT_DIR}/notices.json`;
 export const ABOUT_FILE = `${CONTENT_DIR}/pages/about.json`;

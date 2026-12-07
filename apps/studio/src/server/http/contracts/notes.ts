@@ -56,7 +56,11 @@ export const createNoteRoute = createRoute({
   tags: TAGS,
   summary: "Publish a new note",
   request: { body: jsonBody(noteInputSchema) },
-  responses: { 201: jsonContent(noteContract, "The new note"), 400: badRequestResponse },
+  responses: {
+    201: jsonContent(noteContract, "The new note"),
+    400: badRequestResponse,
+    409: conflictResponse,
+  },
 });
 
 export const getNoteRoute = createRoute({

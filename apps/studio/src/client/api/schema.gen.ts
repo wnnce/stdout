@@ -91,7 +91,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -144,7 +144,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -414,7 +414,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -580,6 +580,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -683,7 +692,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -733,7 +742,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -822,7 +831,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1095,7 +1104,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1218,7 +1227,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1314,7 +1323,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1480,7 +1489,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1621,7 +1630,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict) */
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
                 409: {
                     headers: {
                         [name: string]: unknown;

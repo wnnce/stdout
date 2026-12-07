@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ContentError, loadContent } from "./load";
@@ -92,6 +92,21 @@ describe("loadContent", () => {
   test("a site.json from before the address moved to deployment still loads", async () => {
     const dir = await repo({ "content/site.json": { ...site, url: "https://old.test" } });
     expect((await loadContent(dir)).site).not.toHaveProperty("url");
+  });
+
+  test("refuses content in a newer format, before reading anything else", async () => {
+    const dir = await repo({
+      "content/format.json": { format: 3 },
+      "content/posts/broken.json": "{",
+    });
+    const error = (await loadContent(dir, 2).catch((e: unknown) => e)) as ContentError;
+    expect(error).toBeInstanceOf(ContentError);
+    expect(error.problems).toEqual([
+      "content/format.json: content format 3 is newer than this version supports (2): upgrade the blog's code",
+    ]);
+    await writeFile(join(dir, "content/posts/broken.json"), serialize(post("aaaaaaaa", "a", "2026-12-01T10:00:00Z")));
+    await rename(join(dir, "content/posts/broken.json"), join(dir, "content/posts/aaaaaaaa.json"));
+    expect((await loadContent(dir, 3)).posts).toHaveLength(1);
   });
 
   test("rejects an invalid document and site settings", async () => {

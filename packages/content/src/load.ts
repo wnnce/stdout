@@ -5,9 +5,11 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import type { z } from "zod";
+import { CONTENT_FORMAT, formatProblem, formatSchema } from "./format";
 import { tagSlug } from "./model";
 import {
   ABOUT_FILE,
+  FORMAT_FILE,
   LINKS_FILE,
   NOTES_DIR,
   NOTICES_FILE,
@@ -72,9 +74,13 @@ async function jsonFiles(dir: string): Promise<string[]> {
 
 /**
  * Loads `content/` under `root` (the content repository's root); every file is optional. Throws
- * `ContentError` listing every problem.
+ * `ContentError` listing every problem, or at once when the content's format is newer than
+ * `supportedFormat`.
  */
-export async function loadContent(root: string): Promise<Content> {
+export async function loadContent(
+  root: string,
+  supportedFormat: number = CONTENT_FORMAT,
+): Promise<Content> {
   const problems: string[] = [];
 
   async function parse<S extends z.ZodType>(path: string, schema: S): Promise<z.output<S> | null> {
@@ -104,6 +110,12 @@ export async function loadContent(root: string): Promise<Content> {
     const path = join(root, file);
     return (await exists(path)) ? parse(path, schema) : fallback;
   }
+
+  // Checked first: newer content may not even parse with these schemas.
+  const format = await optional(FORMAT_FILE, formatSchema, { format: 0 });
+  const tooNew = format && formatProblem(format.format, supportedFormat);
+  if (tooNew) throw new ContentError([`${FORMAT_FILE}: ${tooNew}`]);
+  if (!format) throw new ContentError(problems);
 
   const site = await optional(SITE_FILE, siteSchema, siteSchema.parse({}));
   const links = await optional(LINKS_FILE, linksSchema, []);
