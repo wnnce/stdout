@@ -43,4 +43,13 @@ describe("diagramAttrs", () => {
       error: "Parse error on line 2",
     });
   });
+
+  test("blank code skips rendering and reports no error", async () => {
+    const r = renderers(false, "fails");
+    expect(await diagramAttrs("   \n", r)).toEqual({
+      attrs: { code: "   \n", svgLight: null, svgDark: null },
+      error: null,
+    });
+    expect(r.calls).toEqual([]);
+  });
 });

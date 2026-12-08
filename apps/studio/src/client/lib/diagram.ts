@@ -17,7 +17,9 @@ const drawInWorker = callWorker<string, string | null>(
 
 /** The SVG readers see for `code`, or null when the site cannot draw it (nor the worker run). */
 export async function drawDiagram(code: string): Promise<string | null> {
-  return drawn.get(code.trim(), () => drawInWorker(code).catch(() => null));
+  const source = code.trim();
+  if (!source) return null;
+  return drawn.get(source, () => drawInWorker(source).catch(() => null));
 }
 
 type MermaidApi = typeof import("mermaid").default;
@@ -62,6 +64,9 @@ export async function diagramAttrs(
   code: string,
   renderers: DiagramRenderers = { draw: drawDiagram, official: renderOfficial },
 ): Promise<{ attrs: DiagramAttrs; error: string | null }> {
+  if (!code.trim()) {
+    return { attrs: { code, svgLight: null, svgDark: null }, error: null };
+  }
   if (await renderers.draw(code)) {
     return { attrs: { code, svgLight: null, svgDark: null }, error: null };
   }
