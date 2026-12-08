@@ -6,7 +6,7 @@ import Header from "../components/Header.astro";
 import NoticeBar from "../components/NoticeBar.astro";
 import SearchDialog from "../components/SearchDialog.astro";
 import ZoomDialog from "../components/ZoomDialog.astro";
-import { HTML_LANG, type Locale } from "../i18n/messages";
+import { HTML_LANG, type Locale, translator } from "../i18n/messages";
 import { getContent } from "../lib/content";
 import { absolute, alternates } from "../lib/seo";
 import { DARK_THEME, LIGHT_THEME, themeCss } from "@blog/document/themes";
@@ -48,6 +48,7 @@ const pageDescription = description || site.description || site.title;
 const canonical = absolute(path);
 const ogImage = image ?? absolute("/og/site.png");
 const isArticle = type === "article";
+const t = translator(locale);
 
 const themeConfig: ThemeConfig = { light: LIGHT_THEME.id, dark: DARK_THEME.id };
 ---
@@ -104,6 +105,10 @@ const themeConfig: ThemeConfig = { light: LIGHT_THEME.id, dark: DARK_THEME.id };
     </script>
   </head>
   <body class="terminal">
+    <!-- A post's TOC comes before its article (so it paints early); skip both to the article. -->
+    <a href={isArticle ? "#article" : "#main"} class="skip-link">
+      {t("nav.skip")}
+    </a>
     <NoticeBar locale={locale} />
     <Header
       locale={locale}

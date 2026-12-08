@@ -70,7 +70,12 @@ const comments = Boolean(site.giscus) && post.comments && !locked;
   {...(!locked ? { toc: rendered.toc } : {})}
 >
   <div class="post-layout">
-    <article class="min-w-0" data-pagefind-body={locked ? undefined : ""}>
+    <aside class="post-aside" data-pagefind-ignore>
+      <div data-toc-slot class="sticky top-20">
+        {!locked && <Toc locale={locale} toc={rendered.toc} />}
+      </div>
+    </aside>
+    <article id="article" class="min-w-0" data-pagefind-body={locked ? undefined : ""}>
       <header class="mb-8">
         <h1 class="mb-4 text-heading font-semibold text-fg" data-pagefind-meta="title">
           <span class="mr-2 font-mono font-normal text-accent" aria-hidden="true">
@@ -95,11 +100,6 @@ const comments = Boolean(site.giscus) && post.comments && !locked;
         <div class="content" set:html={rendered.html} />
       )}
     </article>
-    <aside class="post-aside" data-pagefind-ignore>
-      <div data-toc-slot class="sticky top-20">
-        {!locked && <Toc locale={locale} toc={rendered.toc} />}
-      </div>
-    </aside>
   </div>
 
   {(previous || next) && (
@@ -144,6 +144,7 @@ const comments = Boolean(site.giscus) && post.comments && !locked;
     display: none;
   }
   /* Leave room for the sticky header + mobile TOC bar when jumping to a heading. */
+  .post-layout > article,
   .post-layout :global(.content :where(h1, h2, h3)) {
     scroll-margin-top: 6.75rem;
   }
@@ -151,9 +152,16 @@ const comments = Boolean(site.giscus) && post.comments && !locked;
     .post-layout {
       grid-template-columns: minmax(0, var(--container-reading)) 1fr;
     }
+    .post-layout > article {
+      grid-column: 1;
+      grid-row: 1;
+    }
     .post-aside {
       display: block;
+      grid-column: 2;
+      grid-row: 1;
     }
+    .post-layout > article,
     .post-layout :global(.content :where(h1, h2, h3)) {
       scroll-margin-top: 5rem;
     }

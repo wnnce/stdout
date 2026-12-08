@@ -60,7 +60,7 @@ flowchart LR
 1. `astro build` 读取 `siteEnv()`：`astro.config.ts` 从这里拿内容目录和站点地址（`SITE_URL`）。canonical、hreflang、站点地图、RSS、robots.txt 和加密组的盐都用这个地址；它是部署信息，不在 `site.json` 里。内容的每个文件都可以不存在，缺了就取默认值，所以空的内容仓库也能构建；`content/format.json` 记录的格式比代码新时，构建直接失败（Design 05 §3.5）。
 2. 每个页面的 `getStaticPaths` 对 `LOCALES` 的每种语言各生成一份。文案由 `translator(locale)` 提供。
 3. 文章正文由 `render()` 渲染，按"版本、语言、代码主题"缓存。代码块上的复制按钮、图表的查看源码等文案按语言填入。
-4. 目录由 `lib/toc.ts` 的 `tocHtml()` 生成。普通文章通过 `Toc.astro` 输出这段 HTML；加密文章把它放进密文。
+4. 目录由 `lib/toc.ts` 的 `tocHtml()` 生成。普通文章通过 `Toc.astro` 输出这段 HTML；加密文章把它放进密文。文章页的侧栏在 HTML 里排在正文之前，用 grid 摆到右侧，这样长文也不用等正文解析完才显示目录；页面开头的“跳到正文”链接（`.skip-link`）让键盘用户直接越过顶栏和目录进入 `#article`。
 5. 构建完成后 `pagefind --site dist` 建立搜索索引。加密文章不进索引：它没有 `data-pagefind-body`。
 
 ### 3.1.1 构建时的缓存

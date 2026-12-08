@@ -185,6 +185,12 @@ describe("reading site", () => {
       ),
     ).toEqual([false, true]);
     await page.evaluate("document.querySelector('[data-menu-toggle]').click()");
+    // The skip link jumps past the header and the TOC (which precedes the article) to the post.
+    expect(
+      await page.evaluate(
+        "document.querySelector(document.querySelector('.skip-link').getAttribute('href')).tagName",
+      ),
+    ).toBe("ARTICLE");
     expect(await page.evaluate("!!document.querySelector('[data-back-to-top]')")).toBe(true);
     expect(await page.evaluate("!!document.querySelector('.katex')")).toBe(true);
     expect(

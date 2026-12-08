@@ -11,6 +11,7 @@ export const en: Messages = {
     open: "Open menu",
     close: "Close menu",
     backToTop: "Back to top",
+    skip: "Skip to content",
   },
   locale: {
     label: "Language",

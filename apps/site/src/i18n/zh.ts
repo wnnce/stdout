@@ -9,6 +9,7 @@ export const zh = {
     open: "打开菜单",
     close: "关闭菜单",
     backToTop: "回到顶部",
+    skip: "跳到正文",
   },
   locale: {
     label: "语言",

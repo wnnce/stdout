@@ -48,6 +48,14 @@ describe("built site", () => {
     expect(problems).toEqual([]);
   });
 
+  test("a post's TOC is in the HTML before its article, and the mobile bar starts on its label", async () => {
+    const html = await text("posts/hello-world/index.html");
+    // The TOC paints before a long article finishes parsing.
+    expect(html.indexOf("data-toc-slot")).toBeLessThan(html.indexOf('<article id="article"'));
+    // The script shows the label until a heading is reached; the build must match, or it flickers.
+    expect(html).toMatch(/data-mobile-toc-current[^>]*>\s*目录\s*</);
+  });
+
   test("locked posts are locked, not indexed and not searchable", async () => {
     const { posts } = await loadContent(EXAMPLES);
     const locked = posts.filter((post) => post.encryption);
