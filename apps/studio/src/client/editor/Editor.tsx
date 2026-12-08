@@ -59,6 +59,9 @@ export function DocEditor({
     extensions,
     content: initialContent,
     immediatelyRender: false,
+    // ProseMirror's base styles are in content.css (`.doc-editor`), inside our cascade layers.
+    // Tiptap's injected copy is unlayered, so it would override every utility class.
+    injectCSS: false,
     editorProps: {
       attributes: {
         class: cn("content doc-editor min-h-96 outline-none", className),
