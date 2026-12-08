@@ -8,6 +8,7 @@ export const zh = {
     menu: "导航",
     open: "打开菜单",
     close: "关闭菜单",
+    backToTop: "回到顶部",
   },
   locale: {
     label: "语言",
@@ -36,6 +37,8 @@ export const zh = {
     words: "{count} 字",
     updated: "更新于 {date}",
     toc: "目录",
+    tocOpen: "打开目录",
+    tocClose: "关闭目录",
     previous: "上一篇",
     next: "下一篇",
     comments: "评论",

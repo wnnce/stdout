@@ -193,74 +193,87 @@
     }
   }
 
-  /* Mobile drawer: a native modal <dialog> sliding in from the right. */
-  .drawer {
-    width: min(18rem, 85vw);
-    max-width: none;
-    height: 100dvh;
-    max-height: none;
-    margin: 0 0 0 auto;
-    border-left: 1px solid var(--color-border);
-    background-color: var(--color-canvas);
-    color: var(--color-fg);
-    transform: translateX(100%);
+  /* Table of contents: shared between SSR posts and decrypted locked posts. */
+  .toc {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 6.5rem);
+  }
+  .toc-heading {
+    margin-bottom: 0.625rem;
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-caption);
+    line-height: var(--text-caption--line-height);
+    color: var(--color-fg-faint);
+  }
+  .toc-scroll {
+    position: relative;
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: 0.125rem;
+    scrollbar-width: thin;
+  }
+  .toc-scroll[data-fade-top] {
+    mask-image: linear-gradient(to bottom, transparent, black 1.5rem);
+  }
+  .toc-scroll[data-fade-bottom] {
+    mask-image: linear-gradient(to bottom, black calc(100% - 1.5rem), transparent);
+  }
+  .toc-scroll[data-fade-top][data-fade-bottom] {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black 1.5rem,
+      black calc(100% - 1.5rem),
+      transparent
+    );
+  }
+  .toc-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2px;
+    border-radius: 9999px;
+    background-color: var(--color-accent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease;
+  }
+  .toc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    border-left: 1px solid var(--color-border-subtle);
+    font-size: var(--text-small);
+    line-height: var(--text-small--line-height);
+  }
+  .toc-link {
+    display: block;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+    color: var(--color-fg-faint);
     transition:
-      transform 200ms ease-out,
-      overlay 200ms allow-discrete,
-      display 200ms allow-discrete;
-    &[open] {
-      display: flex;
-      flex-direction: column;
-      transform: translateX(0);
+      color 150ms ease,
+      border-color 150ms ease;
+    &:hover,
+    &:focus-visible {
+      color: var(--color-fg);
     }
-    &::backdrop {
-      background-color: transparent;
-      transition:
-        background-color 200ms,
-        overlay 200ms allow-discrete,
-        display 200ms allow-discrete;
-    }
-    &[open]::backdrop {
-      background-color: var(--color-overlay);
+    /* Color only: a bolder active item could wrap onto another line and shift the list. */
+    &[aria-current="true"] {
+      color: var(--color-accent);
     }
   }
-  @starting-style {
-    .drawer[open] {
-      transform: translateX(100%);
-    }
-    .drawer[open]::backdrop {
-      background-color: transparent;
-    }
+  [data-mobile-toc-body] .toc-link[aria-current="true"] {
+    border-left-color: var(--color-accent);
   }
   @media (prefers-reduced-motion: reduce) {
-    .drawer,
-    .drawer::backdrop {
+    .toc-indicator {
       transition: none;
-    }
-  }
-  .drawer-row {
-    display: flex;
-    width: 100%;
-    min-height: 2.75rem;
-    align-items: center;
-    gap: 0.75rem;
-    border-radius: var(--radius-md);
-    padding: 0 0.75rem;
-    color: var(--color-fg);
-    cursor: pointer;
-    &:hover {
-      background-color: var(--color-surface-hover);
-    }
-    & svg {
-      width: 1.125rem;
-      height: 1.125rem;
-      flex-shrink: 0;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.75;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      color: var(--color-fg-muted);
     }
   }
 

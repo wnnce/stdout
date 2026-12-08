@@ -1,21 +1,23 @@
 /** Enhancements loaded on every page. Each one is a no-op when its markup is absent. */
 import { enhanceCode } from "./copy";
-import { setupDrawer } from "./drawer";
 import { setupHeatmap } from "./heatmap";
 import { enhanceImages } from "./images";
+import { setupMobileMenu } from "./menu";
 import { setupNotices } from "./notices";
+import { setupScrollChrome } from "./scroll";
 import { setupSearch } from "./search";
 import { setupTheme } from "./theme";
 import { setupToc } from "./toc";
 import { enhanceZoom, setupZoom } from "./zoom";
 
 setupTheme();
-setupDrawer();
+setupScrollChrome();
+setupToc();
+setupMobileMenu();
 setupHeatmap();
 setupNotices();
 setupSearch();
 setupZoom();
-setupToc();
 enhanceCode(document);
 enhanceImages(document);
 enhanceZoom(document);

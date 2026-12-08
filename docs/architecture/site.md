@@ -4,7 +4,7 @@
 | --- | --- |
 | **状态** | `Stable` |
 | **对应源码** | `apps/site/`, `packages/document/`, `packages/content/`, `packages/crypto/` |
-| **最后更新** | `2026-12-07` |
+| **最后更新** | `2026-12-08` |
 | **相关文档** | [Design 01](../designs/01-astro-blog/README.md) · [前端速查](../references/frontend.md) |
 
 > 阅读端是 Astro 构建的纯静态站点。构建时从内容仓库的 `content/`（`CONTENT_ROOT`，默认是本仓库的 `examples/`）读取 JSON，渲染出中英两套页面、RSS、站点地图和 OG 分享图，再由 Pagefind 生成搜索索引。加密文章在构建时整体加密，读者在浏览器里输入密码后解密显示。页面不用 React，交互由 `src/scripts/` 里的原生 TypeScript 小脚本完成。
@@ -29,7 +29,7 @@
 | `src/pages/` 其他 | `404`、`rss.xml`、`robots.txt`、`og/*.png`（OG 图）、`giscus/[theme].css`（按主题生成的评论区样式） |
 | `src/layouts/`, `src/components/` | Astro 组件；`Base.astro` 负责 `<head>`、主题和全站脚本 |
 | `src/lib/` | 构建时代码：`env`（环境变量）、`content`（内容和主题缓存）、`render`（按语言渲染并缓存，解析文章引用）、`refs`（反向链接）、`encrypt`、`toc`、`seo`、`og`、`format` |
-| `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`drawer`、`heatmap`、`notices`、`giscus`；`contracts.ts` 放构建时和浏览器共用的类型 |
+| `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`menu`、`panel`（顶栏下展开的面板：手机菜单和手机目录共用）、`scroll`、`heatmap`、`notices`、`giscus`；`contracts.ts` 放构建时和浏览器共用的类型 |
 | `src/i18n/` | 文案（`zh.ts` 为准，`en.ts` 必须对齐）和路由工具 |
 
 ## 2. 核心概念与状态

@@ -3,7 +3,7 @@ import { type Locale, translator } from "../i18n/messages";
 
 interface Props {
   locale: Locale;
-  /** Show the current choice as text next to the icon (the mobile drawer). */
+  /** Show the current choice as text next to the icon (used in the mobile menu panel). */
   labeled?: boolean;
 }
 
@@ -16,7 +16,7 @@ const t = translator(locale);
   data-theme-toggle
   aria-label={t("theme.toggle")}
   title={t("theme.toggle")}
-  class={labeled ? "drawer-row" : "icon-button"}
+  class={labeled ? "header-action" : "icon-button"}
 >
   <svg viewBox="0 0 24 24" aria-hidden="true" class="theme-auto">
     <circle cx="12" cy="12" r="8" />

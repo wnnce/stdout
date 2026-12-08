@@ -10,6 +10,7 @@ export const en: Messages = {
     menu: "Navigation",
     open: "Open menu",
     close: "Close menu",
+    backToTop: "Back to top",
   },
   locale: {
     label: "Language",
@@ -38,6 +39,8 @@ export const en: Messages = {
     words: "{count} words",
     updated: "Updated {date}",
     toc: "Contents",
+    tocOpen: "Open contents",
+    tocClose: "Close contents",
     previous: "Previous",
     next: "Next",
     comments: "Comments",

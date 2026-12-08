@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import BackToTop from "../components/BackToTop.astro";
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import NoticeBar from "../components/NoticeBar.astro";
@@ -9,6 +10,7 @@ import { HTML_LANG, type Locale } from "../i18n/messages";
 import { getContent } from "../lib/content";
 import { absolute, alternates } from "../lib/seo";
 import { DARK_THEME, LIGHT_THEME, themeCss } from "@blog/document/themes";
+import type { TocEntry } from "@blog/document";
 import type { ThemeConfig } from "../scripts/contracts";
 
 interface Props {
@@ -23,9 +25,21 @@ interface Props {
   jsonLd?: string;
   /** Wider main column (tables of contents, calendars). */
   wide?: boolean;
+  /** Headings of an unlocked post, passed to the header's mobile TOC bar for instant SSR paint. */
+  toc?: readonly TocEntry[];
 }
 
-const { locale, title, description, type = "website", image, noindex, jsonLd, wide } = Astro.props;
+const {
+  locale,
+  title,
+  description,
+  type = "website",
+  image,
+  noindex,
+  jsonLd,
+  wide,
+  toc,
+} = Astro.props;
 const { site } = await getContent();
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 const pageTitle = title ? `${title} · ${site.title}` : site.title;
@@ -33,6 +47,7 @@ const pageTitle = title ? `${title} · ${site.title}` : site.title;
 const pageDescription = description || site.description || site.title;
 const canonical = absolute(path);
 const ogImage = image ?? absolute("/og/site.png");
+const isArticle = type === "article";
 
 const themeConfig: ThemeConfig = { light: LIGHT_THEME.id, dark: DARK_THEME.id };
 ---
@@ -90,13 +105,20 @@ const themeConfig: ThemeConfig = { light: LIGHT_THEME.id, dark: DARK_THEME.id };
   </head>
   <body class="terminal">
     <NoticeBar locale={locale} />
+    <Header
+      locale={locale}
+      path={path}
+      wide={Boolean(wide)}
+      article={isArticle}
+      {...(toc ? { toc } : {})}
+    />
     <div class={wide ? "mx-auto max-w-page px-4 sm:px-6" : "mx-auto max-w-reading px-4 sm:px-6"}>
-      <Header locale={locale} path={path} />
-      <main id="main" class="pb-16">
+      <main id="main" class="pt-6 pb-16 sm:pt-8">
         <slot />
       </main>
       <Footer locale={locale} />
     </div>
+    <BackToTop locale={locale} />
     <SearchDialog locale={locale} />
     <ZoomDialog locale={locale} />
     <script>

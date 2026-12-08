@@ -85,27 +85,33 @@ describe("reading site", () => {
     expect(await page.evaluate("localStorage.getItem('blog-theme')")).toBeNull();
   });
 
-  test("mobile drawer: opens with navigation, theme and language, closes on the backdrop", async () => {
+  test("mobile menu: toggles with navigation, theme and language, closes on outside click", async () => {
     await page.navigate(`${site.url}/posts/hello-world`);
-    expect(await page.evaluate("document.querySelector('[data-drawer]').open")).toBe(false);
-    await page.evaluate("document.querySelector('[data-drawer-open]').click()");
-    expect(await page.evaluate("document.querySelector('[data-drawer]').open")).toBe(true);
+    expect(
+      await page.evaluate("document.querySelector('[data-menu-panel]').hasAttribute('data-open')"),
+    ).toBe(false);
+    await page.evaluate("document.querySelector('[data-menu-toggle]').click()");
+    expect(
+      await page.evaluate("document.querySelector('[data-menu-panel]').hasAttribute('data-open')"),
+    ).toBe(true);
     const links = await page.evaluate<string[]>(
-      "[...document.querySelectorAll('[data-drawer] nav a')].map((a) => a.getAttribute('href'))",
+      "[...document.querySelectorAll('[data-menu-panel] nav a')].map((a) => a.getAttribute('href'))",
     );
     expect(links).toEqual(["/", "/notes", "/tags", "/links", "/about"]);
     expect(
       await page.evaluate(
-        "document.querySelector('[data-drawer] a[hreflang=\"en\"]').getAttribute('href')",
+        "document.querySelector('[data-menu-panel] a[hreflang=\"en\"]').getAttribute('href')",
       ),
     ).toBe("/en/posts/hello-world");
     expect(
-      await page.evaluate("!!document.querySelector('[data-drawer] [data-theme-toggle]')"),
+      await page.evaluate("!!document.querySelector('[data-menu-panel] [data-theme-toggle]')"),
     ).toBe(true);
     await page.evaluate(
-      "document.querySelector('[data-drawer]').dispatchEvent(new MouseEvent('click', { bubbles: true }))",
+      "document.querySelector('main').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))",
     );
-    expect(await page.evaluate("document.querySelector('[data-drawer]').open")).toBe(false);
+    expect(
+      await page.evaluate("document.querySelector('[data-menu-panel]').hasAttribute('data-open')"),
+    ).toBe(false);
   });
 
   test("home lists posts, the heatmap and the notice", async () => {
@@ -150,6 +156,36 @@ describe("reading site", () => {
     expect(await page.evaluate("document.querySelectorAll('[data-toc] a').length")).toBeGreaterThan(
       5,
     );
+    expect(await page.evaluate("document.querySelector('[data-mobile-toc]').hidden")).toBe(false);
+    await page.evaluate("document.querySelector('[data-toc-toggle]').click()");
+    expect(
+      await page.evaluate(
+        "document.querySelector('[data-mobile-toc-panel]').hasAttribute('data-open')",
+      ),
+    ).toBe(true);
+    expect(
+      await page.evaluate("document.querySelectorAll('[data-mobile-toc-body] a').length"),
+    ).toBeGreaterThan(5);
+    await page.evaluate("document.querySelector('[data-toc-toggle]').click()");
+    expect(
+      await page.evaluate(
+        "document.querySelector('[data-mobile-toc-panel]').hasAttribute('data-open')",
+      ),
+    ).toBe(false);
+    // At the top no heading has been reached: the bar names the TOC, as the build rendered it.
+    expect(
+      await page.evaluate("document.querySelector('[data-mobile-toc-current]').textContent.trim()"),
+    ).toBe("目录");
+    // One header panel at a time: opening the menu closes the TOC panel.
+    await page.evaluate("document.querySelector('[data-toc-toggle]').click()");
+    await page.evaluate("document.querySelector('[data-menu-toggle]').click()");
+    expect(
+      await page.evaluate(
+        "[document.querySelector('[data-mobile-toc-panel]').hasAttribute('data-open'), document.querySelector('[data-menu-panel]').hasAttribute('data-open')]",
+      ),
+    ).toEqual([false, true]);
+    await page.evaluate("document.querySelector('[data-menu-toggle]').click()");
+    expect(await page.evaluate("!!document.querySelector('[data-back-to-top]')")).toBe(true);
     expect(await page.evaluate("!!document.querySelector('.katex')")).toBe(true);
     expect(
       await page.evaluate(

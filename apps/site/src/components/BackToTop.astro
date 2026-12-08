@@ -1,0 +1,91 @@
+---
+import { type Locale, translator } from "../i18n/messages";
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = translator(locale);
+---
+
+<button
+  type="button"
+  data-back-to-top
+  data-visible="false"
+  data-pagefind-ignore
+  aria-label={t("nav.backToTop")}
+  title={t("nav.backToTop")}
+  class="back-to-top"
+>
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 19V5M6 11l6-6 6 6"></path>
+  </svg>
+</button>
+
+<style>
+  .back-to-top {
+    position: fixed;
+    right: 1rem;
+    bottom: max(1.25rem, env(safe-area-inset-bottom));
+    z-index: 20;
+    display: inline-flex;
+    width: 2.5rem;
+    height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 9999px;
+    background-color: color-mix(in oklab, var(--color-canvas) 94%, transparent);
+    color: var(--color-fg-muted);
+    box-shadow: 0 3px 12px color-mix(in oklab, var(--color-overlay) 22%, transparent);
+    cursor: pointer;
+    transition:
+      opacity 360ms ease,
+      transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 180ms ease,
+      color 180ms ease,
+      background-color 180ms ease,
+      box-shadow 220ms ease;
+  }
+  @media (width >= 40rem) {
+    .back-to-top {
+      right: 1.5rem;
+      bottom: max(1.5rem, env(safe-area-inset-bottom));
+    }
+  }
+  .back-to-top[data-visible="false"] {
+    opacity: 0;
+    transform: translateY(0.625rem) scale(0.94);
+    pointer-events: none;
+  }
+  .back-to-top[data-visible="true"] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+  .back-to-top:hover,
+  .back-to-top:focus-visible {
+    border-color: var(--color-accent);
+    background-color: var(--color-canvas);
+    color: var(--color-accent);
+    box-shadow: 0 5px 16px color-mix(in oklab, var(--color-overlay) 30%, transparent);
+  }
+  .back-to-top[data-visible="true"]:hover {
+    transform: translateY(-2px) scale(1);
+  }
+  .back-to-top svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .back-to-top {
+      transition: none;
+    }
+  }
+</style>
