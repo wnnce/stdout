@@ -6,6 +6,7 @@
 import { useIsFetching, useIsMutating, useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import {
+  Bug,
   Check,
   ChevronsUpDown,
   CircleUser,
@@ -22,7 +23,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
-  ShieldAlert,
   Sun,
   Terminal,
 } from "lucide-react";
@@ -162,11 +162,11 @@ export function AppShell() {
           </Link>
           {!collapsed && authOff && (
             <span
-              title="未开启登录（STUDIO_AUTH=off），只能在受信任的网络里使用"
+              title="调试模式：未开启登录（STUDIO_AUTH=off），只能在受信任的网络里使用"
               className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-soft px-1.5 py-0.5 text-caption font-medium text-warning-text"
             >
-              <ShieldAlert className="size-3" />
-              免登
+              <Bug className="size-3" />
+              调试
             </span>
           )}
         </div>
@@ -464,7 +464,9 @@ function AccountMenu({
           </MenuLabel>
         )}
         {authOff && (
-          <MenuLabel className="text-warning-text">STUDIO_AUTH=off，仅限受信任网络</MenuLabel>
+          <MenuLabel className="text-warning-text">
+            调试模式（STUDIO_AUTH=off），仅限受信任网络
+          </MenuLabel>
         )}
         {deploy &&
           (deploy.url ? (
