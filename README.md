@@ -30,6 +30,7 @@ The code lives here as an open-source release; your content lives in your own (p
 - Automatic draft persistence (Cloudflare D1 or local SQLite); publishing writes a single git commit to your content repository
 - Revision history and one-click restore backed by git commits
 - Single-account GitHub OAuth login
+- API keys (read, write drafts, or publish; with an expiry) for scripts, and a built-in MCP server so AI agents can draft and publish posts in Markdown
 - Writing-friendly light/dark mode (follows system by default) with theme-matched live preview
 
 **Code & Content Separation**
@@ -227,6 +228,78 @@ ENCRYPTION_GROUPS='{"friends":["dev-password-only"]}' bun run check
 ├── examples/            # Sample content and workflow templates
 └── test/                # Architecture, convention, content, and build checks
 ```
+
+---
+
+## API Keys
+
+Create API keys on Studio's **API Key** page. Each key has a name, an access level and an expiry (90 days by default, or never). The key itself is shown once; Studio stores only its hash.
+
+| Access | What the key can do |
+| --- | --- |
+| Read | Everything you can read |
+| Write drafts | Plus creating posts, editing drafts, uploading images |
+| Publish | Plus publishing, unpublishing, deleting, notes and site settings |
+
+Send the key as a bearer token:
+
+```bash
+curl -H "Authorization: Bearer $STDOUT_API_KEY" https://studio.example.com/api/posts
+```
+
+`/api/openapi.json` describes every endpoint; each operation's `x-access` is the level it needs. A request with a key skips the browser checks (`Origin`, `X-Studio`). Keys never manage keys: creating and revoking them needs the logged-in author. When login is off (`STUDIO_AUTH=off`), requests without a key act as the author.
+
+---
+
+## MCP
+
+Studio serves an MCP server at `<studio>/api/mcp` (Streamable HTTP, stateless), authenticated with an API key. An agent sees only the tools its key allows:
+
+| Access | MCP tools |
+| --- | --- |
+| Read | `get_site`, `list_posts`, `get_post`, `list_notes`, `get_note` |
+| Write drafts | Plus `create_post`, `update_post` |
+| Publish | Plus `publish_post`, `create_note` |
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http --scope user stdout https://studio.example.com/api/mcp \
+  --header 'Authorization: Bearer ${STDOUT_API_KEY}'
+```
+
+Or in a project's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "stdout": {
+      "type": "http",
+      "url": "https://studio.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer ${STDOUT_API_KEY}" }
+    }
+  }
+}
+```
+
+`claude mcp list` should show `stdout … ✔ Connected`.
+
+**Codex**
+
+```bash
+codex mcp add stdout --url https://studio.example.com/api/mcp \
+  --bearer-token-env-var STDOUT_API_KEY
+```
+
+Or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.stdout]
+url = "https://studio.example.com/api/mcp"
+bearer_token_env_var = "STDOUT_API_KEY"
+```
+
+Studio's API Key page has these snippets with your address, and a key you just created, filled in.
 
 ---
 

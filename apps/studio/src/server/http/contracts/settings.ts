@@ -1,8 +1,7 @@
 import { linksSchema, noticesSchema, siteSchema } from "@blog/content";
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
 import type { ZodType } from "zod";
-import { badRequestResponse, conflictResponse, jsonBody, jsonContent } from "./common";
+import { badRequestResponse, conflictResponse, jsonBody, jsonContent, defineRoute } from "./common";
 
 const TAGS = ["Settings"];
 
@@ -15,7 +14,7 @@ const siteContract = siteSchema.meta({ id: "Site" });
 const linksContract = linksSchema.meta({ id: "Links" });
 const noticesContract = noticesSchema.meta({ id: "Notices" });
 
-export const getSiteRoute = createRoute({
+export const getSiteRoute = defineRoute("read", {
   method: "get",
   path: "/site",
   tags: TAGS,
@@ -26,7 +25,7 @@ export const getSiteRoute = createRoute({
   },
 });
 
-export const saveSiteRoute = createRoute({
+export const saveSiteRoute = defineRoute("publish", {
   method: "put",
   path: "/site",
   tags: TAGS,
@@ -39,7 +38,7 @@ export const saveSiteRoute = createRoute({
   },
 });
 
-export const getLinksRoute = createRoute({
+export const getLinksRoute = defineRoute("read", {
   method: "get",
   path: "/links",
   tags: TAGS,
@@ -50,7 +49,7 @@ export const getLinksRoute = createRoute({
   },
 });
 
-export const saveLinksRoute = createRoute({
+export const saveLinksRoute = defineRoute("publish", {
   method: "put",
   path: "/links",
   tags: TAGS,
@@ -63,7 +62,7 @@ export const saveLinksRoute = createRoute({
   },
 });
 
-export const getNoticesRoute = createRoute({
+export const getNoticesRoute = defineRoute("read", {
   method: "get",
   path: "/notices",
   tags: TAGS,
@@ -74,7 +73,7 @@ export const getNoticesRoute = createRoute({
   },
 });
 
-export const saveNoticesRoute = createRoute({
+export const saveNoticesRoute = defineRoute("publish", {
   method: "put",
   path: "/notices",
   tags: TAGS,

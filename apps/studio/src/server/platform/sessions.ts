@@ -51,8 +51,8 @@ export class Sessions {
       .run();
   }
 
-  delete(token: string): void {
-    this.db
+  async delete(token: string): Promise<void> {
+    await this.db
       .delete(sessions)
       .where(eq(sessions.tokenHash, hash(token)))
       .run();

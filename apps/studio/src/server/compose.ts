@@ -13,8 +13,12 @@ import { Drafts } from "./platform/drafts";
 import { GitHubOAuth } from "./platform/github-oauth";
 import type { Logger } from "./platform/logger";
 import { type MediaStorage, S3Storage } from "./platform/media/s3";
+import { ApiKeys } from "./platform/api-keys";
 import { Sessions } from "./platform/sessions";
 import { AboutService } from "./services/about";
+import { AccessService } from "./services/access";
+import { AgentService } from "./services/agent";
+import { ApiKeyService } from "./services/api-keys";
 import { AuthService, type AuthServiceDeps } from "./services/auth";
 import { ContentCatalog } from "./services/catalog";
 import { MediaService } from "./services/media";
@@ -51,16 +55,23 @@ export function createServices(parts: StudioParts) {
   const catalog = new ContentCatalog({ store, index });
   const references = new ReferenceService({ catalog });
   const media = new MediaService({ storage: parts.storage, prefix: parts.mediaPrefix, now });
+  const auth = new AuthService({ sessions: new Sessions(db), github: parts.github, now, logger });
+  const apiKeys = new ApiKeyService({ keys: new ApiKeys(db), now, logger });
+  const posts = new PostService({ store, drafts, catalog, references, settings, now });
+  const notes = new NoteService({ store, catalog, references, settings, now });
   return {
-    auth: new AuthService({ sessions: new Sessions(db), github: parts.github, now, logger }),
+    auth,
+    apiKeys,
+    access: new AccessService({ auth, keys: apiKeys }),
     store,
     drafts,
     logger,
     settings,
     media,
     references,
-    posts: new PostService({ store, drafts, catalog, references, settings, now }),
-    notes: new NoteService({ store, catalog, references, settings, now }),
+    posts,
+    notes,
+    agent: new AgentService({ posts, notes, settings, catalog, siteUrl: parts.siteUrl }),
     about: new AboutService({ store, drafts, references, now }),
     preview: new PreviewService({ catalog, siteUrl: parts.siteUrl }),
     status: new StatusService({ store, target: parts.target, media, logger }),

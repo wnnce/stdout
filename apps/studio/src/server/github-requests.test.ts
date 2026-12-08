@@ -44,7 +44,7 @@ describe("GitHub requests per operation", () => {
   // The reads include content/format.json, checked before every write (Design 05).
   test("publishing a post takes at most 4 requests, one of them the write", async () => {
     const { studio, count } = setup();
-    const id = await studio.posts.create();
+    const { id } = await studio.posts.create();
     const { post, draftUpdatedAt } = await studio.posts.get(id);
     await studio.posts.saveDraft(id, { ...post, title: "New", slug: "new" }, draftUpdatedAt);
     const published = await count(() => studio.posts.publish(id));

@@ -47,6 +47,25 @@ export interface PostDetail {
   readonly draftUpdatedAt: number | null;
 }
 
+const FIELD_NAMES = ["title", "slug", "summary", "tags", "doc"] as const;
+type FieldName = (typeof FIELD_NAMES)[number];
+
+/**
+ * The fields a new post may start with, or an edit may change. A field left out, or undefined,
+ * keeps its value.
+ */
+export type PostFields = { readonly [K in FieldName]?: PostDraft[K] | undefined };
+
+/** Only the fields actually given. */
+function given(fields: PostFields): Partial<Pick<PostDraft, FieldName>> {
+  const result: Partial<Pick<PostDraft, FieldName>> = {};
+  for (const name of FIELD_NAMES) {
+    const value = fields[name];
+    if (value !== undefined) Object.assign(result, { [name]: value });
+  }
+  return result;
+}
+
 export const POST_PAGE_DEFAULT = 30;
 export const POST_PAGE_MAX = 100;
 
@@ -105,14 +124,15 @@ export class PostService {
     return { items: matches.slice(offset, offset + limit), total: matches.length };
   }
 
-  /** A new, empty draft; returns its id. */
-  async create(): Promise<string> {
+  /** A new draft, empty but for `fields`; returns its id and timestamp. */
+  async create(fields: PostFields = {}): Promise<{ id: string; updatedAt: number }> {
     const id = newId();
-    await this.deps.drafts.save(draftKey(id), emptyPostDraft(id), {
+    const draft = this.parseDraft({ ...emptyPostDraft(id), ...given(fields) });
+    const updatedAt = await this.deps.drafts.save(draftKey(id), draft, {
       expectedUpdatedAt: null,
       baseSha: null,
     });
-    return id;
+    return { id, updatedAt };
   }
 
   async get(id: string): Promise<PostDetail> {
@@ -149,6 +169,15 @@ export class PostService {
       { ...post, tags: normalizeTags(post.tags) },
       { expectedUpdatedAt, baseSha },
     );
+  }
+
+  /**
+   * Changes some fields of the post's draft, starting a draft from the published post when there
+   * is none. `expectedUpdatedAt` is the draft timestamp the caller read (null: no draft yet).
+   */
+  async update(id: string, fields: PostFields, expectedUpdatedAt: number | null): Promise<number> {
+    const { post } = await this.get(id);
+    return this.saveDraft(id, this.parseDraft({ ...post, ...given(fields) }), expectedUpdatedAt);
   }
 
   async discardDraft(id: string): Promise<void> {
@@ -237,6 +266,12 @@ export class PostService {
       const file = await this.deps.store.read(path);
       await this.deps.drafts.put(key, post, { baseSha: file?.sha ?? null });
     }
+  }
+
+  private parseDraft(value: unknown): PostDraft {
+    const parsed = postDraftSchema.safeParse(value);
+    if (!parsed.success) throw new ValidationError(describeIssues(parsed.error));
+    return parsed.data;
   }
 
   /** Summaries of all published posts. */

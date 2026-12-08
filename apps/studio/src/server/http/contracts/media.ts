@@ -1,8 +1,7 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
-import { badRequestResponse, jsonContent, unavailableResponse } from "./common";
+import { badRequestResponse, jsonContent, unavailableResponse, defineRoute } from "./common";
 
-export const uploadMediaRoute = createRoute({
+export const uploadMediaRoute = defineRoute("write", {
   method: "post",
   path: "/media",
   tags: ["Media"],

@@ -1,4 +1,3 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
 import {
   badRequestResponse,
@@ -7,11 +6,12 @@ import {
   jsonBody,
   jsonContent,
   noContentResponse,
+  defineRoute,
 } from "./common";
 
 const TAGS = ["About"];
 
-export const getAboutRoute = createRoute({
+export const getAboutRoute = defineRoute("read", {
   method: "get",
   path: "/about",
   tags: TAGS,
@@ -31,7 +31,7 @@ export const getAboutRoute = createRoute({
   },
 });
 
-export const saveAboutDraftRoute = createRoute({
+export const saveAboutDraftRoute = defineRoute("write", {
   method: "put",
   path: "/about/draft",
   tags: TAGS,
@@ -46,7 +46,7 @@ export const saveAboutDraftRoute = createRoute({
   },
 });
 
-export const publishAboutRoute = createRoute({
+export const publishAboutRoute = defineRoute("publish", {
   method: "post",
   path: "/about/publish",
   tags: TAGS,

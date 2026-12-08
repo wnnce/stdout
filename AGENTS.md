@@ -16,7 +16,8 @@ this repository's action (Design 05):
   for one account (`STUDIO_AUTH=github`, required when public) or none on a trusted network
   (`STUDIO_AUTH=off`, development). Drafts in SQLite (D1 on Workers); publishing writes `content/`
   files as one git commit to the content repository through the GitHub API (or into a local
-  directory).
+  directory). Scripts and agents call the REST API and the MCP server (`/api/mcp`) with API keys
+  of three access levels (Design 06).
 - `content/`: a blog's content, at the root of its content repository (`CONTENT_ROOT`). Only the
   studio writes there. Every file is optional: an empty repository builds.
 - `action.yml` + `deploy/`: the deploy action a content repository runs: it works out names and
@@ -83,20 +84,25 @@ one, never from a higher one; `test/layers.ts` enforces this, together with the 
 
 | # | Directory | What lives there |
 | --- | --- | --- |
-| 1 | `domain/` | `AppError`s and error codes, `Clock`, the post draft schema, publishing types (`COMMIT_PATTERN`, deploy states) |
-| 2 | `platform/` | Infrastructure: `config`, `Logger`, `db/` (Drizzle), `Drafts` (draft table, optimistic locking), `content/` (`ContentStore` with `GitHubStore` and `LocalStore`, `FormatGuardedStore` around them, `ContentIndex`, `readJson`, `jsonChange`), `media/s3` |
-| 3 | `services/` | One service per area: `PostService`, `NoteService`, `AboutService`, `SettingsService`, `MediaService`, `PreviewService`, `StatusService`; shared by them: `ContentCatalog` (published summaries) and `ReferenceService` (post references) |
-| 4 | `http/` | `security.ts` (headers), `guard.ts` (Host, Origin, `X-Studio`), `session.ts` (login required), `rate-limit.ts`, `contracts/` (OpenAPI), `routes/`, `openapi.ts` (validation and error mapping, the contract document), `app.ts`, `spa.ts` |
+| 1 | `domain/` | `AppError`s and error codes, `Clock`, the post draft schema, publishing types (`COMMIT_PATTERN`, deploy states), callers and access levels (`access`) |
+| 2 | `platform/` | Infrastructure: `config`, `Logger`, `db/` (Drizzle), `Drafts` (draft table, optimistic locking), `Sessions`, `ApiKeys` (hashes only), `content/` (`ContentStore` with `GitHubStore` and `LocalStore`, `FormatGuardedStore` around them, `ContentIndex`, `readJson`, `jsonChange`), `media/s3` |
+| 3 | `services/` | One service per area: `PostService`, `NoteService`, `AboutService`, `SettingsService`, `MediaService`, `PreviewService`, `StatusService`, `ApiKeyService`; shared by them: `ContentCatalog` (published summaries) and `ReferenceService` (post references); `AccessService` (who is calling) and `AgentService` (the MCP tools' use cases, Markdown in and out) |
+| 4 | `http/` | `security.ts` (headers), `guard.ts` (Host; Origin and `X-Studio` for requests without a Bearer key), `auth.ts` (callers, the access check, the session cookie), `rate-limit.ts`, `contracts/` (OpenAPI), `routes/`, `mcp/` (the MCP server and its tools), `openapi.ts` (validation and error mapping, the contract document), `app.ts`, `spa.ts` |
 
 - Two entries share the wiring in `compose.ts`: `main.ts` under Bun (SQLite, a local or GitHub
   content store, `Bun.serve`) and `worker.ts` on Cloudflare Workers (D1, GitHub, the static-assets
   binding). `testing.ts` wires the same way for tests. All sit above every layer. Nothing
   `worker.ts` reaches may use `bun:` modules or the `Bun` global (`test/architecture.test.ts`).
-- **Routes are thin.** Every route is declared in `http/contracts/<area>.ts` with `createRoute`
-  and zod schemas, registered with `router.openapi`, and reads input only through
-  `c.req.valid(...)`. It calls **one** service method and maps the result to its contract.
+- **Routes are thin.** Every route is declared in `http/contracts/<area>.ts` with
+  `defineRoute(access, …)` and zod schemas, registered with `router.openapi`, and reads input only
+  through `c.req.valid(...)`. It calls **one** service method and maps the result to its contract.
   Anything with branching or business rules lives in the service, where it can be tested without
   Hono. Routes and contracts never import `platform/`.
+- **Every route declares its access level** (`read` ⊂ `write` ⊂ `publish`, `owner` for the author
+  alone, `public` for the login flow) in its contract; the level goes into the OpenAPI document as
+  `x-access` and the check runs before validation. A test fails on a contract without one.
+- **MCP tools** live in `http/mcp/tools.ts`: each declares its access level and calls **one**
+  `AgentService` method. A caller sees only the tools its level allows.
 - **Contracts are the only source of the client's types.** Name schemas with `.meta({ id })`
   (zod's own method; `.openapi()` exists only on schemas created after `@hono/zod-openapi` was
   loaded). After changing a contract, run `bun run --filter @blog/studio generate:api` and commit
@@ -183,8 +189,10 @@ Report which checks were done live and which were only covered by tests.
 - `bun test` sets `NODE_ENV=test`. A child `astro build` inherits it and builds in development
   mode; pass `NODE_ENV=production` when spawning builds from tests.
 - The studio refuses to start in production without `STUDIO_AUTH` (`github` or `off`); the `dev`
-  script sets `off`. With `github`, every `/api/*` route outside the login flow needs a session,
-  and the session cookie is `SameSite=Strict`: only the studio's own pages call the API.
+  script sets `off`. With `github`, every `/api/*` route outside the login flow needs a session or
+  an API key, and the session cookie is `SameSite=Strict`: only the studio's own pages call the API
+  with it. A request without `Authorization: Bearer` is treated as a browser's and needs
+  `X-Studio: 1` to write.
 - Encrypted posts need `ENCRYPTION_GROUPS` (`{"group": ["password"]}`, each password at least 12
   characters) at build time. Only the `dev` script sets `BLOG_DEV_PASSWORDS=1`, which falls back
   to `dev-password-only`.

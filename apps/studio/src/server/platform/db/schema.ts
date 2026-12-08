@@ -1,4 +1,5 @@
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import type { AccessLevel } from "../../domain/access";
 
 /**
  * Unpublished work. Published content lives in git; a draft is the editor's copy of one
@@ -45,3 +46,23 @@ export const sessions = sqliteTable("sessions", {
 });
 
 export type SessionRow = typeof sessions.$inferSelect;
+
+/**
+ * API keys (Design 06): for scripts and agents, over REST and MCP. Like sessions, only a hash of
+ * each key is stored; the key itself is shown to the author once, when it is created.
+ */
+export const apiKeys = sqliteTable("api_keys", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  access: text("access").$type<AccessLevel>().notNull(),
+  /** The key's first characters, to tell keys apart in the list. */
+  prefix: text("prefix").notNull(),
+  /** SHA-256 of the key, hex. */
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: integer("created_at").notNull(),
+  /** Null: never expires. */
+  expiresAt: integer("expires_at"),
+  lastUsedAt: integer("last_used_at"),
+});
+
+export type ApiKeyRow = typeof apiKeys.$inferSelect;

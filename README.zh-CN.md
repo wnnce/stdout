@@ -30,6 +30,7 @@
 - 草稿自动保存（Cloudflare D1 / 本地 SQLite），发布即向内容仓库提交一次 git commit
 - 基于 git 历史的版本回溯与一键恢复
 - 单账号 GitHub OAuth 登录
+- API Key（只读 / 写草稿 / 发布三级，可设过期时间）供脚本调用，内置 MCP 服务，AI agent 可以用 Markdown 起草和发布文章
 - 写作友好的浅色 / 深色模式（默认跟随系统），文章预览实时匹配阅读端亮暗主题
 
 **代码与内容分离**
@@ -227,6 +228,78 @@ ENCRYPTION_GROUPS='{"friends":["dev-password-only"]}' bun run check
 ├── examples/            # 示例内容与 workflow 模板
 └── test/                # 架构边界、代码规范与构建产物校验
 ```
+
+---
+
+## API Key
+
+在 Studio 的 **API Key** 页面创建 key：每个 key 有名称、权限和有效期（默认 90 天，也可以永不过期）。完整的 key 只在创建时显示一次，Studio 只保存它的哈希。
+
+| 权限 | key 能做什么 |
+| --- | --- |
+| 只读 | 所有读取接口 |
+| 写草稿 | 再加上新建文章、修改草稿、上传图片 |
+| 发布 | 再加上发布、撤回、删除、随记和站点设置 |
+
+请求时把 key 放在 Bearer 头里：
+
+```bash
+curl -H "Authorization: Bearer $STDOUT_API_KEY" https://studio.example.com/api/posts
+```
+
+`/api/openapi.json` 描述了所有接口，每个操作的 `x-access` 就是它需要的权限。带 key 的请求不做浏览器那套检查（`Origin`、`X-Studio`）。key 不能管理 key：创建和撤销只能由登录的作者操作。关闭登录（`STUDIO_AUTH=off`）时，不带 key 的请求就是作者本人。
+
+---
+
+## MCP
+
+Studio 在 `<studio 地址>/api/mcp` 提供 MCP 服务（Streamable HTTP，无状态），用 API Key 认证。agent 只能看到 key 权限允许的工具：
+
+| 权限 | MCP 工具 |
+| --- | --- |
+| 只读 | `get_site`、`list_posts`、`get_post`、`list_notes`、`get_note` |
+| 写草稿 | 再加上 `create_post`、`update_post` |
+| 发布 | 再加上 `publish_post`、`create_note` |
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http --scope user stdout https://studio.example.com/api/mcp \
+  --header 'Authorization: Bearer ${STDOUT_API_KEY}'
+```
+
+也可以写在项目的 `.mcp.json` 里：
+
+```json
+{
+  "mcpServers": {
+    "stdout": {
+      "type": "http",
+      "url": "https://studio.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer ${STDOUT_API_KEY}" }
+    }
+  }
+}
+```
+
+`claude mcp list` 里应该显示 `stdout … ✔ Connected`。
+
+**Codex**
+
+```bash
+codex mcp add stdout --url https://studio.example.com/api/mcp \
+  --bearer-token-env-var STDOUT_API_KEY
+```
+
+也可以写在 `~/.codex/config.toml` 里：
+
+```toml
+[mcp_servers.stdout]
+url = "https://studio.example.com/api/mcp"
+bearer_token_env_var = "STDOUT_API_KEY"
+```
+
+Studio 的 API Key 页面也有这些配置，地址和刚创建的 key 都已经填好。
 
 ---
 

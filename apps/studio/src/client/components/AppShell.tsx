@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileText,
   Info,
+  KeyRound,
   Link2,
   LogOut,
   Megaphone,
@@ -83,6 +84,7 @@ const NAV_GROUPS = [
       { to: "/links", label: "友链", icon: Link2 },
       { to: "/notices", label: "公告", icon: Megaphone },
       { to: "/settings", label: "站点设置", icon: Settings },
+      { to: "/api-keys", label: "API Key", icon: KeyRound },
     ],
   },
 ] as const;

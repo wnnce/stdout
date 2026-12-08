@@ -1,6 +1,9 @@
 import { ID_PATTERN } from "@blog/content";
+import { createRoute, type RouteConfig } from "@hono/zod-openapi";
 import { type ZodType, z } from "zod";
 import { isDoc } from "@blog/document/validate";
+import { ROUTE_ACCESS, type RouteAccess } from "../../domain/access";
+import { requireAccess } from "../auth";
 
 export const errorResponseSchema = z
   .object({
@@ -59,3 +62,36 @@ export const idParamSchema = z.object({
 });
 
 export const tagsSchema = z.array(z.string()).readonly();
+
+export const unauthorizedResponse = jsonContent(
+  errorResponseSchema,
+  "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+);
+export const forbiddenResponse = jsonContent(
+  errorResponseSchema,
+  "The API key's access level is below what this route needs (insufficient_access)",
+);
+
+/**
+ * A route that needs `access` (Design 06). The level is part of the contract: it appears in the
+ * OpenAPI document as `x-access` with the 401 and 403 it implies, and the check runs before the
+ * request is even validated.
+ */
+export function defineRoute<const R extends RouteConfig>(access: RouteAccess, config: R) {
+  const responses =
+    access === "public"
+      ? config.responses
+      : { ...config.responses, 401: unauthorizedResponse, 403: forbiddenResponse };
+  return createRoute({
+    ...config,
+    responses,
+    "x-access": access,
+    middleware: requireAccess(access),
+  });
+}
+
+/** The access level a contract declares (`defineRoute`), or undefined for one that does not. */
+export function routeAccess(route: object): RouteAccess | undefined {
+  const declared: unknown = Reflect.get(route, "x-access");
+  return ROUTE_ACCESS.find((level) => level === declared);
+}

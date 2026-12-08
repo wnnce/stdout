@@ -1,9 +1,8 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
 import { DEPLOY_STATES } from "../../domain/publishing";
-import { badRequestResponse, docContract, jsonBody, jsonContent } from "./common";
+import { badRequestResponse, docContract, jsonBody, jsonContent, defineRoute } from "./common";
 
-export const getStatusRoute = createRoute({
+export const getStatusRoute = defineRoute("read", {
   method: "get",
   path: "/status",
   tags: ["System"],
@@ -30,7 +29,7 @@ export const getStatusRoute = createRoute({
   },
 });
 
-export const renderPreviewRoute = createRoute({
+export const renderPreviewRoute = defineRoute("read", {
   method: "post",
   path: "/preview",
   tags: ["System"],

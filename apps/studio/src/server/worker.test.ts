@@ -51,7 +51,8 @@ const request = (path: string, init: RequestInit = {}, host = "studio.test") =>
       headers: {
         host,
         "x-studio": "1",
-        "content-type": "application/json",
+        // Like the studio's client: a JSON content type only with a body.
+        ...(init.body === undefined ? {} : { "content-type": "application/json" }),
         ...(session ? { cookie: session } : {}),
         ...init.headers,
       },

@@ -11,12 +11,7 @@ import {
 } from "../contracts/auth";
 import { createOpenAPIApp } from "../openapi";
 import { rateLimit } from "../rate-limit";
-import {
-  type CookieOptions,
-  clearSessionCookie,
-  SESSION_COOKIE,
-  setSessionCookie,
-} from "../session";
+import { type CookieOptions, clearSessionCookie, SESSION_COOKIE, setSessionCookie } from "../auth";
 
 /** Holds a login's `state` and where to go after it, between /login and /callback. */
 const STATE_COOKIE = "studio_oauth";
@@ -35,11 +30,10 @@ export function createAuthRouter({ auth, cookies }: AuthRouteDeps): OpenAPIHono 
   router.use("/auth/login", limit);
   router.use("/auth/callback", limit);
 
-  router.openapi(getSessionRoute, async (c) => {
-    const token = getCookie(c, SESSION_COOKIE);
-    const found = auth.mode === "github" && token ? await auth.authenticate(token) : null;
-    const user = found ? { login: found.session.login, githubId: found.session.githubId } : null;
-    return c.json({ mode: auth.mode, user }, 200);
+  // The browser's own login state: a request with an API key is not "logged in".
+  router.openapi(getSessionRoute, (c) => {
+    const caller = c.get("caller");
+    return c.json({ mode: auth.mode, user: caller?.kind === "author" ? caller.user : null }, 200);
   });
 
   router.openapi(loginRoute, (c) => {

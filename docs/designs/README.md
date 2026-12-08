@@ -23,6 +23,7 @@
 | 03 | [文章引用](03-post-references/README.md) | Implemented | 2026-12-06 |
 | 04 | [更轻的 GitHub 内容存储](04-lighter-github-store/README.md) | Implemented | 2026-12-06 |
 | 05 | [代码公开、内容私有，一个 workflow 文件拉起整套博客](05-public-code-private-content/README.md) | Implemented | 2026-12-07 |
+| 06 | [API Key 与 MCP](06-api-keys-and-mcp/README.md) | Implemented | 2026-12-07 |
 
 ## 架构决策记录（ADR）
 

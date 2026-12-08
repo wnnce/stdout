@@ -7,7 +7,7 @@
 | **最后更新** | `2026-12-06` |
 | **相关文档** | [Design 02](../designs/02-studio-server-layering/README.md) · [ADR-0001](../designs/adrs/ADR-0001-studio-api-contracts.md) |
 
-> studio 服务端是一个 Hono 应用，有两个入口：`main.ts` 跑在 Bun 上（SQLite），`worker.ts` 跑在 Cloudflare Workers 上（D1，内容固定走 GitHub），两者都通过 `compose.ts` 组装服务。放到公网时用 GitHub 登录，只允许一个账号（`STUDIO_AUTH=github`）；在受信任的网络里也可以不登录（`STUDIO_AUTH=off`）。它把编辑器里的草稿存在 SQLite，发布时把 `content/` 下的 JSON 文件作为一次 commit 写进内容仓库（GitHub API 或本地目录），图片上传到 S3。代码分为 domain、platform、services、http 四层。
+> studio 服务端是一个 Hono 应用，有两个入口：`main.ts` 跑在 Bun 上（SQLite），`worker.ts` 跑在 Cloudflare Workers 上（D1，内容固定走 GitHub），两者都通过 `compose.ts` 组装服务。放到公网时用 GitHub 登录，只允许一个账号（`STUDIO_AUTH=github`）；在受信任的网络里也可以不登录（`STUDIO_AUTH=off`）。它把编辑器里的草稿存在 SQLite，发布时把 `content/` 下的 JSON 文件作为一次 commit 写进内容仓库（GitHub API 或本地目录），图片上传到 S3。除了作者的浏览器，脚本和 agent 也能用 API Key 调用 REST API 和 `/api/mcp` 上的 MCP 服务，能做什么由 key 的访问级别决定。代码分为 domain、platform、services、http 四层。
 
 ## 1. 职责与边界
 
@@ -28,10 +28,10 @@
 
 | 层 | 内容 | 规则 |
 | --- | --- | --- |
-| `domain/` | `AppError` 和错误码、`Clock`、`postDraftSchema`、`COMMIT_PATTERN`、部署状态 | 不依赖服务端的其他代码 |
-| `platform/` | `config`、`Logger`、`db/`、`Drafts`、`content/`（`ContentStore`、`GitHubStore`、`LocalStore`、`ContentIndex`、`readJson`、`jsonChange`）、`media/s3` | 只有这一层能调用 `fetch`；只有 `logger.ts` 能写 console |
-| `services/` | 每个领域一个服务类，依赖通过一个 `deps` 对象传入。`ContentCatalog`（已发布内容的摘要）和 `ReferenceService`（文章引用）被其他服务共用 | 业务规则写在这里，不依赖 Hono 也能测试；服务之间不能循环依赖 |
-| `http/` | `guard.ts`、`contracts/`、`routes/`、`openapi.ts`、`app.ts`、`spa.ts` | 一个路由只调用一个服务方法 |
+| `domain/` | `AppError` 和错误码、`Clock`、`postDraftSchema`、`COMMIT_PATTERN`、部署状态、`access`（调用者和访问级别） | 不依赖服务端的其他代码 |
+| `platform/` | `config`、`Logger`、`db/`、`Drafts`、`Sessions`、`ApiKeys`、`content/`（`ContentStore`、`GitHubStore`、`LocalStore`、`ContentIndex`、`readJson`、`jsonChange`）、`media/s3` | 只有这一层能调用 `fetch`；只有 `logger.ts` 能写 console |
+| `services/` | 每个领域一个服务类，依赖通过一个 `deps` 对象传入。`ContentCatalog`（已发布内容的摘要）和 `ReferenceService`（文章引用）被其他服务共用；`AccessService` 认出调用者，`ApiKeyService` 管 key，`AgentService` 是 MCP 工具背后的用例（Markdown 进出） | 业务规则写在这里，不依赖 Hono 也能测试；服务之间不能循环依赖 |
+| `http/` | `guard.ts`、`auth.ts`（认调用者、查访问级别、会话 cookie）、`contracts/`、`routes/`、`mcp/`（MCP 服务和工具）、`openapi.ts`、`app.ts`、`spa.ts` | 一个路由或 MCP 工具只调用一个服务方法；每个契约都声明访问级别 |
 
 ## 2. 核心概念与状态
 
@@ -48,7 +48,7 @@
 ```mermaid
 sequenceDiagram
   participant C as 界面（openapi-fetch）
-  participant H as http（guard → 契约校验 → 路由）
+  participant H as http（guard → 认调用者 → 访问级别 → 契约校验 → 路由）
   participant S as PostService
   participant D as Drafts（SQLite）
   participant G as ContentStore
@@ -65,11 +65,12 @@ sequenceDiagram
 ### 3.1 主流程
 
 1. `securityHeaders` 给所有响应加上安全头：`nosniff`、`X-Frame-Options: DENY`、`frame-ancestors 'none'`；走 HTTPS 时再加 HSTS。
-2. `studioGuard` 依次检查 Host、Origin 和写请求的 `X-Studio: 1` 请求头，不通过返回 403 `forbidden`。
-3. `requireSession`：`STUDIO_AUTH=github` 时，除了登录相关的接口，都要求有效的会话，否则返回 401 `unauthorized`，前端随即跳到登录页。
-4. 契约校验路径参数、查询参数和请求体，不通过返回 400 `validation_error`。
-5. 路由调用一个服务方法，把结果按契约返回：创建返回 201，没有返回内容的操作返回 204，其他返回 200。
-6. 服务抛出的 `AppError` 由 `handleError` 映射成 `{ error, message }`，状态码用错误自带的；其他错误记录日志后返回 500 `internal_error`。
+2. `studioGuard` 检查 Host；不带 `Authorization: Bearer` 的请求（可能来自浏览器）再检查 Origin 和写请求的 `X-Studio: 1` 请求头。不通过返回 403 `forbidden`。
+3. `identifyCaller` 认出调用者（见 3.1.2），续期或清掉会话 cookie。key 无效、已撤销或过期，直接返回 401。
+4. 契约挂上的 `requireAccess` 检查调用者够不够这个接口要求的级别：没有调用者返回 401 `unauthorized`（浏览器随即跳到登录页），key 级别不够返回 403 `insufficient_access`。
+5. 契约校验路径参数、查询参数和请求体，不通过返回 400 `validation_error`。
+6. 路由调用一个服务方法，把结果按契约返回：创建返回 201，没有返回内容的操作返回 204，其他返回 200。
+7. 服务抛出的 `AppError` 由 `handleError` 映射成 `{ error, message }`，状态码用错误自带的；其他错误记录日志后返回 500 `internal_error`。
 
 ### 3.1.1 登录（`STUDIO_AUTH=github`）
 
@@ -99,6 +100,27 @@ sequenceDiagram
 - **限速**：登录和回调两个接口合计每分钟最多 30 次，超出返回 429。
 - **`STUDIO_AUTH=off`**：不登录，启动日志打一条警告，界面顶部一直显示提示。生产模式必须显式写明这一项，否则拒绝启动；`dev` 脚本里默认是 off。Workers 入口只接受 `github`：Worker 总在公网上。
 
+### 3.1.2 调用者、访问级别和 API Key（Design 06）
+
+- **调用者**：带了 Bearer key 就是这个 key（关闭登录时也按 key 认，便于测试权限）；否则是会话里的作者；关闭登录时是匿名的作者；都不是就没有调用者。
+- **访问级别**：`read` ⊂ `write` ⊂ `publish`，另有 `owner`（只有作者，key 永远到不了）和 `public`（登录流程）。
+
+  | 级别 | 接口 |
+  | --- | --- |
+  | `read` | 所有读取，加上预览渲染和 `openapi.json` |
+  | `write` | 新建文章、保存 / 修改 / 丢弃草稿、恢复旧版本到草稿、关于页草稿、上传图片 |
+  | `publish` | 一切直接提交到 git 的：发布、撤回、删除文章，随记，关于页发布，站点设置、友链、公告 |
+  | `owner` | API Key 的管理，退出所有设备 |
+
+- **声明在契约里**：每个契约用 `defineRoute(access, …)` 定义，级别以 `x-access` 写进 OpenAPI 文档，同时挂上检查；非公开的接口自动带上 401 和 403 响应。测试保证没有漏声明的契约。
+- **API Key**：`sk_stdout_` 加 32 字节随机数。表 `api_keys` 只存 SHA-256 和用于区分的前缀；有效期默认 90 天，可以永不过期；最后使用时间最多一小时写一次，在这期间每个请求只有一次按哈希的查询。管理界面在 studio 的"API Key"页。
+
+### 3.1.3 MCP（Design 06）
+
+- `POST /api/mcp`，至少要 `read`。官方 SDK 的 Web 标准 Streamable HTTP 传输，无状态、直接返回 JSON：每个请求新建一个 `McpServer`，只注册调用者够级别的工具，所以 Bun 和 Workers 上一样跑，不需要 Durable Objects。`GET`、`DELETE` 返回 405。SDK 默认的 ajv 校验器在 Workers 上不能用，换成了 `CfWorkerJsonSchemaValidator`。
+- 工具定义在 `http/mcp/tools.ts`，每个调用 `AgentService` 的一个方法。正文用 Markdown 读写，由 `@blog/document/markdown` 和文档互转：读出时列出 Markdown 表达不了的样式，改写正文会丢掉它们。
+- 工具的失败（`AppError`）以 `code: message` 返回给 agent；其他异常记日志，只告诉 agent"服务器出错了"。
+
 ### 3.2 关键分支
 
 - **第一次编辑已发布的文章**：`saveDraft` 读取当前文件，把它的 sha 记为草稿的 `baseSha`。发布时用这个 sha 检查文件是否在别处被改过。
@@ -115,7 +137,7 @@ sequenceDiagram
 
 ## 4. 关键约束
 
-1. **一个规则只写在一个地方。** 校验和冲突检测写在服务或 `Drafts` 里，路由里不放业务规则。
+1. **一个规则只写在一个地方。** 校验和冲突检测写在服务或 `Drafts` 里，路由和 MCP 工具里不放业务规则；访问级别只写在契约（和工具定义）里。
 2. **契约是前后端唯一的类型来源。** 改了契约要运行 `bun run generate:api`，`openapi.json` 和 `schema.gen.ts` 要一起提交。
 3. **schema 的名字用 `.meta({ id })` 声明**，不用 `.openapi()`，原因见 Design 02 §5。
 4. **依赖通过构造函数注入。** 时钟（`Clock`）、`fetch`、`Logger` 都可以替换，测试不依赖真实的时间和网络。
@@ -144,5 +166,5 @@ sequenceDiagram
   - 一次预览 1 次请求（列文章），一次发布最多 4 次（其中 1 次是检查 `content/format.json`）。冷启动时，还没进入摘要缓存的文件，每个要多读 1 次。
   - 这些数字由 `github-requests.test.ts` 用假的 GitHub 守着，请求变多测试就会失败。
 - **已知限制**：列目录用的是整个仓库的递归文件树，树过大（GitHub 会截断）时会直接报错。
-- **相关设计**：[Design 01 §11 和 §15.4](../designs/01-astro-blog/README.md)、[Design 02](../designs/02-studio-server-layering/README.md)、[Design 04](../designs/04-lighter-github-store/README.md)
+- **相关设计**：[Design 01 §11 和 §15.4](../designs/01-astro-blog/README.md)、[Design 02](../designs/02-studio-server-layering/README.md)、[Design 04](../designs/04-lighter-github-store/README.md)、[Design 06](../designs/06-api-keys-and-mcp/README.md)
 - **相关决策**：[ADR-0001](../designs/adrs/ADR-0001-studio-api-contracts.md)

@@ -3,10 +3,135 @@
   "info": {
     "title": "Blog Studio API",
     "version": "1.0.0",
-    "description": "The studio's API: drafts, publishing, notes, settings and uploads."
+    "description": "The studio's API: drafts, publishing, notes, settings and uploads. Scripts and agents send `Authorization: Bearer <API key>`; each operation's `x-access` is the access level it needs (read ⊂ write ⊂ publish; owner is the logged-in author only)."
   },
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
   "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key from the studio's API Key page (`sk_stdout_…`)"
+      }
+    },
     "schemas": {
+      "CreatedApiKey": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ApiKey"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "secret"
+        ]
+      },
+      "ApiKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "publish"
+            ]
+          },
+          "prefix": {
+            "type": "string",
+            "description": "The key's first characters, to tell keys apart"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null: never expires"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expired": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "access",
+          "prefix",
+          "createdAt",
+          "expiresAt",
+          "lastUsedAt",
+          "expired"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Machine-readable error code"
+          },
+          "message": {
+            "type": "string",
+            "description": "What went wrong, for the author (Chinese)"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "NewApiKey": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "publish"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it stops working; null: never; absent: in 90 days"
+          }
+        },
+        "required": [
+          "name",
+          "access"
+        ]
+      },
       "Note": {
         "type": "object",
         "properties": {
@@ -104,22 +229,28 @@
           "type"
         ]
       },
-      "ErrorResponse": {
+      "PostFields": {
         "type": "object",
         "properties": {
-          "error": {
-            "type": "string",
-            "description": "Machine-readable error code"
+          "title": {
+            "type": "string"
           },
-          "message": {
-            "type": "string",
-            "description": "What went wrong, for the author (Chinese)"
+          "slug": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "doc": {
+            "$ref": "#/components/schemas/Doc"
           }
-        },
-        "required": [
-          "error",
-          "message"
-        ]
+        }
       },
       "AboutPage": {
         "type": "object",
@@ -839,6 +970,7 @@
           "Auth"
         ],
         "summary": "Where GitHub sends the browser back after authorizing",
+        "x-access": "public",
         "parameters": [
           {
             "schema": {
@@ -883,12 +1015,124 @@
         }
       }
     },
+    "/api/api-keys": {
+      "post": {
+        "tags": [
+          "API keys"
+        ],
+        "summary": "Create an API key; the response is the only time the key is shown",
+        "x-access": "owner",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewApiKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new key's details, and the key itself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "API keys"
+        ],
+        "summary": "The API keys, newest first (never the keys themselves)",
+        "x-access": "owner",
+        "responses": {
+          "200": {
+            "description": "The API keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKey"
+                      }
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notes": {
       "post": {
         "tags": [
           "Notes"
         ],
         "summary": "Publish a new note",
+        "x-access": "publish",
         "requestBody": {
           "required": true,
           "content": {
@@ -935,6 +1179,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
@@ -952,6 +1216,7 @@
           "Notes"
         ],
         "summary": "A page of notes, newest first",
+        "x-access": "read",
         "parameters": [
           {
             "schema": {
@@ -1011,6 +1276,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1020,10 +1305,21 @@
         "tags": [
           "Posts"
         ],
-        "summary": "Start a new, empty draft",
+        "summary": "Start a new draft, empty but for the fields given",
+        "x-access": "write",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostFields"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
-            "description": "The new post's id",
+            "description": "The new post's id and draft timestamp",
             "content": {
               "application/json": {
                 "schema": {
@@ -1031,11 +1327,45 @@
                   "properties": {
                     "id": {
                       "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "integer"
                     }
                   },
                   "required": [
-                    "id"
+                    "id",
+                    "updatedAt"
                   ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1047,6 +1377,7 @@
           "Posts"
         ],
         "summary": "Posts and drafts, most recently edited first",
+        "x-access": "read",
         "parameters": [
           {
             "schema": {
@@ -1129,6 +1460,81 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/api-keys/{id}": {
+      "delete": {
+        "tags": [
+          "API keys"
+        ],
+        "summary": "Revoke an API key: it stops working at once",
+        "x-access": "owner",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{6,32}$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done, no body"
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1139,6 +1545,7 @@
           "Notes"
         ],
         "summary": "Delete a note",
+        "x-access": "publish",
         "parameters": [
           {
             "schema": {
@@ -1158,6 +1565,26 @@
           },
           "400": {
             "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1193,6 +1620,7 @@
           "Notes"
         ],
         "summary": "One note with its document",
+        "x-access": "read",
         "parameters": [
           {
             "schema": {
@@ -1227,6 +1655,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such resource",
             "content": {
@@ -1244,6 +1692,7 @@
           "Notes"
         ],
         "summary": "Replace a note's document and tags",
+        "x-access": "publish",
         "parameters": [
           {
             "schema": {
@@ -1296,6 +1745,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such resource",
             "content": {
@@ -1325,6 +1794,7 @@
           "Posts"
         ],
         "summary": "Delete the published file and the draft",
+        "x-access": "publish",
         "parameters": [
           {
             "schema": {
@@ -1352,6 +1822,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
@@ -1369,6 +1859,7 @@
           "Posts"
         ],
         "summary": "A post as the editor opens it: its draft if there is one",
+        "x-access": "read",
         "parameters": [
           {
             "schema": {
@@ -1403,8 +1894,144 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Change some fields of the post's draft (started from the published post if needed)",
+        "x-access": "write",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{6,32}$",
+              "description": "A post or note id"
+            },
+            "required": true,
+            "description": "A post or note id",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fields": {
+                    "$ref": "#/components/schemas/PostFields"
+                  },
+                  "expectedUpdatedAt": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "The draft timestamp last read; null when there was no draft"
+                  }
+                },
+                "required": [
+                  "fields",
+                  "expectedUpdatedAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The draft's new timestamp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updatedAt": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "updatedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1422,6 +2049,7 @@
           "Posts"
         ],
         "summary": "Drop the draft of a published post",
+        "x-access": "write",
         "parameters": [
           {
             "schema": {
@@ -1448,6 +2076,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1456,6 +2104,7 @@
           "Posts"
         ],
         "summary": "Save the editor's copy",
+        "x-access": "write",
         "parameters": [
           {
             "schema": {
@@ -1523,6 +2172,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such resource",
             "content": {
@@ -1552,6 +2221,7 @@
           "About"
         ],
         "summary": "The about page as the editor opens it: its draft if there is one",
+        "x-access": "read",
         "responses": {
           "200": {
             "description": "The about page",
@@ -1572,6 +2242,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1582,6 +2272,7 @@
           "Settings"
         ],
         "summary": "content/links.json",
+        "x-access": "read",
         "responses": {
           "200": {
             "description": "The friend links",
@@ -1602,6 +2293,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1610,6 +2321,7 @@
           "Settings"
         ],
         "summary": "Validate and commit content/links.json",
+        "x-access": "publish",
         "requestBody": {
           "required": true,
           "content": {
@@ -1657,6 +2369,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
@@ -1676,6 +2408,7 @@
           "Settings"
         ],
         "summary": "content/notices.json",
+        "x-access": "read",
         "responses": {
           "200": {
             "description": "The notices",
@@ -1696,6 +2429,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1704,6 +2457,7 @@
           "Settings"
         ],
         "summary": "Validate and commit content/notices.json",
+        "x-access": "publish",
         "requestBody": {
           "required": true,
           "content": {
@@ -1751,6 +2505,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
@@ -1770,6 +2544,7 @@
           "Auth"
         ],
         "summary": "Whether login is on, and who is logged in",
+        "x-access": "public",
         "responses": {
           "200": {
             "description": "The login state",
@@ -1790,6 +2565,7 @@
           "Settings"
         ],
         "summary": "content/site.json, or the defaults while there is none",
+        "x-access": "read",
         "responses": {
           "200": {
             "description": "The site settings",
@@ -1810,6 +2586,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -1818,6 +2614,7 @@
           "Settings"
         ],
         "summary": "Validate and commit content/site.json",
+        "x-access": "publish",
         "requestBody": {
           "required": true,
           "content": {
@@ -1865,6 +2662,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
@@ -1884,6 +2701,7 @@
           "System"
         ],
         "summary": "Where content goes and how the last site build went",
+        "x-access": "read",
         "responses": {
           "200": {
             "description": "The status",
@@ -1891,6 +2709,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StudioStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1904,6 +2742,7 @@
           "References"
         ],
         "summary": "Published posts and notes that reference a post",
+        "x-access": "read",
         "parameters": [
           {
             "schema": {
@@ -1948,6 +2787,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1958,6 +2817,7 @@
           "Posts"
         ],
         "summary": "Published versions of a post, newest first",
+        "x-access": "read",
         "parameters": [
           {
             "schema": {
@@ -2002,6 +2862,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2012,6 +2892,7 @@
           "Auth"
         ],
         "summary": "Start logging in with GitHub (a page navigation, not a fetch)",
+        "x-access": "public",
         "parameters": [
           {
             "schema": {
@@ -2044,9 +2925,30 @@
           "Auth"
         ],
         "summary": "End every session, on every device",
+        "x-access": "owner",
         "responses": {
           "204": {
             "description": "Done, no body"
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2057,6 +2959,7 @@
           "Auth"
         ],
         "summary": "End this browser's session",
+        "x-access": "public",
         "responses": {
           "204": {
             "description": "Done, no body"
@@ -2070,12 +2973,33 @@
           "About"
         ],
         "summary": "Commit the draft",
+        "x-access": "publish",
         "responses": {
           "204": {
             "description": "Done, no body"
           },
           "400": {
             "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2103,6 +3027,7 @@
           "Posts"
         ],
         "summary": "Validate the draft and commit it",
+        "x-access": "publish",
         "parameters": [
           {
             "schema": {
@@ -2161,6 +3086,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
@@ -2180,6 +3125,7 @@
           "System"
         ],
         "summary": "Render a document the way the site does",
+        "x-access": "read",
         "requestBody": {
           "required": true,
           "content": {
@@ -2218,6 +3164,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2228,6 +3194,7 @@
           "References"
         ],
         "summary": "Titles of referenced posts; null for posts that are not published",
+        "x-access": "read",
         "parameters": [
           {
             "schema": {
@@ -2273,6 +3240,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2283,6 +3270,7 @@
           "Posts"
         ],
         "summary": "Put a published version into the draft",
+        "x-access": "write",
         "parameters": [
           {
             "schema": {
@@ -2329,6 +3317,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such resource",
             "content": {
@@ -2348,6 +3356,7 @@
           "About"
         ],
         "summary": "Save the editor's copy",
+        "x-access": "write",
         "requestBody": {
           "required": true,
           "content": {
@@ -2402,6 +3411,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
@@ -2421,6 +3450,7 @@
           "References"
         ],
         "summary": "Published posts to reference, matching a query",
+        "x-access": "read",
         "parameters": [
           {
             "schema": {
@@ -2473,6 +3503,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2483,6 +3533,7 @@
           "Posts"
         ],
         "summary": "Remove the published file, keeping the post as a draft",
+        "x-access": "publish",
         "parameters": [
           {
             "schema": {
@@ -2510,6 +3561,26 @@
               }
             }
           },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
             "content": {
@@ -2529,6 +3600,7 @@
           "Media"
         ],
         "summary": "Upload an image to object storage",
+        "x-access": "write",
         "requestBody": {
           "required": true,
           "content": {
@@ -2568,6 +3640,26 @@
           },
           "400": {
             "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
             "content": {
               "application/json": {
                 "schema": {

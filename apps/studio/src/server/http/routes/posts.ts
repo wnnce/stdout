@@ -11,6 +11,7 @@ import {
   restorePostRoute,
   savePostDraftRoute,
   unpublishPostRoute,
+  updatePostRoute,
 } from "../contracts/posts";
 import { createOpenAPIApp } from "../openapi";
 
@@ -23,7 +24,15 @@ export function createPostRouter({ posts }: PostRouteDeps): OpenAPIHono {
 
   router.openapi(listPostsRoute, async (c) => c.json(await posts.list(c.req.valid("query")), 200));
 
-  router.openapi(createPostRoute, async (c) => c.json({ id: await posts.create() }, 201));
+  router.openapi(createPostRoute, async (c) =>
+    c.json(await posts.create(c.req.valid("json")), 201),
+  );
+
+  router.openapi(updatePostRoute, async (c) => {
+    const { fields, expectedUpdatedAt } = c.req.valid("json");
+    const updatedAt = await posts.update(c.req.valid("param").id, fields, expectedUpdatedAt);
+    return c.json({ updatedAt }, 200);
+  });
 
   router.openapi(getPostRoute, async (c) => c.json(await posts.get(c.req.valid("param").id), 200));
 

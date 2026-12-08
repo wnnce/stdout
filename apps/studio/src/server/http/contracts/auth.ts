@@ -1,6 +1,5 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
-import { jsonContent, noContentResponse } from "./common";
+import { jsonContent, noContentResponse, defineRoute } from "./common";
 
 const TAGS = ["Auth"];
 
@@ -10,7 +9,7 @@ const redirectResponse = (description: string) =>
     headers: z.object({ Location: z.string() }),
   }) as const;
 
-export const getSessionRoute = createRoute({
+export const getSessionRoute = defineRoute("public", {
   method: "get",
   path: "/auth/session",
   tags: TAGS,
@@ -28,7 +27,7 @@ export const getSessionRoute = createRoute({
   },
 });
 
-export const loginRoute = createRoute({
+export const loginRoute = defineRoute("public", {
   method: "get",
   path: "/auth/login",
   tags: TAGS,
@@ -37,7 +36,7 @@ export const loginRoute = createRoute({
   responses: { 302: redirectResponse("To GitHub, or to `next` when login is off") },
 });
 
-export const callbackRoute = createRoute({
+export const callbackRoute = defineRoute("public", {
   method: "get",
   path: "/auth/callback",
   tags: TAGS,
@@ -52,7 +51,7 @@ export const callbackRoute = createRoute({
   responses: { 302: redirectResponse("To the page that asked for login, or /login?error=…") },
 });
 
-export const logoutRoute = createRoute({
+export const logoutRoute = defineRoute("public", {
   method: "post",
   path: "/auth/logout",
   tags: TAGS,
@@ -60,7 +59,7 @@ export const logoutRoute = createRoute({
   responses: { 204: noContentResponse },
 });
 
-export const logoutEverywhereRoute = createRoute({
+export const logoutEverywhereRoute = defineRoute("owner", {
   method: "post",
   path: "/auth/logout-everywhere",
   tags: TAGS,

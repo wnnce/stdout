@@ -50,15 +50,30 @@ export function createOpenAPIApp(): OpenAPIHono {
 
 export type OpenAPIDocument = ReturnType<OpenAPIHono["getOpenAPI31Document"]>;
 
+/** Apps whose shared components are registered: the document is built on every request. */
+const documented = new WeakSet<OpenAPIHono>();
+
 /** The OpenAPI document of an app whose routes and shared components are registered. */
 export function openAPIDocument(app: OpenAPIHono): OpenAPIDocument {
+  if (!documented.has(app)) {
+    app.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
+      type: "http",
+      scheme: "bearer",
+      description: "An API key from the studio's API Key page (`sk_stdout_…`)",
+    });
+    documented.add(app);
+  }
   return app.getOpenAPI31Document({
     openapi: "3.1.0",
     info: {
       title: "Blog Studio API",
       version: "1.0.0",
-      description: "The studio's API: drafts, publishing, notes, settings and uploads.",
+      description:
+        "The studio's API: drafts, publishing, notes, settings and uploads. Scripts and agents " +
+        "send `Authorization: Bearer <API key>`; each operation's `x-access` is the access level " +
+        "it needs (read ⊂ write ⊂ publish; owner is the logged-in author only).",
     },
+    security: [{ apiKey: [] }],
   });
 }
 
@@ -80,7 +95,9 @@ export function buildContractDocument(): OpenAPIDocument {
   const app = new OpenAPIHono();
   for (const value of Object.values(contracts)) {
     if (!isRouteConfig(value)) continue;
-    app.openAPIRegistry.registerPath({ ...value, path: `${API_PREFIX}${value.path}` });
+    // The access check is code, not documentation (`OpenAPIHono.openapi` drops it the same way).
+    const { middleware: _check, ...route } = value;
+    app.openAPIRegistry.registerPath({ ...route, path: `${API_PREFIX}${route.path}` });
   }
   return openAPIDocument(app);
 }

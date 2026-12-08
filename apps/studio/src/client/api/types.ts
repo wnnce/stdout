@@ -21,3 +21,5 @@ export type ReferableItem = Schemas["ReferableItem"];
 export type ResolvedReference = Schemas["ResolvedReference"];
 export type Backlink = Schemas["Backlink"];
 export type AuthSession = Schemas["AuthSession"];
+export type ApiKey = Schemas["ApiKey"];
+export type AccessLevel = ApiKey["access"];

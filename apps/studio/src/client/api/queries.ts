@@ -37,6 +37,7 @@ export const keys = {
   postLists: ["posts", "list"],
   notes: ["notes"],
   noteLists: ["notes", "list"],
+  apiKeys: ["api-keys"],
 } as const;
 
 export const sessionQuery = queryOptions({
@@ -132,3 +133,8 @@ export function previewQuery(doc: Doc) {
     gcTime: 60_000,
   });
 }
+
+export const apiKeysQuery = queryOptions({
+  queryKey: keys.apiKeys,
+  queryFn: () => unwrap(api.GET("/api/api-keys")),
+});

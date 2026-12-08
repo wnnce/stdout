@@ -32,6 +32,12 @@ export const ErrorCode = {
   LOGIN_NOT_ALLOWED: "login_not_allowed",
   /** The login with GitHub did not complete (state mismatch, code exchange failed, ...). */
   LOGIN_FAILED: "login_failed",
+  /** The `Authorization: Bearer` value is not an API key the studio knows (or it was revoked). */
+  INVALID_API_KEY: "invalid_api_key",
+  API_KEY_EXPIRED: "api_key_expired",
+  API_KEY_NOT_FOUND: "api_key_not_found",
+  /** The caller is identified but its access level is below what the route or tool needs. */
+  INSUFFICIENT_ACCESS: "insufficient_access",
 } as const;
 
 export type ErrorCodeValue = (typeof ErrorCode)[keyof typeof ErrorCode];

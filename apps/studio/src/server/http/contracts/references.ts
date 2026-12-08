@@ -1,7 +1,6 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
 import { MAX_REFERENCE_IDS, REFERENCE_SEARCH_MAX } from "../../services/references";
-import { badRequestResponse, idParamSchema, jsonContent } from "./common";
+import { badRequestResponse, idParamSchema, jsonContent, defineRoute } from "./common";
 
 const TAGS = ["References"];
 
@@ -22,7 +21,7 @@ const backlinkSchema = z
   })
   .meta({ id: "Backlink" });
 
-export const searchReferencesRoute = createRoute({
+export const searchReferencesRoute = defineRoute("read", {
   method: "get",
   path: "/post-refs/search",
   tags: TAGS,
@@ -39,7 +38,7 @@ export const searchReferencesRoute = createRoute({
   },
 });
 
-export const resolveReferencesRoute = createRoute({
+export const resolveReferencesRoute = defineRoute("read", {
   method: "get",
   path: "/post-refs",
   tags: TAGS,
@@ -59,7 +58,7 @@ export const resolveReferencesRoute = createRoute({
   },
 });
 
-export const listBacklinksRoute = createRoute({
+export const listBacklinksRoute = defineRoute("read", {
   method: "get",
   path: "/posts/{id}/backlinks",
   tags: TAGS,

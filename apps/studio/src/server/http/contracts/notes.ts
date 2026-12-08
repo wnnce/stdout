@@ -1,5 +1,4 @@
 import { noteSchema } from "@blog/content";
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
 import { NOTE_PAGE_MAX } from "../../services/notes";
 import {
@@ -12,6 +11,7 @@ import {
   noContentResponse,
   notFoundResponse,
   tagsSchema,
+  defineRoute,
 } from "./common";
 
 const TAGS = ["Notes"];
@@ -30,7 +30,7 @@ const noteSummarySchema = z
 
 const noteInputSchema = z.object({ doc: docContract, tags: tagsSchema.default([]) });
 
-export const listNotesRoute = createRoute({
+export const listNotesRoute = defineRoute("read", {
   method: "get",
   path: "/notes",
   tags: TAGS,
@@ -50,7 +50,7 @@ export const listNotesRoute = createRoute({
   },
 });
 
-export const createNoteRoute = createRoute({
+export const createNoteRoute = defineRoute("publish", {
   method: "post",
   path: "/notes",
   tags: TAGS,
@@ -63,7 +63,7 @@ export const createNoteRoute = createRoute({
   },
 });
 
-export const getNoteRoute = createRoute({
+export const getNoteRoute = defineRoute("read", {
   method: "get",
   path: "/notes/{id}",
   tags: TAGS,
@@ -76,7 +76,7 @@ export const getNoteRoute = createRoute({
   },
 });
 
-export const updateNoteRoute = createRoute({
+export const updateNoteRoute = defineRoute("publish", {
   method: "put",
   path: "/notes/{id}",
   tags: TAGS,
@@ -90,7 +90,7 @@ export const updateNoteRoute = createRoute({
   },
 });
 
-export const deleteNoteRoute = createRoute({
+export const deleteNoteRoute = defineRoute("publish", {
   method: "delete",
   path: "/notes/{id}",
   tags: TAGS,

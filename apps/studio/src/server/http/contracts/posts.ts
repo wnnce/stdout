@@ -1,4 +1,3 @@
-import { createRoute } from "@hono/zod-openapi";
 import { z } from "zod";
 import { POST_STATUSES, postDraftSchema } from "../../domain/post";
 import { COMMIT_PATTERN } from "../../domain/publishing";
@@ -13,6 +12,7 @@ import {
   noContentResponse,
   notFoundResponse,
   tagsSchema,
+  defineRoute,
 } from "./common";
 
 const TAGS = ["Posts"];
@@ -48,7 +48,7 @@ const revisionSchema = z
   .object({ commit: z.string(), message: z.string(), date: z.string() })
   .meta({ id: "Revision" });
 
-export const listPostsRoute = createRoute({
+export const listPostsRoute = defineRoute("read", {
   method: "get",
   path: "/posts",
   tags: TAGS,
@@ -70,15 +70,59 @@ export const listPostsRoute = createRoute({
   },
 });
 
-export const createPostRoute = createRoute({
+/** Fields a new post may start with, or an edit may change (`PostFields`). */
+export const postFieldsContract = postDraftContract
+  .pick({ title: true, slug: true, summary: true, tags: true, doc: true })
+  .partial()
+  .meta({ id: "PostFields" });
+
+export const createPostRoute = defineRoute("write", {
   method: "post",
   path: "/posts",
   tags: TAGS,
-  summary: "Start a new, empty draft",
-  responses: { 201: jsonContent(z.object({ id: z.string() }), "The new post's id") },
+  summary: "Start a new draft, empty but for the fields given",
+  request: {
+    body: {
+      required: false,
+      content: { "application/json": { schema: postFieldsContract } },
+    },
+  },
+  responses: {
+    201: jsonContent(
+      z.object({ id: z.string(), updatedAt: z.number().int() }),
+      "The new post's id and draft timestamp",
+    ),
+    400: badRequestResponse,
+  },
 });
 
-export const getPostRoute = createRoute({
+export const updatePostRoute = defineRoute("write", {
+  method: "patch",
+  path: "/posts/{id}",
+  tags: TAGS,
+  summary: "Change some fields of the post's draft (started from the published post if needed)",
+  request: {
+    params: idParamSchema,
+    body: jsonBody(
+      z.object({
+        fields: postFieldsContract,
+        expectedUpdatedAt: z
+          .number()
+          .int()
+          .nullable()
+          .meta({ description: "The draft timestamp last read; null when there was no draft" }),
+      }),
+    ),
+  },
+  responses: {
+    200: jsonContent(z.object({ updatedAt: z.number().int() }), "The draft's new timestamp"),
+    400: badRequestResponse,
+    404: notFoundResponse,
+    409: conflictResponse,
+  },
+});
+
+export const getPostRoute = defineRoute("read", {
   method: "get",
   path: "/posts/{id}",
   tags: TAGS,
@@ -91,7 +135,7 @@ export const getPostRoute = createRoute({
   },
 });
 
-export const savePostDraftRoute = createRoute({
+export const savePostDraftRoute = defineRoute("write", {
   method: "put",
   path: "/posts/{id}/draft",
   tags: TAGS,
@@ -110,7 +154,7 @@ export const savePostDraftRoute = createRoute({
   },
 });
 
-export const discardPostDraftRoute = createRoute({
+export const discardPostDraftRoute = defineRoute("write", {
   method: "delete",
   path: "/posts/{id}/draft",
   tags: TAGS,
@@ -119,7 +163,7 @@ export const discardPostDraftRoute = createRoute({
   responses: { 204: noContentResponse, 400: badRequestResponse },
 });
 
-export const publishPostRoute = createRoute({
+export const publishPostRoute = defineRoute("publish", {
   method: "post",
   path: "/posts/{id}/publish",
   tags: TAGS,
@@ -135,7 +179,7 @@ export const publishPostRoute = createRoute({
   },
 });
 
-export const unpublishPostRoute = createRoute({
+export const unpublishPostRoute = defineRoute("publish", {
   method: "post",
   path: "/posts/{id}/unpublish",
   tags: TAGS,
@@ -144,7 +188,7 @@ export const unpublishPostRoute = createRoute({
   responses: { 204: noContentResponse, 400: badRequestResponse, 409: conflictResponse },
 });
 
-export const deletePostRoute = createRoute({
+export const deletePostRoute = defineRoute("publish", {
   method: "delete",
   path: "/posts/{id}",
   tags: TAGS,
@@ -153,7 +197,7 @@ export const deletePostRoute = createRoute({
   responses: { 204: noContentResponse, 400: badRequestResponse, 409: conflictResponse },
 });
 
-export const listPostRevisionsRoute = createRoute({
+export const listPostRevisionsRoute = defineRoute("read", {
   method: "get",
   path: "/posts/{id}/revisions",
   tags: TAGS,
@@ -165,7 +209,7 @@ export const listPostRevisionsRoute = createRoute({
   },
 });
 
-export const restorePostRoute = createRoute({
+export const restorePostRoute = defineRoute("write", {
   method: "post",
   path: "/posts/{id}/restore",
   tags: TAGS,

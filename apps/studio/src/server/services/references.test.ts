@@ -51,7 +51,7 @@ async function setup() {
 describe("references", () => {
   test("search lists published posts only, newest first, with their published titles", async () => {
     const { posts, references } = await setup();
-    const draft = await posts.create();
+    const { id: draft } = await posts.create();
     const { post: draftPost, draftUpdatedAt } = await posts.get(draft);
     await posts.saveDraft(draft, { ...draftPost, title: "Old draft" }, draftUpdatedAt);
     // An unpublished edit of a published post does not change what references show.
@@ -71,7 +71,7 @@ describe("references", () => {
 
   test("resolve gives the published title, or null for drafts and unknown ids", async () => {
     const { posts, references } = await setup();
-    const draft = await posts.create();
+    const { id: draft } = await posts.create();
     expect(await references.resolve(["post0001", draft, "missing00", "post0001"])).toEqual([
       { id: "post0001", title: "Old one", slug: "post0001" },
       { id: draft, title: null, slug: null },
@@ -90,8 +90,8 @@ describe("references", () => {
 
   test("published content may reference published posts and itself, nothing else", async () => {
     const { posts, notes, about } = await setup();
-    const draft = await posts.create();
-    const id = await posts.create();
+    const { id: draft } = await posts.create();
+    const { id } = await posts.create();
     const detail = await posts.get(id);
     const save = (body: Doc, at: number | null) =>
       posts.saveDraft(id, { ...detail.post, title: "T", slug: "t", doc: body }, at);

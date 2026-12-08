@@ -16,6 +16,7 @@ import {
 } from "@tanstack/react-router";
 import { linksFile, noticesFile, siteFile } from "@/api/files";
 import {
+  apiKeysQuery,
   fileQuery,
   noteListQuery,
   type PostFilter,
@@ -32,6 +33,7 @@ import { NotesPage } from "@/pages/NotesPage";
 import { NoticesPage } from "@/pages/NoticesPage";
 import { PostEditPage } from "@/pages/PostEditPage";
 import { PostsPage } from "@/pages/PostsPage";
+import { ApiKeysPage } from "@/pages/ApiKeysPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 
 interface RouterContext {
@@ -154,6 +156,15 @@ const noticesRoute = createRoute({
   component: NoticesPage,
 });
 
+const apiKeysRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/api-keys",
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(apiKeysQuery);
+  },
+  component: ApiKeysPage,
+});
+
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
@@ -172,6 +183,7 @@ const routeTree = rootRoute.addChildren([
   linksRoute,
   noticesRoute,
   settingsRoute,
+  apiKeysRoute,
 ]);
 
 export const router = createRouter({
