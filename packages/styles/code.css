@@ -1,9 +1,29 @@
 /*
- * The one palette of code blocks: speed-highlight's atom-dark (CC0-1.0), the same on every page
- * theme, light or dark. Like a token file, this is where its literal colors live; `content.css`
- * refers to them only through these variables.
+ * Code block palettes: GitHub Light on light themes and speed-highlight's atom-dark (CC0-1.0) on
+ * dark themes. Like a token file, this is where literal colors live; `content.css` refers to them
+ * only through these variables. Both `:root`/`.dark` (studio) and `[data-theme=...]` (site and
+ * scoped studio preview) are matched so a preview's theme overrides the studio's own mode.
  */
-:root {
+:root,
+[data-theme="github-light"] {
+  --code-bg: #f6f8fa;
+  --code-fg: #24292e;
+  --code-border: #e1e4e8;
+  --code-faint: #6a737d;
+  --code-hover: #eaecef;
+  --code-comment: #6a737d;
+  --code-keyword: #d73a49;
+  --code-string: #032f62;
+  --code-func: #6f42c1;
+  --code-number: #005cc5;
+  --code-type: #005cc5;
+  --code-class: #e36209;
+  --code-variable: #d73a49;
+  --code-insert: #22863a;
+}
+
+.dark,
+[data-theme="one-dark-pro"] {
   --code-bg: #161b22;
   --code-fg: #abb2bf;
   --code-border: #30363d;
@@ -12,6 +32,7 @@
   --code-comment: #76839a;
   --code-keyword: #c678dd;
   --code-string: #61afef;
+  --code-func: #61afef;
   --code-number: #d19a66;
   --code-type: #56b6c2;
   --code-class: #e5c07b;

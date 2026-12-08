@@ -520,3 +520,7 @@ bun run check        # 以上全部，再加构建产物检查；CI 跑的就是
 - 开关只有一个图标按钮：展开时在面板头部右侧（"大纲"的对面），收起时在页面左上角，动画过程中跟着面板的右边缘移动。
 - 点标题平滑滚动到它，落在顶栏下面；这段滚动期间列表停在原处，不跟着页面经过的标题来回跳。滚动正文时，当前标题加粗，旁边的竖条按阅读位置在两个标题之间连续移动，直接写 DOM，不触发重新渲染。
 - 只在文档变化时重新收集标题，标题没变就不重新渲染列表。代码在 `pages/post/Outline.tsx` 和 `editor/outline.ts`。
+
+### 15.17 代码高亮跟随亮暗主题（2026-12-08）
+
+- **调整了 §15.11 的"代码块固定暗色配色"**：保留 `speed-highlight` 引擎，在 `@blog/styles/code.css` 中为 `--code-*` 拆分亮暗两套色板——亮色使用 GitHub Light，暗色沿用原有的 `atom-dark`，并将 `.shj-syn-func` 独立为 `--code-func`。通过 `:root` / `.dark` 与 `[data-theme="github-light"]` / `[data-theme="one-dark-pro"]` 同时覆盖阅读端、studio 编辑器与 studio 预览框。

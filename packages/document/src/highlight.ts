@@ -1,6 +1,6 @@
 /**
  * Code highlighting with speed-highlight: small regex grammars, token classes (`shj-syn-*`)
- * colored by one fixed dark palette (`@blog/styles/code.css`), whatever the page's theme.
+ * colored by light and dark palettes (`@blog/styles/code.css`) following the active theme.
  */
 import { highlightHTML } from "@speed-highlight/core";
 import { LruCache } from "./cache";
