@@ -7,6 +7,7 @@ export type PostDraft = Schemas["PostDraft"];
 export type PostDetail = Schemas["PostDetail"];
 export type PostSummary = Schemas["PostSummary"];
 export type PostStatus = PostSummary["status"];
+export type TagCount = Schemas["TagCount"];
 export type Revision = Schemas["Revision"];
 export type Note = Schemas["Note"];
 export type NoteSummary = Schemas["NoteSummary"];

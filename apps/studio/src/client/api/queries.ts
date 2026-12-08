@@ -35,6 +35,8 @@ export const keys = {
   status: ["status"],
   posts: ["posts"],
   postLists: ["posts", "list"],
+  /** Under posts: whatever changes a post refreshes the tags in use. */
+  tags: ["posts", "tags"],
   notes: ["notes"],
   noteLists: ["notes", "list"],
   apiKeys: ["api-keys"],
@@ -74,6 +76,12 @@ export function postListQuery(filters: { readonly q: string; readonly status: Po
     },
   });
 }
+
+/** Tags on posts and drafts, most used first: what the tag input suggests. */
+export const tagsQuery = queryOptions({
+  queryKey: keys.tags,
+  queryFn: () => unwrap(api.GET("/api/tags")),
+});
 
 /** The post an editor opens: read fresh on every mount, never kept (see the module comment). */
 export function postQuery(id: string) {

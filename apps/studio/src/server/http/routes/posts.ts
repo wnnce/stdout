@@ -7,6 +7,7 @@ import {
   getPostRoute,
   listPostRevisionsRoute,
   listPostsRoute,
+  listTagsRoute,
   publishPostRoute,
   restorePostRoute,
   savePostDraftRoute,
@@ -23,6 +24,8 @@ export function createPostRouter({ posts }: PostRouteDeps): OpenAPIHono {
   const router = createOpenAPIApp();
 
   router.openapi(listPostsRoute, async (c) => c.json(await posts.list(c.req.valid("query")), 200));
+
+  router.openapi(listTagsRoute, async (c) => c.json({ items: await posts.tags() }, 200));
 
   router.openapi(createPostRoute, async (c) =>
     c.json(await posts.create(c.req.valid("json")), 201),

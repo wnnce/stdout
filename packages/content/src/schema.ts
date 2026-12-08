@@ -6,11 +6,10 @@ import type { Doc } from "@blog/document/types";
 import { isDoc } from "@blog/document/validate";
 import { z } from "zod";
 import { SOCIAL_ICONS } from "./social";
+import { MAX_TAG_LENGTH, MAX_TAGS } from "./tags";
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const ID_PATTERN = /^[a-z0-9]{6,32}$/;
-export const MAX_TAGS = 10;
-export const MAX_TAG_LENGTH = 32;
 
 const id = z.string().regex(ID_PATTERN);
 const isoDate = z.iso.datetime({ offset: true });

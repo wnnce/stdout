@@ -90,7 +90,7 @@ describe("studio API", () => {
     const save = await call(`/api/posts/${id}/draft`, {
       method: "PUT",
       body: json({
-        post: { ...detail.post, title: "T", slug: "t", doc: doc("x") },
+        post: { ...detail.post, title: "T", slug: "t", tags: ["技术"], doc: doc("x") },
         expectedUpdatedAt: detail.draftUpdatedAt,
       }),
     });
@@ -113,6 +113,10 @@ describe("studio API", () => {
     const published = await call(`/api/posts/${id}/publish`, { method: "POST", body: "{}" });
     expect(published.status).toBe(200);
     expect(await published.json()).toMatchObject({ commit: expect.any(String) });
+
+    const tags = await call("/api/tags");
+    expect(tags.status).toBe(200);
+    expect(await tags.json()).toEqual({ items: [{ name: "技术", posts: 1 }] });
 
     const missing = await call("/api/posts/missing00");
     expect(missing.status).toBe(404);

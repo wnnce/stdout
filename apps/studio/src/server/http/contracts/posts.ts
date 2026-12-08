@@ -70,6 +70,20 @@ export const listPostsRoute = defineRoute("read", {
   },
 });
 
+const tagCountSchema = z
+  .object({ name: z.string(), posts: z.number().int().positive() })
+  .meta({ id: "TagCount" });
+
+export const listTagsRoute = defineRoute("read", {
+  method: "get",
+  path: "/tags",
+  tags: TAGS,
+  summary: "Tags on posts and drafts, most used first",
+  responses: {
+    200: jsonContent(z.object({ items: z.array(tagCountSchema) }), "Tags in use"),
+  },
+});
+
 /** Fields a new post may start with, or an edit may change (`PostFields`). */
 export const postFieldsContract = postDraftContract
   .pick({ title: true, slug: true, summary: true, tags: true, doc: true })

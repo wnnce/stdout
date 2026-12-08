@@ -161,6 +161,28 @@ describe("post listing", () => {
     expect((await posts.list({ status: "published" })).total).toBe(7);
   });
 
+  test("tags count posts and drafts once each, merged by slug, most used first", async () => {
+    const { posts } = await setup({
+      "content/posts/post0001.json": post("post0001", "a", "A", "2026-01-01T00:00:00Z", [
+        "Go",
+        "后端",
+      ]),
+      "content/posts/post0002.json": post("post0002", "b", "B", "2026-01-02T00:00:00Z", ["go"]),
+      "content/posts/post0003.json": post("post0003", "c", "C", "2026-01-03T00:00:00Z", ["Rust"]),
+    });
+    // A new draft, and a draft of a published post: the draft's tags replace the post's.
+    await posts.create({ tags: ["GO", "前端"] });
+    const live = await posts.get("post0003");
+    await posts.saveDraft("post0003", { ...live.post, tags: ["Rust", "后端"] }, null);
+
+    expect(await posts.tags()).toEqual([
+      { name: "GO", posts: 3 },
+      { name: "后端", posts: 2 },
+      { name: "Rust", posts: 1 },
+      { name: "前端", posts: 1 },
+    ]);
+  });
+
   test("each file version is read from the store once", async () => {
     const studio = await setup({
       "content/posts/post0001.json": post("post0001", "a", "A", "2026-01-01T00:00:00Z"),

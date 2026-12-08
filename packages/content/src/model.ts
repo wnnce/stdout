@@ -1,29 +1,3 @@
-import { MAX_TAG_LENGTH, MAX_TAGS } from "./schema";
-
-/** URL slug for a tag name: lowercase, letters of any script and digits, single dashes. */
-export function tagSlug(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-/** Trims, drops empties and duplicates (by slug), caps length and count. */
-export function normalizeTags(names: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const raw of names) {
-    const name = raw.trim().slice(0, MAX_TAG_LENGTH);
-    const slug = tagSlug(name);
-    if (!slug || seen.has(slug)) continue;
-    seen.add(slug);
-    result.push(name);
-    if (result.length === MAX_TAGS) break;
-  }
-  return result;
-}
-
 /** `YYYY-MM-DD` of an instant in a time zone. */
 export function dayKey(date: Date | string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {

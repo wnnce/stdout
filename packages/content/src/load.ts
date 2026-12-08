@@ -6,7 +6,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import type { z } from "zod";
 import { CONTENT_FORMAT, formatProblem, formatSchema } from "./format";
-import { tagSlug } from "./model";
+import { tagSlug } from "./tags";
 import {
   ABOUT_FILE,
   FORMAT_FILE,

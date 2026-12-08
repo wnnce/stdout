@@ -8,7 +8,7 @@ import type { Doc } from "@blog/document/types";
 import type { PostStatus } from "../domain/post";
 import type { ContentCatalog } from "./catalog";
 import type { NotePage, NoteService } from "./notes";
-import type { PostPage, PostQuery, PostService } from "./posts";
+import type { PostPage, PostQuery, PostService, TagCount } from "./posts";
 import type { SettingsService } from "./settings";
 
 /** Tags listed for context: the ones in use most. */
@@ -21,8 +21,8 @@ export interface AgentSite {
   readonly timezone: string;
   /** The live site's origin: posts are at `<url>/posts/<slug>`. */
   readonly url: string;
-  /** Tags of published posts, most used first, so new posts reuse them. */
-  readonly tags: readonly { readonly name: string; readonly posts: number }[];
+  /** Tags on posts and drafts, most used first, so new posts reuse them. */
+  readonly tags: readonly TagCount[];
 }
 
 export interface AgentPost {
@@ -58,7 +58,7 @@ export interface AgentPostInput {
 }
 
 export interface AgentServiceDeps {
-  readonly posts: Pick<PostService, "list" | "get" | "create" | "update" | "publish">;
+  readonly posts: Pick<PostService, "list" | "get" | "create" | "update" | "publish" | "tags">;
   readonly notes: Pick<NoteService, "list" | "get" | "create">;
   readonly settings: Pick<SettingsService, "site">;
   readonly catalog: Pick<ContentCatalog, "posts">;
@@ -70,25 +70,17 @@ export class AgentService {
   constructor(private readonly deps: AgentServiceDeps) {}
 
   async site(): Promise<AgentSite> {
-    const [{ data: site }, posts] = await Promise.all([
+    const [{ data: site }, tags] = await Promise.all([
       this.deps.settings.site(),
-      this.deps.catalog.posts(),
+      this.deps.posts.tags(),
     ]);
-    const counts = new Map<string, number>();
-    for (const post of posts) {
-      for (const tag of post.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-    }
-    const tags = [...counts]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, TOP_TAGS)
-      .map(([name, count]) => ({ name, posts: count }));
     return {
       title: site.title,
       description: site.description,
       author: site.author,
       timezone: site.timezone,
       url: this.deps.siteUrl,
-      tags,
+      tags: tags.slice(0, TOP_TAGS),
     };
   }
 

@@ -106,6 +106,9 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
       }),
     );
     void queryClient.invalidateQueries({ queryKey: keys.postLists });
+    // Marked stale, not refetched: the open settings panel would refetch on every autosave,
+    // and this post's own tags are already in its input.
+    void queryClient.invalidateQueries({ queryKey: keys.tags, refetchType: "none" });
     return updatedAt;
   });
   const post = draft.value;

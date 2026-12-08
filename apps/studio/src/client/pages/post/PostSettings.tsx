@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
 import { siteFile } from "@/api/files";
-import { fileQuery, keys } from "@/api/queries";
+import { fileQuery, keys, tagsQuery } from "@/api/queries";
 import type { PostDraft, PostStatus } from "@/api/types";
 import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +11,7 @@ import { confirm } from "@/components/ui/ConfirmDialog";
 import { Input, Textarea } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { SwitchRow } from "@/components/ui/Switch";
+import { TagInput } from "@/components/ui/TagInput";
 import { notify } from "@/components/ui/Toast";
 import { backlinkWarning } from "@/lib/backlinks";
 import { toDateTimeLocal } from "@/lib/date";
@@ -46,7 +47,7 @@ export function PostSettings({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const groups = useQuery(fileQuery(siteFile)).data?.data.encryptionGroups ?? [];
-  const [tags, setTags] = useState(post.tags.join(", "));
+  const tagsInUse = useQuery(tagsQuery).data?.items ?? [];
   // Discard, unpublish and delete: each changes what is published, so listings refresh after.
   const action = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
@@ -94,20 +95,8 @@ export function PostSettings({
             onChange={(event) => onChange({ summary: event.target.value })}
           />
         </Field>
-        <Field label="标签" hint="多个标签用逗号分隔">
-          <Input
-            value={tags}
-            placeholder="技术, 随笔"
-            onChange={(event) => {
-              setTags(event.target.value);
-              onChange({
-                tags: event.target.value
-                  .split(/[,，]/)
-                  .map((tag) => tag.trim())
-                  .filter(Boolean),
-              });
-            }}
-          />
+        <Field label="标签" hint="从用过的标签里选，或输入新的按回车">
+          <TagInput value={post.tags} inUse={tagsInUse} onChange={(tags) => onChange({ tags })} />
         </Field>
       </PanelSection>
 

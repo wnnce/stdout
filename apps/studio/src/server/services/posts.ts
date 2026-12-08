@@ -2,7 +2,7 @@
  * Posts: drafts live in the draft table, published posts are `content/posts/<id>.json`.
  * Publishing validates the draft against the published schema and commits it in one commit.
  */
-import { normalizeTags, newId, type Post, postFile, postSchema } from "@blog/content";
+import { normalizeTags, newId, type Post, postFile, postSchema, tagSlug } from "@blog/content";
 import type { Clock } from "../domain/clock";
 import { describeIssues, ErrorCode, NotFoundError, ValidationError } from "../domain/errors";
 import { emptyPostDraft, type PostDraft, postDraftSchema, type PostStatus } from "../domain/post";
@@ -31,6 +31,12 @@ export interface PostPage {
   readonly items: PostSummary[];
   /** Matching posts in total, for "showing n of total". */
   readonly total: number;
+}
+
+/** A tag and how many posts (published or draft) carry it. */
+export interface TagCount {
+  readonly name: string;
+  readonly posts: number;
 }
 
 export interface PostQuery {
@@ -90,26 +96,9 @@ export class PostService {
 
   /** Posts and drafts, most recently edited first, filtered and paged. */
   async list(query: PostQuery = {}): Promise<PostPage> {
-    const published = new Map((await this.published()).map((p) => [p.id, p]));
-    const summaries = new Map(published);
-    for (const record of await this.deps.drafts.list("post:")) {
-      const draft = postDraftSchema.parse(record.data);
-      const live = published.get(draft.id);
-      summaries.set(draft.id, {
-        id: draft.id,
-        slug: draft.slug,
-        title: draft.title,
-        status: live ? "changed" : "draft",
-        publishedAt: live?.publishedAt ?? draft.publishedAt,
-        editedAt: new Date(record.updatedAt).toISOString(),
-        pinned: draft.pinned,
-        encrypted: draft.encryption !== null,
-        tags: draft.tags,
-      });
-    }
     const q = query.q?.trim().toLowerCase() ?? "";
     const status = query.status ?? "all";
-    const matches = [...summaries.values()]
+    const matches = (await this.summaries())
       .filter((post) => status === "all" || post.status === status)
       .filter(
         (post) =>
@@ -117,11 +106,28 @@ export class PostService {
           post.title.toLowerCase().includes(q) ||
           post.slug.includes(q) ||
           post.tags.some((tag) => tag.toLowerCase().includes(q)),
-      )
-      .sort((a, b) => Date.parse(b.editedAt) - Date.parse(a.editedAt));
+      );
     const offset = Math.max(0, query.offset ?? 0);
     const limit = Math.min(POST_PAGE_MAX, Math.max(1, query.limit ?? POST_PAGE_DEFAULT));
     return { items: matches.slice(offset, offset + limit), total: matches.length };
+  }
+
+  /**
+   * Every tag on a post or a draft (a draft's tags stand for its post), most used first. Tags
+   * that differ only in case or punctuation share a slug and count as one, spelled as on the
+   * most recently edited post.
+   */
+  async tags(): Promise<TagCount[]> {
+    const counts = new Map<string, { name: string; posts: number }>();
+    for (const post of await this.summaries()) {
+      for (const name of normalizeTags(post.tags)) {
+        const slug = tagSlug(name);
+        const counted = counts.get(slug);
+        if (counted) counted.posts += 1;
+        else counts.set(slug, { name, posts: 1 });
+      }
+    }
+    return [...counts.values()].sort((a, b) => b.posts - a.posts || a.name.localeCompare(b.name));
   }
 
   /** A new draft, empty but for `fields`; returns its id and timestamp. */
@@ -272,6 +278,28 @@ export class PostService {
     const parsed = postDraftSchema.safeParse(value);
     if (!parsed.success) throw new ValidationError(describeIssues(parsed.error));
     return parsed.data;
+  }
+
+  /** Published posts, each replaced by its draft when it has one, most recently edited first. */
+  private async summaries(): Promise<PostSummary[]> {
+    const published = new Map((await this.published()).map((p) => [p.id, p]));
+    const summaries = new Map(published);
+    for (const record of await this.deps.drafts.list("post:")) {
+      const draft = postDraftSchema.parse(record.data);
+      const live = published.get(draft.id);
+      summaries.set(draft.id, {
+        id: draft.id,
+        slug: draft.slug,
+        title: draft.title,
+        status: live ? "changed" : "draft",
+        publishedAt: live?.publishedAt ?? draft.publishedAt,
+        editedAt: new Date(record.updatedAt).toISOString(),
+        pinned: draft.pinned,
+        encrypted: draft.encryption !== null,
+        tags: draft.tags,
+      });
+    }
+    return [...summaries.values()].sort((a, b) => Date.parse(b.editedAt) - Date.parse(a.editedAt));
   }
 
   /** Summaries of all published posts. */
