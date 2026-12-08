@@ -21,6 +21,7 @@ import { renderMermaid, sanitizeSvg } from "./mermaid";
 import { POST_REF } from "./refs";
 import { countWords, headingSlug, type PostTitle, plainText, readingMinutes } from "./text";
 import { parseThumbHash, thumbHashDataUrl } from "./thumbhash";
+import { safeHref, safeImageSrc } from "./urls";
 import type { Doc, DocNode, TocEntry } from "./types";
 
 export interface RenderedDocument {
@@ -71,23 +72,6 @@ function renderThumbHash(value: unknown): string | null {
 }
 
 // --- escaping and URLs -------------------------------------------------------------------------
-
-/** Links may point to http(s), mail, the same site, or an anchor. */
-export function safeHref(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const href = value.trim();
-  if (/^(https?:|mailto:)/i.test(href)) return href;
-  if (href.startsWith("/") && !href.startsWith("//")) return href;
-  if (href.startsWith("#")) return href;
-  return null;
-}
-
-/** Images come from object storage over http(s). */
-export function safeImageSrc(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const src = value.trim();
-  return /^https?:\/\//i.test(src) ? src : null;
-}
 
 function attr(name: string, value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "";

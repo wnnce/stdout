@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { renderDocument, safeHref, safeImageSrc } from "./render";
+import { renderDocument } from "./render";
+import { safeHref, safeImageSrc } from "./urls";
 import { encodeThumbHash } from "./thumbhash";
 import type { Doc, DocNode } from "./types";
 
