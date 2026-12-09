@@ -28,7 +28,7 @@ const { pinned, rest } = homeOrder(posts);
   {pinned.length > 0 && (
     <section>
       <h2 class="section-title">{t("home.pinned")}</h2>
-      <PostList locale={locale} posts={pinned} byYear={false} />
+      <PostList locale={locale} posts={pinned} byYear={false} featured />
     </section>
   )}
   {rest.length > 0 ? (

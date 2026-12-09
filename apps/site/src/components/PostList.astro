@@ -11,11 +11,13 @@ interface Props {
   posts: Post[];
   /** Group under year headings (archive style). */
   byYear?: boolean;
+  /** Highlight rows with visible summaries (used for pinned posts on the home page). */
+  featured?: boolean;
   /** The slug of the tag a tag page lists: every post has it, so it is not repeated. */
   hideTag?: string;
 }
 
-const { locale, posts, byYear = true, hideTag } = Astro.props;
+const { locale, posts, byYear = true, featured = false, hideTag } = Astro.props;
 const t = translator(locale);
 const { site } = await getContent();
 const year = (post: Post) =>
@@ -28,24 +30,19 @@ const groups = byYear ? groupBy(posts, year) : [{ key: "", items: posts }];
 {groups.map((group) => (
   <section>
     {group.key && <h2 class="section-title">{group.key}</h2>}
-    <ul class="flex flex-col">
+    <ul class={featured ? "flex flex-col gap-3" : "flex flex-col"}>
       {group.items.map((post) => {
         // A locked post's summary is part of what the password protects, as on its page.
         const summary = post.encryption ? "" : post.summary;
         const tags = post.tags.filter((tag) => tagSlug(tag) !== hideTag);
-        return (
-          <li class="flex items-baseline gap-4 py-2" data-post-row>
-            <time
-              datetime={post.publishedAt}
-              class="shrink-0 font-mono text-small text-fg-faint tabular-nums"
-            >
-              {monthDay(post.publishedAt, site.timezone)}
-            </time>
-            <div class="min-w-0 flex-1">
+
+        if (featured) {
+          return (
+            <li class="post-featured" data-post-row>
               <div class="flex items-baseline gap-3">
                 <a
                   href={localePath(locale, `/posts/${post.slug}`)}
-                  class="min-w-0 text-fg transition-colors hover:text-accent"
+                  class="min-w-0 font-medium text-fg transition-colors hover:text-accent"
                 >
                   {post.title}
                 </a>
@@ -55,31 +52,236 @@ const groups = byYear ? groupBy(posts, year) : [{ key: "", items: posts }];
                   </span>
                 )}
               </div>
-              {(summary || tags.length > 0) && (
-                <div class="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-small text-fg-faint">
-                  {summary && (
-                    <p class="min-w-0 basis-full truncate sm:basis-0 sm:grow" data-post-summary>
-                      {summary}
-                    </p>
-                  )}
-                  {tags.length > 0 && (
-                    <span class="flex shrink-0 flex-wrap gap-x-2 font-mono" data-post-tags>
-                      {tags.map((tag) => (
-                        <a
-                          href={localePath(locale, `/tags/${tagSlug(tag)}`)}
-                          class="transition-colors hover:text-accent"
-                        >
-                          #{tag}
-                        </a>
-                      ))}
-                    </span>
-                  )}
-                </div>
+              {summary && (
+                <p class="mt-1 line-clamp-2 text-small text-fg-muted" data-post-summary>
+                  {summary}
+                </p>
+              )}
+              <div class="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-caption text-fg-faint">
+                <time datetime={post.publishedAt} class="shrink-0 tabular-nums">
+                  {monthDay(post.publishedAt, site.timezone)}
+                </time>
+                {tags.length > 0 && (
+                  <span class="flex flex-wrap gap-x-2" data-post-tags>
+                    {tags.map((tag) => (
+                      <a
+                        href={localePath(locale, `/tags/${tagSlug(tag)}`)}
+                        class="transition-colors hover:text-accent"
+                      >
+                        #{tag}
+                      </a>
+                    ))}
+                  </span>
+                )}
+              </div>
+            </li>
+          );
+        }
+
+        return (
+          <li class="post-row" data-post-row data-post-preview={summary ? "" : undefined}>
+            <time
+              datetime={post.publishedAt}
+              class="shrink-0 font-mono text-caption text-fg-faint tabular-nums sm:text-small"
+            >
+              {monthDay(post.publishedAt, site.timezone)}
+            </time>
+            <div class="min-w-0 flex-1 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
+              <div class="flex min-w-0 flex-1 items-baseline gap-2.5">
+                <a
+                  href={localePath(locale, `/posts/${post.slug}`)}
+                  data-post-title
+                  class="post-title min-w-0 font-medium text-fg transition-colors hover:text-accent"
+                >
+                  {post.title}
+                </a>
+                {post.encryption && (
+                  <span class="shrink-0 font-mono text-caption text-yellow-text">
+                    [{t("encrypted.badge")}]
+                  </span>
+                )}
+              </div>
+              {tags.length > 0 && (
+                <span
+                  class="mt-0.5 flex flex-wrap gap-x-2 font-mono text-caption text-fg-faint sm:mt-0 sm:max-w-[42%] sm:shrink-0 sm:justify-end"
+                  data-post-tags
+                >
+                  {tags.map((tag) => (
+                    <a
+                      href={localePath(locale, `/tags/${tagSlug(tag)}`)}
+                      class="transition-colors hover:text-accent"
+                    >
+                      #{tag}
+                    </a>
+                  ))}
+                </span>
               )}
             </div>
+            {summary && (
+              <p class="post-summary-note" data-post-summary>
+                {summary}
+              </p>
+            )}
           </li>
         );
       })}
     </ul>
   </section>
 ))}
+
+<style>
+  .post-featured {
+    border-left: 2px solid var(--color-accent);
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    background-color: color-mix(in oklab, var(--color-surface) 70%, transparent);
+    padding: 0.75rem 1rem;
+    transition: background-color 150ms ease;
+  }
+  .post-featured:hover {
+    background-color: var(--color-surface);
+  }
+
+  .post-row {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin-inline: -0.625rem;
+    border-radius: var(--radius-md);
+    padding: 0.5625rem 0.625rem;
+    transition: background-color 140ms ease;
+  }
+  .post-row:hover {
+    background-color: color-mix(in oklab, var(--color-surface) 75%, transparent);
+  }
+  .post-row:hover .post-title {
+    color: var(--color-accent);
+  }
+
+  /* Margin sidenote summary: appears in the empty right margin on wide desktop without shifting layout. */
+  .post-summary-note {
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) and (width >= 76rem) {
+    .post-summary-note {
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      position: absolute;
+      top: 0.5625rem;
+      left: calc(100% + 1.25rem);
+      width: 13.5rem;
+      border-left: 2px solid color-mix(in oklab, var(--color-accent) 55%, var(--color-border));
+      padding-left: 0.75rem;
+      font-size: var(--text-small);
+      line-height: var(--text-small--line-height);
+      color: var(--color-fg-muted);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateX(-0.25rem);
+      transition:
+        opacity 120ms ease,
+        transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 120ms;
+    }
+    .post-row:hover .post-summary-note,
+    .post-row:has(.post-title:focus-visible) .post-summary-note {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(0);
+      transition:
+        opacity 180ms ease 140ms,
+        transform 220ms cubic-bezier(0.22, 1, 0.36, 1) 140ms,
+        visibility 0s linear 140ms;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) and (width >= 84rem) {
+    .post-summary-note {
+      left: calc(100% + 1.75rem);
+      width: 16rem;
+    }
+  }
+
+  /* Narrow desktop popover bubble: anchored above (or flipped below) the hovered title via post-preview.ts. */
+  :global(.post-summary-bubble) {
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) and (width < 76rem) {
+    :global(.post-summary-bubble) {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 25;
+      display: block;
+      width: max-content;
+      max-width: min(26rem, calc(100vw - 1.5rem));
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-md);
+      background-color: var(--color-canvas);
+      padding: 0.5rem 0.75rem;
+      box-shadow: var(--shadow-popover);
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(0.975);
+      transition:
+        opacity 140ms ease,
+        transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 140ms;
+    }
+    :global(.post-summary-bubble[data-placement="top"]) {
+      transform-origin: var(--arrow-left, 1.5rem) 100%;
+    }
+    :global(.post-summary-bubble[data-placement="bottom"]) {
+      transform-origin: var(--arrow-left, 1.5rem) 0;
+    }
+    :global(.post-summary-bubble[data-visible="true"]) {
+      opacity: 1;
+      visibility: visible;
+      transform: scale(1);
+      transition:
+        opacity 150ms ease,
+        transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 0s;
+    }
+    :global(.post-summary-bubble-text) {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      font-size: var(--text-small);
+      line-height: var(--text-small--line-height);
+      color: var(--color-fg-muted);
+    }
+    :global(.post-summary-bubble-arrow) {
+      position: absolute;
+      left: var(--arrow-left, 1.5rem);
+      width: 0.5rem;
+      height: 0.5rem;
+      background-color: var(--color-canvas);
+      transform: translateX(-50%) rotate(45deg);
+    }
+    :global(.post-summary-bubble[data-placement="top"] .post-summary-bubble-arrow) {
+      bottom: -0.28125rem;
+      border-right: 1px solid var(--color-border-strong);
+      border-bottom: 1px solid var(--color-border-strong);
+    }
+    :global(.post-summary-bubble[data-placement="bottom"] .post-summary-bubble-arrow) {
+      top: -0.28125rem;
+      border-top: 1px solid var(--color-border-strong);
+      border-left: 1px solid var(--color-border-strong);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .post-featured,
+    .post-row,
+    .post-summary-note,
+    :global(.post-summary-bubble) {
+      transition: none;
+      transform: none;
+    }
+  }
+</style>
