@@ -1,6 +1,7 @@
 {
   "name": "@blog/studio",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "bun run --parallel dev:server dev:client",

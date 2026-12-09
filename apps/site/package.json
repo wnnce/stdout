@@ -1,6 +1,7 @@
 {
   "name": "@blog/site",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "BLOG_DEV_PASSWORDS=1 astro dev",

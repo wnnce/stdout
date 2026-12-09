@@ -1,6 +1,7 @@
 {
   "name": "@blog/styles",
   "private": true,
+  "license": "MIT",
   "exports": {
     "./theme.css": "./theme.css",
     "./base.css": "./base.css",

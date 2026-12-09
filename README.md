@@ -338,3 +338,7 @@ In production, `STUDIO_AUTH` must be set explicitly: `github` (recommended for p
 ## Credits
 
 - Terminal design inspired by [multiterm-astro](https://github.com/stelcodes/multiterm-astro) (MIT).
+
+## License
+
+[MIT](LICENSE) © ranchangxin
