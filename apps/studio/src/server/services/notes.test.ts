@@ -14,6 +14,7 @@ describe("notes", () => {
     root = await tempRepo();
     const { notes } = createStudio(root);
     const note = await notes.create({ doc: doc("随手记"), tags: ["想法"] });
+    expect(note.editHistory).toEqual([]);
     // The clock starts at 2026-12-06T02:00Z: the 6th in Shanghai.
     expect(await Bun.file(join(root, `content/notes/2026/12/${note.id}.json`)).exists()).toBe(true);
     await notes.update(note.id, { doc: doc("改过了"), tags: [] });
@@ -22,6 +23,30 @@ describe("notes", () => {
     await notes.remove(note.id);
     expect(await notes.list()).toEqual({ items: [], next: null });
     await expect(notes.get(note.id)).rejects.toMatchObject({ code: ErrorCode.NOTE_NOT_FOUND });
+  });
+
+  test("each edit of an old note is recorded in its original file across months", async () => {
+    const id = "noteold1";
+    const path = "content/notes/2026/11/noteold1.json";
+    const createdAt = "2026-11-30T15:55:00Z";
+    root = await tempRepo({ [path]: { id, createdAt, doc: doc("Original") } });
+    let time = "2026-11-30T16:00:00.000Z";
+    const { notes } = createStudio(root, { now: () => new Date(time) });
+    expect((await notes.get(id)).editHistory).toEqual([]);
+
+    await notes.update(id, { doc: doc("First edit"), tags: [] });
+    const firstEdit = time;
+    time = "2026-12-01T00:00:00.000Z";
+    await notes.update(id, { doc: doc("Second edit"), tags: ["tag"] });
+
+    expect(await Bun.file(join(root, path)).json()).toEqual({
+      id,
+      createdAt,
+      editHistory: [firstEdit, time],
+      doc: doc("Second edit"),
+      tags: ["tag"],
+    });
+    expect(await Bun.file(join(root, "content/notes/2026/12", `${id}.json`)).exists()).toBe(false);
   });
 
   test("page across months by cursor, reading only the months needed", async () => {

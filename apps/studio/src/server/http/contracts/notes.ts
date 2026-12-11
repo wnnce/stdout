@@ -16,7 +16,10 @@ import {
 
 const TAGS = ["Notes"];
 
-export const noteContract = noteSchema.extend({ doc: docContract }).meta({ id: "Note" });
+export const noteContract = noteSchema
+  .omit({ editHistory: true })
+  .extend({ doc: docContract })
+  .meta({ id: "Note" });
 
 const noteSummarySchema = z
   .object({

@@ -4,7 +4,7 @@
 | --- | --- |
 | **状态** | `Stable` |
 | **对应源码** | `apps/studio/src/server/`, `apps/studio/src/client/api/` |
-| **最后更新** | `2026-12-06` |
+| **最后更新** | `2026-12-11` |
 | **相关文档** | [Design 02](../designs/02-studio-server-layering/README.md) · [ADR-0001](../designs/adrs/ADR-0001-studio-api-contracts.md) |
 
 > studio 服务端是一个 Hono 应用，有两个入口：`main.ts` 跑在 Bun 上（SQLite），`worker.ts` 跑在 Cloudflare Workers 上（D1，内容固定走 GitHub），两者都通过 `compose.ts` 组装服务。放到公网时用 GitHub 登录，只允许一个账号（`STUDIO_AUTH=github`）；在受信任的网络里也可以不登录（`STUDIO_AUTH=off`）。它把编辑器里的草稿存在 SQLite，发布时把 `content/` 下的 JSON 文件作为一次 commit 写进内容仓库（GitHub API 或本地目录），图片上传到 S3。除了作者的浏览器，脚本和 agent 也能用 API Key 调用 REST API 和 `/api/mcp` 上的 MCP 服务，能做什么由 key 的访问级别决定。代码分为 domain、platform、services、http 四层。
@@ -126,7 +126,8 @@ sequenceDiagram
 - **第一次编辑已发布的文章**：`saveDraft` 读取当前文件，把它的 sha 记为草稿的 `baseSha`。发布时用这个 sha 检查文件是否在别处被改过。
 - **撤回发布**：删除文件后把草稿的 `baseSha` 设为 null，下次发布会重新创建文件。
 - **恢复旧版本**：把旧版本放进草稿。已有草稿的保留原来的 `baseSha`，没有草稿的用当前文件的 sha。
-- **随记**：没有草稿，每次修改直接是一次 commit。列表按月份从新到旧读取，读满一页就停下。
+- **随记**：没有草稿，每次修改直接是一次 commit。编辑沿用首次创建的时间和文件路径。列表按月份从新到旧读取，读满一页就停下。
+- **修改历史**：文章首发和随记新建时写入空的 `editHistory`。再次发布同一篇文章或编辑随记时，在写入正文的提交中追加一个时间戳，提交仍按原文件的 sha 检查冲突。恢复旧稿再发布时，修改历史从当前已发布文件读取。格式 1 引入了这个字段。草稿、REST 和 MCP 继续使用已有的字段。
 - **标签**：`GET /api/tags` 统计已发布文章和草稿上的标签（有草稿的文章按草稿算，不重复计数），slug 相同的算同一个，拼写取最近编辑的那篇，用得多的排前面。编辑器的标签输入框用它提示已有标签，MCP 的 `get_site` 也用它。随记的标签不计入。
 - **站点设置不存在**（新的空实例）：`GET /api/site` 返回默认值和 `sha: null`，第一次保存时创建 `site.json`。
 - **内容格式**（Design 05 §3.5）：`compose.ts` 把内容存储包在 `FormatGuardedStore` 里，每次写入前先读 `content/format.json`（不存在算 0）。比代码的 `CONTENT_FORMAT` 新：拒绝写入，返回 409 `content_format_too_new`，因为旧代码保存时会丢掉它不认识的字段；比代码旧：先单独提交一次，把格式记成当前值。读取不受影响。
@@ -164,7 +165,7 @@ sequenceDiagram
 
 - **GitHub 的请求量**（Design 04）：
   - 每次读取只发 1 次请求，并且都带上 ETag 做条件请求。内容没变时 GitHub 返回 304（不计入速率限制），直接用缓存的结果；缓存最多保留 500 条，超出时淘汰最久没用的。
-  - 一次预览 1 次请求（列文章），一次发布最多 4 次（其中 1 次是检查 `content/format.json`）。冷启动时，还没进入摘要缓存的文件，每个要多读 1 次。
+  - 一次预览 1 次请求（列文章），首次发布文章最多 4 次（其中 1 次是检查 `content/format.json`），再次发布会读取当前文件的修改历史。冷启动时，还没进入摘要缓存的文件，每个要多读 1 次。
   - 这些数字由 `github-requests.test.ts` 用假的 GitHub 守着，请求变多测试就会失败。
 - **已知限制**：列目录用的是整个仓库的递归文件树，树过大（GitHub 会截断）时会直接报错。
 - **相关设计**：[Design 01 §11 和 §15.4](../designs/01-astro-blog/README.md)、[Design 02](../designs/02-studio-server-layering/README.md)、[Design 04](../designs/04-lighter-github-store/README.md)、[Design 06](../designs/06-api-keys-and-mcp/README.md)

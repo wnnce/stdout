@@ -4,13 +4,14 @@
  * slow on GitHub.
  */
 import { describe, expect, test } from "bun:test";
-import { serialize } from "@blog/content";
+import { CONTENT_FORMAT, FORMAT_FILE, serialize } from "@blog/content";
 import { fakeGitHub } from "./fake-github";
 import { GitHubStore } from "./platform/content/github";
 import { createStudio, doc, SITE } from "./testing";
 
 function setup() {
   const gh = fakeGitHub({
+    [FORMAT_FILE]: serialize({ format: CONTENT_FORMAT }),
     "content/site.json": serialize(SITE),
     "content/posts/post0001.json": serialize({
       id: "post0001",

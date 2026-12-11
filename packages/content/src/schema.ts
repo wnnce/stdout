@@ -94,6 +94,7 @@ export const postSchema = z.object({
   tags: z.array(tag).max(MAX_TAGS).default([]),
   publishedAt: isoDate,
   updatedAt: isoDate,
+  editHistory: z.array(isoDate).optional(),
   pinned: z.boolean().default(false),
   cover: httpUrl.nullable().default(null),
   comments: z.boolean().default(true),
@@ -106,6 +107,7 @@ export type PostInput = z.input<typeof postSchema>;
 export const noteSchema = z.object({
   id,
   createdAt: isoDate,
+  editHistory: z.array(isoDate).default([]),
   tags: z.array(tag).max(MAX_TAGS).default([]),
   doc,
 });
