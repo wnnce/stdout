@@ -6,7 +6,9 @@
  */
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
+import { dayKey } from "@blog/content";
 import { loadContent } from "@blog/content/load";
+import { LOCALES, translator } from "../../apps/site/src/i18n/messages";
 import { NOTES_PER_PAGE } from "../../apps/site/src/lib/paging";
 import { ROOT } from "../source";
 
@@ -110,6 +112,58 @@ describe("built site", () => {
         ids.push(...onPage.map((match) => match[1] ?? ""));
       }
       expect(ids.sort()).toEqual(notes.map((note) => note.id).sort());
+    }
+  });
+
+  test("home and notes show only their own creations and edits in both locales", async () => {
+    const { site, posts, notes } = await loadContent(EXAMPLES);
+    const dates = {
+      post: posts.map((post) => dayKey(post.publishedAt, site.timezone)),
+      note: notes.map((note) => dayKey(note.createdAt, site.timezone)),
+    };
+    const activity = [
+      { date: "2026-11-15", kind: "note", created: 1, edited: 0, level: 1 },
+      { date: "2026-11-20", kind: "post", created: 1, edited: 0, level: 1 },
+      { date: "2026-12-07", kind: "post", created: 0, edited: 1, level: 1 },
+      { date: "2026-12-08", kind: "note", created: 0, edited: 2, level: 2 },
+    ];
+
+    for (const locale of LOCALES) {
+      const prefix = locale === "en" ? "en/" : "";
+      const t = translator(locale);
+      for (const kind of ["post", "note"] as const) {
+        const file = kind === "post" ? "index.html" : "notes/index.html";
+        const html = await text(prefix + file);
+        const figure = /<figure[^>]*class="heatmap"[^>]*>[\s\S]*?<\/figure>/.exec(html)?.[0] ?? "";
+        expect(figure).toContain(`aria-label="${t(`heatmap.${kind}.label`)}"`);
+        const cells = [...figure.matchAll(/<span[^>]* data-date="([\d-]+)"[^>]*>/g)];
+        expect(cells.length).toBeGreaterThanOrEqual(365);
+        const first = cells[0]?.[1] ?? "";
+        const last = cells.at(-1)?.[1] ?? "";
+        const inWindow = (date: string) => date >= first && date <= last;
+
+        // The examples eventually fall outside the build's rolling window.
+        const visible = activity.filter((item) => inWindow(item.date));
+        for (const item of visible) {
+          const cell = cells.find((match) => match[1] === item.date)?.[0] ?? "";
+          const created = kind === item.kind ? item.created : 0;
+          const edited = kind === item.kind ? item.edited : 0;
+          expect(cell).toContain(
+            `title="${t(`heatmap.${kind}.day`, { date: item.date, created, edited })}"`,
+          );
+          expect(cell).toContain(`data-level="${kind === item.kind ? item.level : 0}"`);
+        }
+        const created = dates[kind].filter(inWindow).length;
+        const edited = visible
+          .filter((item) => item.kind === kind)
+          .reduce((total, item) => total + item.edited, 0);
+        expect(figure).toContain(t(`heatmap.${kind}.total`, { created, edited }));
+      }
+
+      const calendar = await text(prefix + "notes/2026-12/index.html");
+      expect(calendar).toContain('href="#day-2026-12-01"');
+      expect(calendar).toContain('id="day-2026-12-01"');
+      expect(calendar).not.toContain('day-2026-12-08"');
     }
   });
 

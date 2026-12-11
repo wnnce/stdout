@@ -39,7 +39,6 @@ export const en: Messages = {
   home: {
     pinned: "Pinned",
     empty: "No posts yet.",
-    activity: "Last year: {posts} posts, {notes} notes",
   },
   post: {
     readingTime: "{minutes} min read",
@@ -85,8 +84,16 @@ export const en: Messages = {
     pageTitle: "Notes · page {page}",
   },
   heatmap: {
-    label: "Writing activity",
-    day: "{date}: {posts} posts, {notes} notes",
+    post: {
+      label: "Post activity",
+      day: "{date} · Posts published: {created}, edits: {edited}",
+      total: "Past 53 weeks · Posts published: {created}, edits: {edited}",
+    },
+    note: {
+      label: "Note activity",
+      day: "{date} · Notes added: {created}, edits: {edited}",
+      total: "Past 53 weeks · Notes added: {created}, edits: {edited}",
+    },
     less: "Less",
     more: "More",
   },

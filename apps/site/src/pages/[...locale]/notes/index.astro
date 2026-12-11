@@ -12,12 +12,12 @@ export const getStaticPaths = (() => eachLocale()) satisfies GetStaticPaths;
 
 const { locale } = Astro.props;
 const t = translator(locale);
-const { notes } = await getContent();
+const { site, notes } = await getContent();
 ---
 
 <Base locale={locale} title={t("notes.title")}>
   <h1 class="section-title">{t("notes.title")}</h1>
-  <Heatmap locale={locale} />
+  <Heatmap locale={locale} kind="note" items={notes} timeZone={site.timezone} />
   <NotesTimeline
     locale={locale}
     notes={pageItems(notes, 1, NOTES_PER_PAGE)}

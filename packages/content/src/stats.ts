@@ -1,32 +1,36 @@
 import { dayKey } from "./model";
 
-export interface DayActivity {
-  posts: number;
-  notes: number;
+interface DayActivity {
+  created: number;
+  edited: number;
 }
 
-export interface Dated {
-  kind: "post" | "note";
-  date: string;
+export interface Activity {
+  readonly createdAt: string;
+  readonly editHistory: readonly string[];
 }
 
-/** Posts and notes per day in the site's time zone. */
-export function activityByDay(items: readonly Dated[], timeZone: string): Map<string, DayActivity> {
+/** Creation and edit counts for one type of content in the site's time zone. */
+export function activityByDay(
+  items: readonly Activity[],
+  timeZone: string,
+): Map<string, DayActivity> {
   const days = new Map<string, DayActivity>();
-  for (const item of items) {
-    const key = dayKey(item.date, timeZone);
-    const day = days.get(key) ?? { posts: 0, notes: 0 };
-    if (item.kind === "post") day.posts += 1;
-    else day.notes += 1;
+  const count = (date: string, operation: keyof DayActivity) => {
+    const key = dayKey(date, timeZone);
+    const day = days.get(key) ?? { created: 0, edited: 0 };
+    day[operation] += 1;
     days.set(key, day);
+  };
+  for (const item of items) {
+    count(item.createdAt, "created");
+    for (const edit of item.editHistory) count(edit, "edited");
   }
   return days;
 }
 
-export interface HeatmapDay {
+export interface HeatmapDay extends DayActivity {
   date: string;
-  posts: number;
-  notes: number;
   /** 0 (nothing) to 4 (busiest). */
   level: number;
 }
@@ -36,7 +40,7 @@ export interface Heatmap {
   weeks: (HeatmapDay | null)[][];
   /** Index of the first week of each month, for the labels above the grid. */
   months: { week: number; month: string }[];
-  total: { posts: number; notes: number };
+  total: DayActivity;
 }
 
 function addDays(key: string, days: number): string {
@@ -63,7 +67,7 @@ export function heatmap(activity: Map<string, DayActivity>, end: string, weekCou
   const start = addDays(end, -weekday(end) - (weekCount - 1) * 7);
   const weeks: (HeatmapDay | null)[][] = [];
   const months: { week: number; month: string }[] = [];
-  const total = { posts: 0, notes: 0 };
+  const total = { created: 0, edited: 0 };
   for (let w = 0; w < weekCount; w++) {
     const week: (HeatmapDay | null)[] = [];
     for (let d = 0; d < 7; d++) {
@@ -72,10 +76,10 @@ export function heatmap(activity: Map<string, DayActivity>, end: string, weekCou
         week.push(null);
         continue;
       }
-      const day = activity.get(date) ?? { posts: 0, notes: 0 };
-      total.posts += day.posts;
-      total.notes += day.notes;
-      week.push({ date, ...day, level: level(day.posts + day.notes) });
+      const day = activity.get(date) ?? { created: 0, edited: 0 };
+      total.created += day.created;
+      total.edited += day.edited;
+      week.push({ date, ...day, level: level(day.created + day.edited) });
       if (date.endsWith("-01") || (w === 0 && d === 0)) {
         const month = date.slice(0, 7);
         if (months.at(-1)?.month !== month) months.push({ week: w, month });
