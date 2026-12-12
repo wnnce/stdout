@@ -2,9 +2,23 @@
  * Posts: drafts live in the draft table, published posts are `content/posts/<id>.json`.
  * Publishing validates the draft against the published schema and commits it in one commit.
  */
-import { normalizeTags, newId, type Post, postFile, postSchema, tagSlug } from "@blog/content";
+import {
+  normalizeTags,
+  newId,
+  type Post,
+  postEditHistory,
+  postFile,
+  postSchema,
+  tagSlug,
+} from "@blog/content";
 import type { Clock } from "../domain/clock";
-import { describeIssues, ErrorCode, NotFoundError, ValidationError } from "../domain/errors";
+import {
+  ContentConflictError,
+  describeIssues,
+  ErrorCode,
+  NotFoundError,
+  ValidationError,
+} from "../domain/errors";
 import { emptyPostDraft, type PostDraft, postDraftSchema, type PostStatus } from "../domain/post";
 import { jsonChange } from "../platform/content/files";
 import type { Revision } from "../domain/publishing";
@@ -87,7 +101,7 @@ export interface PostServiceDeps {
 const draftKey = (id: string) => `post:${id}`;
 
 function toDraft(post: Post): PostDraft {
-  const { updatedAt: _updated, ...rest } = post;
+  const { updatedAt: _updated, editHistory: _history, ...rest } = post;
   return rest;
 }
 
@@ -219,9 +233,15 @@ export class PostService {
       }
     }
     const path = postFile(id);
+    let editHistory: readonly string[] = [];
+    if (record.baseSha !== null) {
+      const current = await this.deps.store.read(path);
+      if (current?.sha !== record.baseSha) throw new ContentConflictError([path]);
+      editHistory = [...postEditHistory(postSchema.parse(JSON.parse(current.content))), now];
+    }
     const commit = await this.deps.store.commit(
       `content: ${message?.trim() || `publish ${post.slug}`}`,
-      jsonChange(path, post),
+      jsonChange(path, { ...post, editHistory }),
       record.baseSha,
     );
     await this.deps.drafts.delete(draftKey(id));

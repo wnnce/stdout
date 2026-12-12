@@ -37,6 +37,7 @@ describe("post drafts and publishing", () => {
       {
         ...created.post,
         title: "你好",
+        publishedAt: "2026-01-01T00:00:00Z",
         slug: "hello",
         tags: ["Go", "go", " Rust "],
         doc: doc("正文"),
@@ -48,7 +49,9 @@ describe("post drafts and publishing", () => {
     await posts.publish(id);
     const published = JSON.parse(await file(`content/posts/${id}.json`).text());
     expect(published).toMatchObject({ slug: "hello", title: "你好", tags: ["Go", "Rust"] });
-    expect(published.publishedAt).toBeString();
+    expect(published.publishedAt).toBe("2026-01-01T00:00:00Z");
+    expect(published.updatedAt).not.toBe(published.publishedAt);
+    expect(published.editHistory).toEqual([]);
     expect((await posts.get(id)).status).toBe("published");
 
     const again = await posts.get(id);
@@ -58,6 +61,7 @@ describe("post drafts and publishing", () => {
     const second = JSON.parse(await file(`content/posts/${id}.json`).text());
     expect(second.title).toBe("你好 2");
     expect(second.publishedAt).toBe(published.publishedAt);
+    expect(second.editHistory).toEqual([second.updatedAt]);
 
     const revisions = await posts.revisions(id);
     expect(revisions.map((r) => r.message)).toEqual(["content: retitle", "content: publish hello"]);
@@ -65,6 +69,22 @@ describe("post drafts and publishing", () => {
     const restored = await posts.get(id);
     expect(restored.status).toBe("changed");
     expect(restored.post.title).toBe("你好");
+    expect(restored.post).not.toHaveProperty("editHistory");
+
+    await posts.publish(id);
+    const third = await file(`content/posts/${id}.json`).json();
+    expect(third.title).toBe("你好");
+    expect(third.editHistory).toEqual([second.updatedAt, third.updatedAt]);
+  });
+
+  test("the first edit of a legacy post carries forward its inferred modification", async () => {
+    const path = "content/posts/legacy01.json";
+    const lastEdit = "2026-02-01T00:00:00Z";
+    const { posts } = await setup({ [path]: post("legacy01", "old", "Old", lastEdit) });
+    await posts.update("legacy01", { title: "Updated" }, null);
+    await posts.publish("legacy01");
+    const published = await file(path).json();
+    expect(published.editHistory).toEqual([lastEdit, published.updatedAt]);
   });
 
   test("a stale draft save and a file changed elsewhere are conflicts", async () => {
@@ -82,8 +102,10 @@ describe("post drafts and publishing", () => {
     // Someone edits the published file directly.
     const path = join(root, `content/posts/${id}.json`);
     const edited = JSON.parse(await Bun.file(path).text());
-    await Bun.write(path, JSON.stringify({ ...edited, title: "theirs" }));
+    const external = { ...edited, title: "theirs" };
+    await Bun.write(path, JSON.stringify(external));
     await expect(posts.publish(id)).rejects.toBeInstanceOf(ContentConflictError);
+    expect(await Bun.file(path).json()).toEqual(external);
   });
 
   test("publishing checks the title, the slug and the encryption group", async () => {
@@ -114,12 +136,14 @@ describe("post drafts and publishing", () => {
     const { post: draft, draftUpdatedAt } = await posts.get(id);
     await posts.saveDraft(id, { ...draft, title: "T", slug: "t" }, draftUpdatedAt);
     await posts.publish(id);
+    await posts.update(id, { title: "T2" }, null);
+    await posts.publish(id);
     await posts.unpublish(id);
     expect(await file(`content/posts/${id}.json`).exists()).toBe(false);
     expect((await posts.get(id)).status).toBe("draft");
     // The draft is based on nothing again: publishing creates the file anew.
     await posts.publish(id);
-    expect(await file(`content/posts/${id}.json`).exists()).toBe(true);
+    expect(await file(`content/posts/${id}.json`).json()).toMatchObject({ editHistory: [] });
     await posts.remove(id);
     await expect(posts.get(id)).rejects.toMatchObject({ code: ErrorCode.POST_NOT_FOUND });
   });

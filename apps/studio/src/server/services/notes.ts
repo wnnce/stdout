@@ -84,6 +84,7 @@ export class NoteService {
     const note = this.parse({
       id: newId(),
       createdAt: this.deps.now().toISOString(),
+      editHistory: [],
       tags: normalizeTags([...input.tags]),
       doc: input.doc,
     });
@@ -95,7 +96,12 @@ export class NoteService {
   async update(id: string, input: NoteInput): Promise<void> {
     await this.deps.references.assertPublished(input.doc);
     const { path, sha, note } = await this.find(id);
-    const next = this.parse({ ...note, doc: input.doc, tags: normalizeTags([...input.tags]) });
+    const next = this.parse({
+      ...note,
+      doc: input.doc,
+      tags: normalizeTags([...input.tags]),
+      editHistory: [...note.editHistory, this.deps.now().toISOString()],
+    });
     await this.deps.store.commit("content: edit note", jsonChange(path, next), sha);
   }
 

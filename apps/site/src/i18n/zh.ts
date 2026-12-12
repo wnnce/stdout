@@ -37,7 +37,6 @@ export const zh = {
   home: {
     pinned: "置顶",
     empty: "还没有文章。",
-    activity: "过去一年：{posts} 篇文章，{notes} 条随记",
   },
   post: {
     readingTime: "{minutes} 分钟读完",
@@ -83,8 +82,16 @@ export const zh = {
     pageTitle: "随记 · 第 {page} 页",
   },
   heatmap: {
-    label: "写作热力图",
-    day: "{date}：{posts} 篇文章，{notes} 条随记",
+    post: {
+      label: "文章热力图",
+      day: "{date} · 新发 {created} 篇文章，修改 {edited} 次",
+      total: "近 53 周 · 新发 {created} 篇文章，修改 {edited} 次",
+    },
+    note: {
+      label: "随记热力图",
+      day: "{date} · 新增 {created} 条随记，修改 {edited} 次",
+      total: "近 53 周 · 新增 {created} 条随记，修改 {edited} 次",
+    },
     less: "少",
     more: "多",
   },

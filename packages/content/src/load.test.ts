@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { CONTENT_FORMAT, FORMAT_FILE, noteFile, postEditHistory } from "./index";
 import { ContentError, loadContent } from "./load";
 import { serialize } from "./paths";
 
@@ -55,6 +56,59 @@ describe("loadContent", () => {
     expect(content.links).toEqual([]);
     expect(content.about).toBeNull();
     expect(content.posts[0]?.comments).toBe(true);
+  });
+
+  test("legacy files load with only the modification that can be inferred", async () => {
+    const publishedAt = "2026-12-01T10:00:00+08:00";
+    const updatedAt = "2026-12-01T03:00:00Z";
+    const dir = await repo({
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", publishedAt, { updatedAt }),
+      "content/posts/bbbbbbbb.json": post("bbbbbbbb", "b", publishedAt, {
+        updatedAt: "2026-12-01T02:00:00Z",
+      }),
+      [noteFile("cccccccc", publishedAt, "UTC")]: { id: "cccccccc", createdAt: publishedAt, doc },
+    });
+    const { posts, notes } = await loadContent(dir);
+    expect(posts.map(postEditHistory)).toEqual([[updatedAt], []]);
+    expect(notes[0]?.editHistory).toEqual([]);
+  });
+
+  test("explicit modification histories take precedence and require the new format to read", async () => {
+    const publishedAt = "2026-12-01T10:00:00Z";
+    const updatedAt = "2026-12-02T10:00:00Z";
+    const dir = await repo({
+      [FORMAT_FILE]: { format: CONTENT_FORMAT },
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", publishedAt, {
+        updatedAt,
+        editHistory: [],
+      }),
+      [noteFile("cccccccc", publishedAt, "UTC")]: {
+        id: "cccccccc",
+        createdAt: publishedAt,
+        editHistory: [updatedAt],
+        doc,
+      },
+    });
+    const { posts, notes } = await loadContent(dir);
+    expect(posts.map(postEditHistory)).toEqual([[]]);
+    expect(notes[0]?.editHistory).toEqual([updatedAt]);
+    await expect(loadContent(dir, 0)).rejects.toThrow("content format 1 is newer");
+  });
+
+  test("rejects invalid modification timestamps in posts and notes", async () => {
+    const date = "2026-12-01T10:00:00Z";
+    const notePath = noteFile("cccccccc", date, "UTC");
+    const dir = await repo({
+      [FORMAT_FILE]: { format: CONTENT_FORMAT },
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", date, { editHistory: ["2026-12-02"] }),
+      [notePath]: { id: "cccccccc", createdAt: date, editHistory: ["bad"], doc },
+    });
+    const error = await loadContent(dir).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ContentError);
+    expect((error as ContentError).problems).toEqual([
+      expect.stringContaining("content/posts/aaaaaaaa.json: editHistory.0"),
+      expect.stringContaining(`${notePath}: editHistory.0`),
+    ]);
   });
 
   test("reports every problem with its file", async () => {

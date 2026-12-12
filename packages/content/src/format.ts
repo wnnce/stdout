@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 
-export const CONTENT_FORMAT = 0;
+export const CONTENT_FORMAT = 1;
 
 export const formatSchema = z.object({ format: z.number().int().nonnegative() });
 

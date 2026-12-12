@@ -21,8 +21,8 @@ describe("routing", () => {
 
   test("translate with placeholders", () => {
     expect(translator("zh")("post.readingTime", { minutes: 3 })).toBe("3 分钟读完");
-    expect(translator("en")("home.activity", { posts: 1, notes: 2 })).toBe(
-      "Last year: 1 posts, 2 notes",
+    expect(translator("en")("heatmap.note.total", { created: 1, edited: 2 })).toBe(
+      "Past 53 weeks · Notes added: 1, edits: 2",
     );
   });
 });

@@ -4,7 +4,7 @@
 | --- | --- |
 | **状态** | `Implemented`（P0–P3 已实现，待作者验收） |
 | **范围** | `astro-blog/` 整个仓库 |
-| **最后更新** | `2026-12-06` |
+| **最后更新** | `2026-12-11` |
 
 > 本文替代 `next-fiber-blog/blog/` 里的 Next.js 方案（那份设计见其 `docs/designs/01-blog-v1`）。评审通过后按 §13 的分期实现；实现中与本文不一致的地方，在文末“实现备注”里记录。
 
@@ -524,3 +524,7 @@ bun run check        # 以上全部，再加构建产物检查；CI 跑的就是
 ### 15.17 代码高亮跟随亮暗主题（2026-12-08）
 
 - **调整了 §15.11 的"代码块固定暗色配色"**：保留 `speed-highlight` 引擎，在 `@blog/styles/code.css` 中为 `--code-*` 拆分亮暗两套色板——亮色使用 GitHub Light，暗色沿用原有的 `atom-dark`，并将 `.shj-syn-func` 独立为 `--code-func`。通过 `:root` / `.dark` 与 `[data-theme="github-light"]` / `[data-theme="one-dark-pro"]` 同时覆盖阅读端、studio 编辑器与 studio 预览框。
+
+### 15.18 活动热力图（2026-12-11）
+
+§13 的 P3 把两类活动合在一张图。现在首页和随记首页各有一张图，分别展示创建和修改次数。统计口径见[阅读端架构](../../architecture/site.md#313-活动热力图)。

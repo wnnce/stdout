@@ -201,6 +201,22 @@ describe("studio API", () => {
     expect(await crashed.json()).toMatchObject({ error: ErrorCode.INTERNAL_ERROR });
   });
 
+  test("note creation and details return only the public fields", async () => {
+    const { call } = await setup();
+    const input = { doc: doc("A note"), tags: ["tag"] };
+    const created = await call("/api/notes", { method: "POST", body: json(input) });
+    expect(created.status).toBe(201);
+    const response = (await created.json()) as { id: string };
+    const expected = { ...input, id: expect.any(String), createdAt: expect.any(String) };
+    expect(response).toEqual(expected);
+
+    const path = `/api/notes/${response.id}`;
+    expect((await call(path, { method: "PUT", body: json(input) })).status).toBe(204);
+    const detail = await call(path);
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toEqual(expected);
+  });
+
   test("references: search, resolve, backlinks, and refusing unpublished ones", async () => {
     const { call, studio } = await setup();
     const { id } = (await (await call("/api/posts", { method: "POST" })).json()) as { id: string };

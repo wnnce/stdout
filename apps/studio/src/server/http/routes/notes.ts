@@ -18,11 +18,15 @@ export function createNoteRouter({ notes }: NoteRouteDeps): OpenAPIHono {
 
   router.openapi(listNotesRoute, async (c) => c.json(await notes.list(c.req.valid("query")), 200));
 
-  router.openapi(createNoteRoute, async (c) =>
-    c.json(await notes.create(c.req.valid("json")), 201),
-  );
+  router.openapi(createNoteRoute, async (c) => {
+    const { editHistory: _history, ...note } = await notes.create(c.req.valid("json"));
+    return c.json(note, 201);
+  });
 
-  router.openapi(getNoteRoute, async (c) => c.json(await notes.get(c.req.valid("param").id), 200));
+  router.openapi(getNoteRoute, async (c) => {
+    const { editHistory: _history, ...note } = await notes.get(c.req.valid("param").id);
+    return c.json(note, 200);
+  });
 
   router.openapi(updateNoteRoute, async (c) => {
     await notes.update(c.req.valid("param").id, c.req.valid("json"));

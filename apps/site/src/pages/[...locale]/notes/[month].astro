@@ -1,5 +1,5 @@
 ---
-import { activityByDay, dayKey, groupBy, monthGrid, monthKey } from "@blog/content";
+import { dayKey, groupBy, monthGrid, monthKey } from "@blog/content";
 import type { GetStaticPaths } from "astro";
 import NoteItem from "../../../components/NoteItem.astro";
 import { type Locale, LOCALES, translator } from "../../../i18n/messages";
@@ -29,16 +29,10 @@ interface Props {
 
 const { locale, month, newer, older } = Astro.props;
 const t = translator(locale);
-const { site, notes, posts } = await getContent();
+const { site, notes } = await getContent();
 const inMonth = notes.filter((note) => monthKey(note.createdAt, site.timezone) === month);
-const activity = activityByDay(
-  [
-    ...posts.map((p) => ({ kind: "post" as const, date: p.publishedAt })),
-    ...notes.map((n) => ({ kind: "note" as const, date: n.createdAt })),
-  ],
-  site.timezone,
-);
 const days = groupBy(inMonth, (note) => dayKey(note.createdAt, site.timezone));
+const dayCounts = new Map(days.map((day) => [day.key, day.items.length]));
 const title = formatDate(`${month}-15T00:00:00Z`, locale, "UTC", "month");
 const weekdays = t("notes.weekdays").split(",");
 ---
@@ -80,8 +74,7 @@ const weekdays = t("notes.weekdays").split(",");
       {monthGrid(month).map((week) => (
         <tr>
           {week.map((day) => {
-            const count = activity.get(day.date);
-            const notesCount = day.inMonth ? (count?.notes ?? 0) : 0;
+            const notesCount = dayCounts.get(day.date) ?? 0;
             return (
               <td
                 class="h-16 border border-border-subtle p-1 align-top"
