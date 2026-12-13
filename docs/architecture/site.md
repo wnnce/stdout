@@ -29,7 +29,7 @@
 | `src/pages/` 其他 | `404`、`rss.xml`、`robots.txt`、`og/*.png`（OG 图）、`giscus/[theme].css`（按主题生成的评论区样式） |
 | `src/layouts/`, `src/components/` | Astro 组件；`Base.astro` 负责 `<head>`、主题和全站脚本 |
 | `src/lib/` | 构建时代码：`env`（环境变量）、`content`（内容和主题缓存）、`render`（按语言渲染并缓存，解析文章引用）、`refs`（反向链接）、`redirects`（旧链接的 `_redirects`）、`encrypt`、`toc`、`seo`、`og`、`format` |
-| `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`menu`、`panel`（顶栏下展开的面板：手机菜单和手机目录共用）、`scroll`、`post-preview`（窄屏桌面端文章列表简介气泡）、`heatmap`、`notices`、`giscus`、`share`（分享按钮）、`stale`（过时提醒）；`contracts.ts` 放构建时和浏览器共用的类型 |
+| `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`menu`、`panel`（顶栏下展开的面板：手机菜单和手机目录共用）、`scroll`、`post-preview`（窄屏桌面端文章列表简介气泡）、`heatmap`、`notices`、`giscus`、`stale`（过时提醒）；`contracts.ts` 放构建时和浏览器共用的类型 |
 | `src/i18n/` | 文案（`zh.ts` 为准，`en.ts` 必须对齐）和路由工具 |
 
 ## 2. 核心概念与状态
@@ -137,7 +137,7 @@ OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。�
   - 设置了 `SITE_ANALYTICS_TOKEN` 时，`Base.astro` 在每页加载 Cloudflare Web Analytics 的脚本；没设就不加载。
 - 部署在内容仓库的 Actions 里运行，先用同一份内容跑 `test:dist`，通过后才部署，见[部署 action](deploy.md)。本仓库的 CI 只做检查。
 
-### 3.7 文章地址、系列和阅读辅助
+### 3.7 文章地址、系列和过时提醒
 
 只有文章有这些，随记没有。
 
@@ -151,7 +151,6 @@ OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。�
   - 文章页标题下方是系列框（`SeriesBox.astro`）：系列名、第几篇、共几篇，展开后是全部篇目。
   - `/series` 列出全部系列，`/series/<slug>` 按顺序列出一个系列的文章。
 - **过时提醒**：文章的 `staleNotice` 默认开启。页面只在发布时构建，所以提示在构建时生成、默认隐藏，由 `scripts/stale.ts` 在读者的浏览器里比较 `updatedAt` 和当前时间，超过 `STALE_AFTER_DAYS`（365 天）才显示。
-- **分享**：文末的分享按钮（`SharePanel.astro`、`scripts/share.ts`）。触屏设备上支持系统分享就直接调起；其他情况展开面板：复制链接、X、微博（都只是分享链接，不加载第三方脚本），以及微信二维码。二维码在构建时用 `uqr` 生成 SVG，不管什么主题都是白底黑块，否则手机扫不出来。
 
 ### 3.8 分类和私密分类（Design 07）
 

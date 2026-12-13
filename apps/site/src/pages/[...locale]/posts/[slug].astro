@@ -6,7 +6,6 @@ import Backlinks from "../../../components/Backlinks.astro";
 import Giscus from "../../../components/Giscus.astro";
 import PostMeta from "../../../components/PostMeta.astro";
 import SeriesBox from "../../../components/SeriesBox.astro";
-import SharePanel from "../../../components/SharePanel.astro";
 import StaleNotice from "../../../components/StaleNotice.astro";
 import Toc from "../../../components/Toc.astro";
 import Unlock from "../../../components/Unlock.astro";
@@ -62,7 +61,6 @@ const description = locked
   ? group?.hint || site.description
   : post.summary || excerpt(rendered.text, 160);
 const comments = Boolean(site.giscus) && post.comments && !locked;
-const url = absolute(localePath(locale, `/posts/${post.slug}`));
 ---
 
 <Base
@@ -108,7 +106,6 @@ const url = absolute(localePath(locale, `/posts/${post.slug}`));
       ) : (
         <div class="content" set:html={rendered.html} />
       )}
-      <SharePanel locale={locale} title={post.title} url={url} />
     </article>
   </div>
 

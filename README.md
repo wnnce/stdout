@@ -22,7 +22,7 @@ The code lives here as an open-source release; your content lives in your own (p
 - Categories: a tree of up to five levels; a category can be private, which keeps its posts (and everything under it) off the site while they stay in the content repository
 - Series: related posts in publishing order, with a part-of box on each post and a page per series
 - Renamed posts keep working: old slugs redirect (301) to the new address
-- A notice on posts not updated for over a year (per post, on by default), and a share button (system share sheet on phones; copy link, X, Weibo and a WeChat QR code elsewhere)
+- A notice on posts not updated for over a year (per post, on by default)
 - Notes timeline, monthly calendar view, and yearly activity heatmap
 - Password-protected posts encrypted at build time with AES-GCM + PBKDF2 and decrypted in the browser (passphrases stay in secrets, never in git)
 - Build-time OG image generation, RSS feed, and Sitemap

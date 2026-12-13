@@ -200,7 +200,7 @@ describe("reading site", () => {
     ).toContain("BlogPosting");
   });
 
-  test("post page: its series, the stale notice hidden while fresh, the share panel", async () => {
+  test("post page: its series, and the stale notice hidden while fresh", async () => {
     await page.navigate(`${site.url}/posts/hello-world`);
     expect(
       await page.evaluate(
@@ -209,25 +209,6 @@ describe("reading site", () => {
     ).toBe(await page.evaluate("document.querySelector('h1').textContent.replace('#', '').trim()"));
     // Updated days ago: the notice stays hidden (`isStale` has its own unit test).
     expect(await page.evaluate("document.querySelector('[data-stale-notice]').hidden")).toBe(true);
-
-    expect(await page.evaluate("document.querySelector('[data-share-panel]').hidden")).toBe(true);
-    await page.evaluate("document.querySelector('[data-share-toggle]').click()");
-    expect(
-      await page.evaluate(
-        "[document.querySelector('[data-share-panel]').hidden, document.querySelector('[data-share-toggle]').getAttribute('aria-expanded')]",
-      ),
-    ).toEqual([false, "true"]);
-    expect(
-      await page.evaluate(
-        "document.querySelector('[data-share-panel] a[href^=\"https://x.com/\"]').href",
-      ),
-    ).toContain(encodeURIComponent("https://blog.example.com/posts/hello-world"));
-    await page.evaluate("document.querySelector('[data-share-wechat]').click()");
-    expect(
-      await page.evaluate(
-        "!document.querySelector('[data-share-qr]').hidden && !!document.querySelector('[data-share-qr] svg')",
-      ),
-    ).toBe(true);
   });
 
   test("search finds Chinese words inside sentences, not locked posts", async () => {

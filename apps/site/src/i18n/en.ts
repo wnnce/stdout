@@ -56,15 +56,6 @@ export const en: Messages = {
     stale:
       "This post was last updated on {date}, more than a year ago; some of it may be out of date.",
   },
-  share: {
-    label: "Share",
-    copy: "Copy link",
-    copied: "Copied",
-    x: "X",
-    weibo: "Weibo",
-    wechat: "WeChat",
-    wechatHint: "Scan with WeChat to share",
-  },
   encrypted: {
     badge: "Locked",
     title: "This post is encrypted",

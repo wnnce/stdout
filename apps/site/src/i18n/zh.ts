@@ -53,15 +53,6 @@ export const zh = {
     backlinks: "引用了本文的文章",
     stale: "这篇文章最后更新于 {date}，已经超过一年，其中的内容可能已经过时。",
   },
-  share: {
-    label: "分享",
-    copy: "复制链接",
-    copied: "已复制",
-    x: "X",
-    weibo: "微博",
-    wechat: "微信",
-    wechatHint: "用微信扫一扫，分享给朋友",
-  },
   encrypted: {
     badge: "加密",
     title: "这篇文章已加密",
