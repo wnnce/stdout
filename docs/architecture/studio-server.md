@@ -4,7 +4,7 @@
 | --- | --- |
 | **状态** | `Stable` |
 | **对应源码** | `apps/studio/src/server/`, `apps/studio/src/client/api/` |
-| **最后更新** | `2026-12-11` |
+| **最后更新** | `2026-12-13` |
 | **相关文档** | [Design 02](../designs/02-studio-server-layering/README.md) · [ADR-0001](../designs/adrs/ADR-0001-studio-api-contracts.md) |
 
 > studio 服务端是一个 Hono 应用，有两个入口：`main.ts` 跑在 Bun 上（SQLite），`worker.ts` 跑在 Cloudflare Workers 上（D1，内容固定走 GitHub），两者都通过 `compose.ts` 组装服务。放到公网时用 GitHub 登录，只允许一个账号（`STUDIO_AUTH=github`）；在受信任的网络里也可以不登录（`STUDIO_AUTH=off`）。它把编辑器里的草稿存在 SQLite，发布时把 `content/` 下的 JSON 文件作为一次 commit 写进内容仓库（GitHub API 或本地目录），图片上传到 S3。除了作者的浏览器，脚本和 agent 也能用 API Key 调用 REST API 和 `/api/mcp` 上的 MCP 服务，能做什么由 key 的访问级别决定。代码分为 domain、platform、services、http 四层。
@@ -109,7 +109,7 @@ sequenceDiagram
   | --- | --- |
   | `read` | 所有读取，加上预览渲染和 `openapi.json` |
   | `write` | 新建文章、保存 / 修改 / 丢弃草稿、恢复旧版本到草稿、关于页草稿、上传图片 |
-  | `publish` | 一切直接提交到 git 的：发布、撤回、删除文章，随记，关于页发布，站点设置、友链、公告 |
+  | `publish` | 一切直接提交到 git 的：发布、撤回、删除文章，随记，关于页发布，站点设置、友链、公告、系列 |
   | `owner` | API Key 的管理，退出所有设备 |
 
 - **声明在契约里**：每个契约用 `defineRoute(access, …)` 定义，级别以 `x-access` 写进 OpenAPI 文档，同时挂上检查；非公开的接口自动带上 401 和 403 响应。测试保证没有漏声明的契约。
@@ -119,6 +119,7 @@ sequenceDiagram
 
 - `POST /api/mcp`，至少要 `read`。官方 SDK 的 Web 标准 Streamable HTTP 传输，无状态、直接返回 JSON：每个请求新建一个 `McpServer`，只注册调用者够级别的工具，所以 Bun 和 Workers 上一样跑，不需要 Durable Objects。`GET`、`DELETE` 返回 405。SDK 默认的 ajv 校验器在 Workers 上不能用，换成了 `CfWorkerJsonSchemaValidator`。
 - 工具定义在 `http/mcp/tools.ts`，每个调用 `AgentService` 的一个方法。正文用 Markdown 读写，由 `@blog/document/markdown` 和文档互转：读出时列出 Markdown 表达不了的样式，改写正文会丢掉它们。
+- 文章引用在 Markdown 里写成 `[[id]]`，读出和写回都是同一个引用；`get_post` 在头部列出被引用文章的标题。引用只认 id，不会变成指向 `/posts/<slug>` 的普通链接。
 - 工具的失败（`AppError`）以 `code: message` 返回给 agent；其他异常记日志，只告诉 agent"服务器出错了"。
 
 ### 3.2 关键分支
@@ -129,6 +130,8 @@ sequenceDiagram
 - **随记**：没有草稿，每次修改直接是一次 commit。编辑沿用首次创建的时间和文件路径。列表按月份从新到旧读取，读满一页就停下。
 - **修改历史**：文章首发和随记新建时写入空的 `editHistory`。再次发布同一篇文章或编辑随记时，在写入正文的提交中追加一个时间戳，提交仍按原文件的 sha 检查冲突。恢复旧稿再发布时，修改历史从当前已发布文件读取。格式 1 引入了这个字段。草稿、REST 和 MCP 继续使用已有的字段。
 - **标签**：`GET /api/tags` 统计已发布文章和草稿上的标签（有草稿的文章按草稿算，不重复计数），slug 相同的算同一个，拼写取最近编辑的那篇，用得多的排前面。编辑器的标签输入框用它提示已有标签，MCP 的 `get_site` 也用它。随记的标签不计入。
+- **改名**：发布时如果线上版本的 slug 和这次不同，旧 slug 进入文件的 `aliases`（改回某个旧名时把它从里面去掉），阅读端为它们生成 301。`aliases` 不在草稿里，由发布维护：`GET /api/posts/{id}` 单独返回它，编辑器只读显示。新 slug 不能是别的文章的 slug 或旧 slug。撤回发布会删掉文件，旧链接随之失效。
+- **系列**：`content/series.json` 和友链一样整个编辑、一次提交（`SeriesService`，`GET`/`PUT /api/series`）。删掉一个系列时，如果还有已发布的文章属于它，就拒绝并列出这些文章。发布文章时检查它的系列存在。
 - **站点设置不存在**（新的空实例）：`GET /api/site` 返回默认值和 `sha: null`，第一次保存时创建 `site.json`。
 - **内容格式**（Design 05 §3.5）：`compose.ts` 把内容存储包在 `FormatGuardedStore` 里，每次写入前先读 `content/format.json`（不存在算 0）。比代码的 `CONTENT_FORMAT` 新：拒绝写入，返回 409 `content_format_too_new`，因为旧代码保存时会丢掉它不认识的字段；比代码旧：先单独提交一次，把格式记成当前值。读取不受影响。
 - **预览里的文章链接**指向线上站点，地址来自 `SITE_URL`（部署 action 设置）。

@@ -1,6 +1,9 @@
 {
   "id": "hw2026demo1",
   "slug": "hello-world",
+  "aliases": [
+    "hello"
+  ],
   "title": "你好，世界：博客支持的所有块",
   "summary": "新博客的第一篇文章，展示编辑器支持的每一种块在阅读端的样子。",
   "tags": [
@@ -14,6 +17,7 @@
   "cover": null,
   "comments": true,
   "encryption": null,
+  "series": "demoseries1",
   "doc": {
     "type": "doc",
     "content": [

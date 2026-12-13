@@ -12,6 +12,7 @@ export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const ID_PATTERN = /^[a-z0-9]{6,32}$/;
 
 const id = z.string().regex(ID_PATTERN);
+const slug = z.string().regex(SLUG_PATTERN).max(80);
 const isoDate = z.iso.datetime({ offset: true });
 const httpUrl = z.url({ protocol: /^https?$/ });
 const socialUrl = z.union([
@@ -86,9 +87,38 @@ export type Notice = z.infer<typeof noticeSchema>;
 export const pageSchema = z.object({ updatedAt: isoDate, doc });
 export type Page = z.infer<typeof pageSchema>;
 
+/**
+ * `series.json`: posts that belong together, in publishing order. A post names its series by
+ * id, so a series can be renamed (title or slug) without touching its posts.
+ */
+export const seriesSchema = z.object({
+  id,
+  slug,
+  title: z.string().trim().min(1).max(100),
+  description: z.string().max(300).default(""),
+});
+export const seriesListSchema = z.array(seriesSchema).superRefine((list, ctx) => {
+  for (const key of ["id", "slug"] as const) {
+    const seen = new Set<string>();
+    list.forEach((series, index) => {
+      if (seen.has(series[key])) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, key],
+          message: `${key} "${series[key]}" is used by more than one series`,
+        });
+      }
+      seen.add(series[key]);
+    });
+  }
+});
+export type Series = z.infer<typeof seriesSchema>;
+
 export const postSchema = z.object({
   id,
-  slug: z.string().regex(SLUG_PATTERN).max(80),
+  slug,
+  /** Slugs the post was published under before; the site redirects them to the current one. */
+  aliases: z.array(slug).default([]),
   title: z.string().trim().min(1).max(200),
   summary: z.string().max(300).default(""),
   tags: z.array(tag).max(MAX_TAGS).default([]),
@@ -99,6 +129,10 @@ export const postSchema = z.object({
   cover: httpUrl.nullable().default(null),
   comments: z.boolean().default(true),
   encryption: z.object({ group: z.string().regex(SLUG_PATTERN) }).nullable().default(null),
+  /** The id of the series in `series.json` the post belongs to. */
+  series: id.nullable().default(null),
+  /** Tells readers when the post has gone long without an update. */
+  staleNotice: z.boolean().default(true),
   doc,
 });
 export type Post = z.infer<typeof postSchema>;

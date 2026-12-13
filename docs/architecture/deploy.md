@@ -4,7 +4,7 @@
 | --- | --- |
 | **状态** | `Experimental`（还没有在真实的 Cloudflare 账户上跑过） |
 | **对应源码** | `action.yml`, `deploy/`, `examples/deploy.yml`, `.github/workflows/` |
-| **最后更新** | `2026-12-07`（`Base Commit: 238e067`） |
+| **最后更新** | `2026-12-13`（`Base Commit: efba08a`） |
 | **相关文档** | [Design 05](../designs/05-public-code-private-content/README.md) · [ADR-0002](../designs/adrs/ADR-0002-public-code-private-content.md) |
 
 > 本仓库只放代码，内容放在作者自己的（通常是私有的）**内容仓库**里。内容仓库只需要一个引用本仓库 action 的 workflow 文件和若干 Secrets，每次 push 就由这个 action 把阅读端和 studio 构建好、部署到 Cloudflare。所有配置都从内容仓库的 Secrets / Variables 推导出来，Cloudflare 后台不需要手动设置任何东西。
@@ -60,7 +60,7 @@ flowchart TD
 
 ### 3.1 主流程
 
-1. **plan**（`bun deploy/src/main.ts plan`）：读取 Secrets 和 Variables，向 Cloudflare 查询账户的 workers.dev 子域名，推导计划，写运行摘要。计划里有问题（缺少 Cloudflare 配置、实例名不合法、没有子域名也没有域名、组织仓库没有指定账号）就在这里失败，此时还没有构建或改动任何东西。没问题就把 `SITE_URL` 和 `CONTENT_ROOT` 写进 `$GITHUB_ENV`，供后面的构建步骤使用。
+1. **plan**（`bun deploy/src/main.ts plan`）：读取 Secrets 和 Variables，向 Cloudflare 查询账户的 workers.dev 子域名，推导计划，写运行摘要。计划里有问题（缺少 Cloudflare 配置、实例名不合法、没有子域名也没有域名、组织仓库没有指定账号）就在这里失败，此时还没有构建或改动任何东西。没问题就把 `SITE_URL`、`CONTENT_ROOT`（设置了的话还有 `SITE_ANALYTICS_TOKEN`）写进 `$GITHUB_ENV`，供后面的构建步骤使用。
 2. **构建**：构建阅读端（内容不合法、加密文章没有密码、内容格式太新都会让构建失败）；studio 启用时再构建它的客户端。实例上不跑测试：`test:dist` 只在本仓库的 CI 里、对示例内容运行，它守的是代码，有些规则（比如按行比对加密文章的文字）只有在内容已知时才不会误报。
 3. **deploy**（`bun deploy/src/main.ts deploy`）：重新推导同一份计划，然后：
    - 生成阅读端的 wrangler 配置，执行 `wrangler deploy`。
@@ -75,6 +75,7 @@ flowchart TD
 | 再加 `STUDIO_OAUTH_CLIENT_ID`、`STUDIO_OAUTH_CLIENT_SECRET`、`STUDIO_CONTENT_TOKEN` | 阅读端和 studio |
 | 再加 S3 的 3 个变量和 2 个 secret | studio 能上传图片 |
 | `ENCRYPTION_GROUPS` | 加密文章能构建（有加密文章却没有密码时构建失败） |
+| 变量 `SITE_ANALYTICS_TOKEN` | 阅读端每页加载 Cloudflare Web Analytics（token 在 Cloudflare 后台 Web Analytics 里添加站点后得到） |
 
 studio 的配置只齐了一部分时，studio 不部署，摘要里列出缺的名字，运行本身不算失败。studio 在 Workers 上必须用 GitHub 登录，入口会拒绝 `STUDIO_AUTH=off`。
 

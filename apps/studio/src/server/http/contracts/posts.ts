@@ -41,6 +41,7 @@ export const postDetailSchema = z
     post: postDraftContract,
     status: statusSchema,
     draftUpdatedAt: z.number().int().nullable(),
+    aliases: z.array(z.string()).meta({ description: "Old slugs that redirect to the post" }),
   })
   .meta({ id: "PostDetail" });
 

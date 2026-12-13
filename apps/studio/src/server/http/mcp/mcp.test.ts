@@ -88,6 +88,33 @@ describe("MCP", () => {
     expect((await call("list_posts", { status: "published" })).text).toContain('"slug": "hello"');
   });
 
+  test("posts join a series and reference each other by id", async () => {
+    const { call, studio } = await connect(key("publish"));
+    await studio.series.save([{ id: "seriesaa", slug: "db", title: "数据库" }], null);
+    expect((await call("get_site")).text).toContain('"title": "数据库"');
+
+    const first = JSON.parse(
+      (
+        await call("create_post", {
+          title: "第一篇",
+          markdown: "x",
+          slug: "one",
+          series: "seriesaa",
+        })
+      ).text,
+    ) as { id: string };
+    await call("publish_post", { id: first.id });
+    const second = JSON.parse(
+      (await call("create_post", { title: "第二篇", markdown: `接着 [[${first.id}]] 讲。` })).text,
+    ) as { id: string };
+
+    const read = await call("get_post", { id: second.id });
+    expect(read.text).toContain(`references: [[${first.id}]] 第一篇`);
+    expect(read.text).toContain(`接着 [[${first.id}]] 讲。`);
+    expect(read.text).not.toContain("markdownLosses");
+    expect((await call("get_post", { id: first.id })).text).toContain("series: seriesaa");
+  });
+
   test("a note is published as it is created", async () => {
     const { call } = await connect(key("publish"));
     const created = await call("create_note", { markdown: "Short *thought*.", tags: ["life"] });

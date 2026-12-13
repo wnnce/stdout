@@ -2321,6 +2321,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** content/series.json */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The series */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeriesFile"];
+                    };
+                };
+                /** @description Invalid input or content */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The API key's access level is below what this route needs (insufficient_access) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Validate and commit content/series.json; a series with published posts stays */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SeriesList"];
+                        /** @description Blob sha; null: no file yet */
+                        sha: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedFile"];
+                    };
+                };
+                /** @description Invalid input or content */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The API key's access level is below what this route needs (insufficient_access) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/site": {
         parameters: {
             query?: never;
@@ -2681,6 +2808,8 @@ export interface components {
             sha: string | null;
         };
         PostDetail: {
+            /** @description Old slugs that redirect to the post */
+            aliases: string[];
             draftUpdatedAt: number | null;
             post: components["schemas"]["PostDraft"];
             /** @enum {string} */
@@ -2696,7 +2825,11 @@ export interface components {
             id: string;
             pinned: boolean;
             publishedAt: string | null;
+            /** @default null */
+            series: string | null;
             slug: string;
+            /** @default true */
+            staleNotice: boolean;
             summary: string;
             tags: string[];
             title: string;
@@ -2746,6 +2879,18 @@ export interface components {
         SavedFile: {
             sha: string;
         };
+        SeriesFile: {
+            data: components["schemas"]["SeriesList"];
+            /** @description Blob sha; null: no file yet */
+            sha: string | null;
+        };
+        SeriesList: {
+            /** @default  */
+            description: string;
+            id: string;
+            slug: string;
+            title: string;
+        }[];
         Site: {
             /** @default  */
             author: string;

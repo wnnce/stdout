@@ -141,5 +141,6 @@ flowchart LR
   - 行内公式：micromark 把任意两个 `$` 之间都当公式，"costs $5 and $6" 会被误认。解析后按 pandoc 的规则复核：`$` 内侧不能是空白，结尾的 `$` 后面不能紧跟数字，不满足的还原成原文。
   - 粗体里的斜体输出成 `**a _b_**`（输出库为避免 `***` 的歧义这样写），读回来结果一样。
   - `POST /posts` 返回 `{ id, updatedAt }`；`get_site` 额外返回站点地址和最常用的标签，方便 agent 沿用。
+  - 2026-12-13 起，文章引用在 Markdown 里写成 `[[id]]`，读出和写回都是同一个引用（原来读出成指向 `/posts/<slug>` 的普通链接，写回时变成普通链接、丢掉 id）。`get_post` 在头部列出被引用文章的标题；`get_site` 还返回系列，`create_post` / `update_post` 接受 `series`。
   - 顺带修了 `Sessions.delete` 没有 await 的写库操作；`safeHref` / `safeImageSrc` 从 `render.ts` 挪到 `@blog/document/urls`，Markdown 转换和渲染器共用，转换器不用为此引入 KaTeX 和 beautiful-mermaid。
 - **同步更新的文档**：[`architecture/studio-server.md`](../../architecture/studio-server.md)（调用者、访问级别、API Key、MCP）、`AGENTS.md`（分层、路由声明级别、MCP 工具）、`README.md` 和 `README.zh-CN.md`（API Key 与 MCP 一节）。

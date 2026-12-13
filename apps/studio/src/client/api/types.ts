@@ -18,6 +18,7 @@ export type UploadedMedia = Schemas["UploadedMedia"];
 export type Site = Schemas["Site"];
 export type Links = Schemas["Links"];
 export type Notices = Schemas["Notices"];
+export type SeriesList = Schemas["SeriesList"];
 export type ReferableItem = Schemas["ReferableItem"];
 export type ResolvedReference = Schemas["ResolvedReference"];
 export type Backlink = Schemas["Backlink"];

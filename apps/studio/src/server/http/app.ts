@@ -12,6 +12,7 @@ import type { NoteService } from "../services/notes";
 import type { PostService } from "../services/posts";
 import type { PreviewService } from "../services/preview";
 import type { ReferenceService } from "../services/references";
+import type { SeriesService } from "../services/series";
 import type { SettingsService } from "../services/settings";
 import type { StatusService } from "../services/status";
 import { identifyCaller, requireAccess } from "./auth";
@@ -39,6 +40,7 @@ export interface AppDeps {
   readonly notes: NoteService;
   readonly about: AboutService;
   readonly settings: SettingsService;
+  readonly series: SeriesService;
   readonly media: MediaService;
   readonly preview: PreviewService;
   readonly references: ReferenceService;

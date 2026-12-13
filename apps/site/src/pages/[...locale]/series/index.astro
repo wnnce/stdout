@@ -1,0 +1,40 @@
+---
+import type { GetStaticPaths } from "astro";
+import { translator } from "../../../i18n/messages";
+import { eachLocale, localePath } from "../../../i18n/routing";
+import Base from "../../../layouts/Base.astro";
+import { getContent, seriesIndex } from "../../../lib/content";
+
+export const getStaticPaths = (() => eachLocale()) satisfies GetStaticPaths;
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const { series, posts } = await getContent();
+const entries = seriesIndex(series, posts);
+---
+
+<Base locale={locale} title={t("series.title")}>
+  <h1 class="section-title">{t("series.title")}</h1>
+  {entries.length === 0 ? (
+    <p class="py-12 text-center text-fg-faint">{t("series.empty")}</p>
+  ) : (
+    <ul class="flex flex-col gap-6">
+      {entries.map(({ series: entry, posts: parts }) => (
+        <li>
+          <a
+            href={localePath(locale, `/series/${entry.slug}`)}
+            class="group flex flex-wrap items-baseline gap-x-3"
+          >
+            <span class="font-medium text-fg transition-colors group-hover:text-accent">
+              {entry.title}
+            </span>
+            <span class="font-mono text-caption text-fg-faint">
+              {t("series.count", { count: parts.length })}
+            </span>
+          </a>
+          {entry.description && <p class="mt-1 text-small text-fg-muted">{entry.description}</p>}
+        </li>
+      ))}
+    </ul>
+  )}
+</Base>

@@ -14,7 +14,7 @@ import {
   redirect,
   useRouterState,
 } from "@tanstack/react-router";
-import { linksFile, noticesFile, siteFile } from "@/api/files";
+import { linksFile, noticesFile, seriesFile, siteFile } from "@/api/files";
 import {
   apiKeysQuery,
   fileQuery,
@@ -28,6 +28,7 @@ import { AppShell } from "@/components/AppShell";
 import { ErrorState } from "@/components/ErrorState";
 import { AboutPage } from "@/pages/AboutPage";
 import { LinksPage } from "@/pages/LinksPage";
+import { SeriesPage } from "@/pages/SeriesPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NotesPage } from "@/pages/NotesPage";
 import { NoticesPage } from "@/pages/NoticesPage";
@@ -138,6 +139,15 @@ const aboutRoute = createRoute({
   component: AboutPage,
 });
 
+const seriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/series",
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(fileQuery(seriesFile));
+  },
+  component: SeriesPage,
+});
+
 const linksRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/links",
@@ -180,6 +190,7 @@ const routeTree = rootRoute.addChildren([
   postRoute,
   notesRoute,
   aboutRoute,
+  seriesRoute,
   linksRoute,
   noticesRoute,
   settingsRoute,

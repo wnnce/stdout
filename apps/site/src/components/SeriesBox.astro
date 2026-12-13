@@ -1,0 +1,57 @@
+---
+import { type Locale, translator } from "../i18n/messages";
+import { localePath } from "../i18n/routing";
+import type { SeriesEntry } from "../lib/content";
+
+interface Props {
+  locale: Locale;
+  entry: SeriesEntry;
+  /** The id of the post the box is on. */
+  current: string;
+}
+
+const { locale, entry, current } = Astro.props;
+const t = translator(locale);
+const index = entry.posts.findIndex((post) => post.id === current) + 1;
+---
+
+<nav
+  class="mb-6 rounded-md border border-border-subtle bg-surface px-4 py-3"
+  aria-label={t("series.seriesTitle", { series: entry.series.title })}
+  data-series-box
+  data-pagefind-ignore
+>
+  <details>
+    <summary class="flex cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 text-small">
+      <span class="font-mono text-fg-faint">{t("series.title")}</span>
+      <a
+        href={localePath(locale, `/series/${entry.series.slug}`)}
+        class="font-medium text-fg transition-colors hover:text-accent"
+      >
+        {entry.series.title}
+      </a>
+      <span class="font-mono text-caption text-fg-faint">
+        {t("series.position", { index, total: entry.posts.length })}
+      </span>
+    </summary>
+    <ol class="mt-3 flex flex-col gap-1.5 text-small">
+      {entry.posts.map((post, i) => (
+        <li class="flex items-baseline gap-3">
+          <span class="w-6 shrink-0 text-right font-mono text-caption text-fg-faint">{i + 1}</span>
+          {post.id === current ? (
+            <span class="text-accent" aria-current="page">
+              {post.title}
+            </span>
+          ) : (
+            <a
+              href={localePath(locale, `/posts/${post.slug}`)}
+              class="text-fg-muted transition-colors hover:text-accent"
+            >
+              {post.title}
+            </a>
+          )}
+        </li>
+      ))}
+    </ol>
+  </details>
+</nav>

@@ -64,6 +64,8 @@ export interface Plan {
   readonly studioMissing: readonly string[];
   readonly mediaMissing: readonly string[];
   readonly encryption: boolean;
+  /** `SITE_ANALYTICS_TOKEN`: the site loads Cloudflare Web Analytics with it; null: off. */
+  readonly analyticsToken: string | null;
 }
 
 /** The OAuth App's "Authorization callback URL" for a studio at `studioUrl`. */
@@ -179,5 +181,6 @@ export function plan(input: PlanInput): Plan {
     studioMissing,
     mediaMissing,
     encryption: has("ENCRYPTION_GROUPS"),
+    analyticsToken: values.SITE_ANALYTICS_TOKEN?.trim() || null,
   };
 }

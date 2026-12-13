@@ -19,6 +19,9 @@ The code lives here as an open-source release; your content lives in your own (p
 - Client-side full-text search powered by Pagefind (with CJK tokenization)
 - Rich content rendering: syntax highlighting with copy buttons, KaTeX math, Mermaid diagrams, callouts, tables, and full-screen image/diagram zoom
 - Post references and automatic backlinks
+- Series: related posts in publishing order, with a part-of box on each post and a page per series
+- Renamed posts keep working: old slugs redirect (301) to the new address
+- A notice on posts not updated for over a year (per post, on by default), and a share button (system share sheet on phones; copy link, X, Weibo and a WeChat QR code elsewhere)
 - Notes timeline, monthly calendar view, and yearly activity heatmap
 - Password-protected posts encrypted at build time with AES-GCM + PBKDF2 and decrypted in the browser (passphrases stay in secrets, never in git)
 - Build-time OG image generation, RSS feed, and Sitemap
@@ -159,6 +162,7 @@ All settings live in your content repository under **Settings → Secrets and va
 | `S3_REGION` | `auto` | Storage region |
 | `S3_PREFIX` | `media` | Key prefix inside the bucket |
 | `LOG_LEVEL` | `info` | Studio log level: `debug` / `info` / `warn` / `error` |
+| `SITE_ANALYTICS_TOKEN` | — | Cloudflare Web Analytics token for the site (Analytics & Logs → Web Analytics → add a site); without it no analytics script is loaded |
 
 ---
 
@@ -260,6 +264,8 @@ Studio serves an MCP server at `<studio>/api/mcp` (Streamable HTTP, stateless), 
 | Read | `get_site`, `list_posts`, `get_post`, `list_notes`, `get_note` |
 | Write drafts | Plus `create_post`, `update_post` |
 | Publish | Plus `publish_post`, `create_note` |
+
+Bodies are Markdown. A reference to another post is written `[[id]]`, by the post's id: it shows that post's current title and keeps working when its slug changes. `get_site` lists the series a post can join (`series` on `create_post` / `update_post`).
 
 **Claude Code**
 

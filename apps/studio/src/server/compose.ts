@@ -26,6 +26,7 @@ import { NoteService } from "./services/notes";
 import { PostService } from "./services/posts";
 import { PreviewService } from "./services/preview";
 import { ReferenceService } from "./services/references";
+import { SeriesService } from "./services/series";
 import { SettingsService } from "./services/settings";
 import { StatusService } from "./services/status";
 
@@ -54,10 +55,11 @@ export function createServices(parts: StudioParts) {
   const settings = new SettingsService({ store });
   const catalog = new ContentCatalog({ store, index });
   const references = new ReferenceService({ catalog });
+  const series = new SeriesService({ store, catalog });
   const media = new MediaService({ storage: parts.storage, prefix: parts.mediaPrefix, now });
   const auth = new AuthService({ sessions: new Sessions(db), github: parts.github, now, logger });
   const apiKeys = new ApiKeyService({ keys: new ApiKeys(db), now, logger });
-  const posts = new PostService({ store, drafts, catalog, references, settings, now });
+  const posts = new PostService({ store, drafts, catalog, references, settings, series, now });
   const notes = new NoteService({ store, catalog, references, settings, now });
   return {
     auth,
@@ -67,11 +69,12 @@ export function createServices(parts: StudioParts) {
     drafts,
     logger,
     settings,
+    series,
     media,
     references,
     posts,
     notes,
-    agent: new AgentService({ posts, notes, settings, catalog, siteUrl: parts.siteUrl }),
+    agent: new AgentService({ posts, notes, settings, series, catalog, siteUrl: parts.siteUrl }),
     about: new AboutService({ store, drafts, references, now }),
     preview: new PreviewService({ catalog, siteUrl: parts.siteUrl }),
     status: new StatusService({ store, target: parts.target, media, logger }),

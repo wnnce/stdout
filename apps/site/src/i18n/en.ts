@@ -5,6 +5,7 @@ export const en: Messages = {
     home: "Home",
     notes: "Notes",
     tags: "Tags",
+    series: "Series",
     links: "Links",
     about: "About",
     menu: "Navigation",
@@ -51,6 +52,17 @@ export const en: Messages = {
     next: "Next",
     comments: "Comments",
     backlinks: "Referenced by",
+    stale:
+      "This post was last updated on {date}, more than a year ago; some of it may be out of date.",
+  },
+  share: {
+    label: "Share",
+    copy: "Copy link",
+    copied: "Copied",
+    x: "X",
+    weibo: "Weibo",
+    wechat: "WeChat",
+    wechatHint: "Scan with WeChat to share",
   },
   encrypted: {
     badge: "Locked",
@@ -67,6 +79,13 @@ export const en: Messages = {
     count: "{count} posts",
     empty: "No tags yet.",
     tagTitle: "Tag: {tag}",
+  },
+  series: {
+    title: "Series",
+    empty: "No series yet.",
+    count: "{count} posts",
+    position: "Part {index} of {total}",
+    seriesTitle: "Series: {series}",
   },
   notes: {
     title: "Notes",

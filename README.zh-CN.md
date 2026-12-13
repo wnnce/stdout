@@ -19,6 +19,9 @@
 - 基于 Pagefind 的客户端全文搜索（支持中文分词）
 - 丰富的排版能力：代码高亮与一键复制、KaTeX 公式、Mermaid 图表、Callout 高亮块、表格、图片与图表全屏缩放
 - 文章双向引用与 Backlinks
+- 系列：相关文章按发布时间串起来，每篇文章顶部显示所在系列，每个系列有自己的页面
+- 文章改名不断链：旧链接 301 跳转到新地址
+- 超过一年没更新的文章提醒读者内容可能过时（每篇可关，默认开启）；分享按钮（手机上调起系统分享，其他设备可复制链接、分享到 X、微博，或用微信扫码）
 - 随记时间线、月历视图与年度写作热力图
 - 加密文章：构建时用 AES-GCM + PBKDF2 加密，密码只留在 Secrets 中不进 git，读者在浏览器端解密
 - 构建时自动生成 OG image、RSS 与 Sitemap
@@ -159,6 +162,7 @@ push 到 `main`（或在 Actions 页面手动运行 **Deploy**）即可自动构
 | `S3_REGION` | `auto` | Region |
 | `S3_PREFIX` | `media` | Bucket 内的 key 前缀 |
 | `LOG_LEVEL` | `info` | Studio 日志级别：`debug` / `info` / `warn` / `error` |
+| `SITE_ANALYTICS_TOKEN` | — | 阅读端的 Cloudflare Web Analytics token（Cloudflare 后台 Analytics & Logs → Web Analytics 里添加站点后得到）；不设就不加载统计脚本 |
 
 ---
 
@@ -260,6 +264,8 @@ Studio 在 `<studio 地址>/api/mcp` 提供 MCP 服务（Streamable HTTP，无�
 | 只读 | `get_site`、`list_posts`、`get_post`、`list_notes`、`get_note` |
 | 写草稿 | 再加上 `create_post`、`update_post` |
 | 发布 | 再加上 `publish_post`、`create_note` |
+
+正文用 Markdown。引用另一篇文章写成 `[[id]]`（文章的 id）：显示那篇文章当前的标题，改了 slug 也不会失效。`get_site` 会列出可选的系列，`create_post` / `update_post` 用 `series` 指定。
 
 **Claude Code**
 

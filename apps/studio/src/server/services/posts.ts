@@ -25,7 +25,9 @@ import type { Revision } from "../domain/publishing";
 import type { ContentStore } from "../platform/content/types";
 import type { Drafts } from "../platform/drafts";
 import type { ContentCatalog } from "./catalog";
+import type { PublishedPost } from "./catalog";
 import type { ReferenceService } from "./references";
+import type { SeriesService } from "./series";
 import type { SettingsService } from "./settings";
 
 export interface PostSummary {
@@ -65,9 +67,11 @@ export interface PostDetail {
   readonly status: PostStatus;
   /** Timestamp of the saved draft, sent back on the next save; null without a draft. */
   readonly draftUpdatedAt: number | null;
+  /** Slugs the published post had before; they redirect to it. Kept by publishing, not edited. */
+  readonly aliases: readonly string[];
 }
 
-const FIELD_NAMES = ["title", "slug", "summary", "tags", "doc"] as const;
+const FIELD_NAMES = ["title", "slug", "summary", "tags", "series", "doc"] as const;
 type FieldName = (typeof FIELD_NAMES)[number];
 
 /**
@@ -95,14 +99,22 @@ export interface PostServiceDeps {
   readonly catalog: Pick<ContentCatalog, "posts">;
   readonly references: Pick<ReferenceService, "assertPublished">;
   readonly settings: Pick<SettingsService, "site">;
+  readonly series: Pick<SeriesService, "list">;
   readonly now: Clock;
 }
 
 const draftKey = (id: string) => `post:${id}`;
 
+/** The draft of a published post: the fields publishing sets are not part of it. */
 function toDraft(post: Post): PostDraft {
-  const { updatedAt: _updated, editHistory: _history, ...rest } = post;
+  const { updatedAt: _updated, editHistory: _history, aliases: _aliases, ...rest } = post;
   return rest;
+}
+
+/** The old slugs of a post about to go live under `slug`: its live slug joins them. */
+function aliasesFor(live: PublishedPost | undefined, slug: string): string[] {
+  if (!live) return [];
+  return [...new Set([...live.aliases, live.slug])].filter((name) => name !== slug);
 }
 
 export class PostService {
@@ -158,19 +170,18 @@ export class PostService {
   async get(id: string): Promise<PostDetail> {
     const record = await this.deps.drafts.get(draftKey(id));
     const file = await this.deps.store.read(postFile(id));
+    const live = file ? postSchema.parse(JSON.parse(file.content)) : null;
+    const aliases = live?.aliases ?? [];
     if (record) {
       return {
         post: postDraftSchema.parse(record.data),
-        status: file ? "changed" : "draft",
+        status: live ? "changed" : "draft",
         draftUpdatedAt: record.updatedAt,
+        aliases,
       };
     }
-    if (!file) throw new NotFoundError("文章不存在", ErrorCode.POST_NOT_FOUND);
-    return {
-      post: toDraft(postSchema.parse(JSON.parse(file.content))),
-      status: "published",
-      draftUpdatedAt: null,
-    };
+    if (!live) throw new NotFoundError("文章不存在", ErrorCode.POST_NOT_FOUND);
+    return { post: toDraft(live), status: "published", draftUpdatedAt: null, aliases };
   }
 
   /** Saves the editor's copy; `expectedUpdatedAt` is the draft timestamp the editor last saw. */
@@ -207,7 +218,10 @@ export class PostService {
     await this.deps.drafts.delete(draftKey(id));
   }
 
-  /** Validates the draft and commits it; returns the commit id. */
+  /**
+   * Validates the draft and commits it; returns the commit id. When the slug changed, the old
+   * one is kept in `aliases`, so links to it keep working.
+   */
   async publish(id: string, message?: string): Promise<string> {
     const record = await this.deps.drafts.get(draftKey(id));
     if (!record) throw new ValidationError("没有需要发布的修改");
@@ -219,11 +233,30 @@ export class PostService {
       updatedAt: now,
     });
     if (!parsed.success) throw new ValidationError(describeIssues(parsed.error));
-    const post = parsed.data;
-    await this.deps.references.assertPublished(post.doc, id);
-    const others = (await this.published()).filter((p) => p.id !== id);
-    if (others.some((p) => p.slug === post.slug)) {
-      throw new ValidationError(`链接名“${post.slug}”已被其他文章使用`);
+    await this.deps.references.assertPublished(parsed.data.doc, id);
+    const published = await this.deps.catalog.posts();
+    const post = {
+      ...parsed.data,
+      aliases: aliasesFor(
+        published.find((p) => p.id === id),
+        parsed.data.slug,
+      ),
+    };
+    for (const other of published.filter((p) => p.id !== id)) {
+      if (other.slug === post.slug) {
+        throw new ValidationError(`链接名“${post.slug}”已被其他文章使用`);
+      }
+      if (other.aliases.includes(post.slug)) {
+        throw new ValidationError(
+          `链接名“${post.slug}”是《${other.title}》以前的链接，还在跳转到那篇文章`,
+        );
+      }
+    }
+    if (post.series) {
+      const { data: series } = await this.deps.series.list();
+      if (!series.some((s) => s.id === post.series)) {
+        throw new ValidationError("文章所属的系列不存在，请重新选择");
+      }
     }
     if (post.encryption) {
       const { data: site } = await this.deps.settings.site();

@@ -92,7 +92,7 @@ describe("loadContent", () => {
     const { posts, notes } = await loadContent(dir);
     expect(posts.map(postEditHistory)).toEqual([[]]);
     expect(notes[0]?.editHistory).toEqual([updatedAt]);
-    await expect(loadContent(dir, 0)).rejects.toThrow("content format 1 is newer");
+    await expect(loadContent(dir, 0)).rejects.toThrow(`content format ${CONTENT_FORMAT} is newer`);
   });
 
   test("rejects invalid modification timestamps in posts and notes", async () => {
@@ -136,11 +136,54 @@ describe("loadContent", () => {
     expect(problems).toContain("file name must be content/notes/2026/12/dddddddd.json");
   });
 
+  test("series and old slugs: every URL name leads to one post, every series exists", async () => {
+    const goNotes = { id: "seriesaa", slug: "go-notes", title: "Go 笔记" };
+    const series = [goNotes];
+    const dir = await repo({
+      "content/site.json": site,
+      "content/series.json": series,
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", "2026-12-01T10:00:00Z", {
+        aliases: ["old-a"],
+        series: "seriesaa",
+      }),
+      "content/posts/bbbbbbbb.json": post("bbbbbbbb", "b", "2026-12-01T10:00:00Z"),
+    });
+    const content = await loadContent(dir);
+    expect(content.series).toEqual([{ ...goNotes, description: "" }]);
+    expect(content.posts.find((p) => p.id === "bbbbbbbb")).toMatchObject({
+      aliases: [],
+      series: null,
+      staleNotice: true,
+    });
+
+    await writeFile(
+      join(dir, "content/posts/bbbbbbbb.json"),
+      serialize(post("bbbbbbbb", "old-a", "2026-12-01T10:00:00Z", { series: "nowhere1" })),
+    );
+    const error = (await loadContent(dir).catch((e: unknown) => e)) as ContentError;
+    expect(error.problems).toEqual([
+      'content/posts/bbbbbbbb.json: slug "old-a" is also used by content/posts/aaaaaaaa.json',
+      'content/posts/bbbbbbbb.json: series "nowhere1" is not in content/series.json',
+    ]);
+
+    const twice = [goNotes, { ...goNotes, id: "seriesbb" }];
+    await writeFile(join(dir, "content/series.json"), serialize(twice));
+    const again = (await loadContent(dir).catch((e: unknown) => e)) as ContentError;
+    expect(again.problems.join("\n")).toContain('slug "go-notes" is used by more than one series');
+  });
+
   test("an empty repository loads with defaults", async () => {
     const content = await loadContent(await repo({}));
     expect(content.site).toMatchObject({ title: "stdout", author: "", timezone: "UTC" });
     expect(content.site.encryptionGroups).toEqual([]);
-    expect(content).toMatchObject({ links: [], notices: [], about: null, posts: [], notes: [] });
+    expect(content).toMatchObject({
+      links: [],
+      notices: [],
+      about: null,
+      series: [],
+      posts: [],
+      notes: [],
+    });
   });
 
   test("a site.json from before the address moved to deployment still loads", async () => {

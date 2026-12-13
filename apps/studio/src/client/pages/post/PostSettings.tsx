@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
-import { siteFile } from "@/api/files";
+import { seriesFile, siteFile } from "@/api/files";
 import { fileQuery, keys, tagsQuery } from "@/api/queries";
 import type { PostDraft, PostStatus } from "@/api/types";
 import { Field } from "@/components/Field";
@@ -35,11 +35,14 @@ function PanelSection({ title, children }: { title: string; children: ReactNode 
 export function PostSettings({
   post,
   status,
+  aliases,
   onChange,
   onReload,
 }: {
   post: PostDraft;
   status: PostStatus;
+  /** Old slugs of the published post: they redirect to it. */
+  aliases: readonly string[];
   onChange: (patch: Partial<PostDraft>) => void;
   /** After a discard or unpublish: the editor reads the post again. */
   onReload: () => void;
@@ -47,6 +50,7 @@ export function PostSettings({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const groups = useQuery(fileQuery(siteFile)).data?.data.encryptionGroups ?? [];
+  const seriesList = useQuery(fileQuery(seriesFile)).data?.data ?? [];
   const tagsInUse = useQuery(tagsQuery).data?.items ?? [];
   // Discard, unpublish and delete: each changes what is published, so listings refresh after.
   const action = useMutation({
@@ -63,6 +67,10 @@ export function PostSettings({
     action.mutate(call, { onSuccess: done });
 
   const slugInvalid = post.slug !== "" && !SLUG.test(post.slug);
+  const seriesOptions = [
+    { value: "", label: "不属于系列" },
+    ...seriesList.map((series) => ({ value: series.id, label: series.title })),
+  ];
   const encryptionOptions = [
     { value: "", label: "不加密（公开）" },
     ...groups.map((group) => ({
@@ -86,6 +94,12 @@ export function PostSettings({
             className="font-mono"
             onChange={(event) => onChange({ slug: event.target.value.trim().toLowerCase() })}
           />
+          {aliases.length > 0 && (
+            <p className="mt-1.5 text-caption break-all text-fg-faint">
+              旧链接（会跳转到这篇文章）：
+              <span className="font-mono">{aliases.map((a) => `/posts/${a}`).join("、")}</span>
+            </p>
+          )}
         </Field>
         <Field label="摘要" hint="留空则从正文自动截取">
           <Textarea
@@ -97,6 +111,17 @@ export function PostSettings({
         </Field>
         <Field label="标签" hint="从用过的标签里选，或输入新的按回车">
           <TagInput value={post.tags} inUse={tagsInUse} onChange={(tags) => onChange({ tags })} />
+        </Field>
+        <Field
+          label="系列"
+          hint={seriesList.length === 0 ? "还没有系列，先在“系列”页里添加" : "系列内按发布时间排序"}
+        >
+          <Select
+            aria-label="系列"
+            value={post.series ?? ""}
+            options={seriesOptions}
+            onValueChange={(value) => onChange({ series: value || null })}
+          />
         </Field>
       </PanelSection>
 
@@ -124,6 +149,12 @@ export function PostSettings({
             hint="在文章底部展示 Giscus 评论区"
             checked={post.comments}
             onCheckedChange={(comments) => onChange({ comments })}
+          />
+          <SwitchRow
+            label="过时提醒"
+            hint="超过一年没有更新时，在文章开头提醒读者内容可能已经过时"
+            checked={post.staleNotice}
+            onCheckedChange={(staleNotice) => onChange({ staleNotice })}
           />
         </div>
       </PanelSection>

@@ -3,7 +3,7 @@
  * content watcher in `astro.config.ts` sees a change, so edits show up without a restart.
  */
 import { type Content, loadContent } from "@blog/content/load";
-import { type Post, tagSlug } from "@blog/content";
+import { type Post, type Series, tagSlug } from "@blog/content";
 import { siteEnv } from "./env";
 
 let cached: Promise<Content> | undefined;
@@ -55,4 +55,22 @@ export function tagIndex(posts: readonly Post[]): TagEntry[] {
 /** Pinned posts, then the rest; each group keeps the given order (newest first from the loader). */
 export function homeOrder(posts: readonly Post[]): { pinned: Post[]; rest: Post[] } {
   return { pinned: posts.filter((p) => p.pinned), rest: posts.filter((p) => !p.pinned) };
+}
+
+export interface SeriesEntry {
+  series: Series;
+  /** In publishing order: the first part first. */
+  posts: Post[];
+}
+
+/** Each series that has posts, in the order of `series.json`. */
+export function seriesIndex(series: readonly Series[], posts: readonly Post[]): SeriesEntry[] {
+  return series
+    .map((entry) => ({
+      series: entry,
+      posts: posts
+        .filter((post) => post.series === entry.id)
+        .sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt)),
+    }))
+    .filter((entry) => entry.posts.length > 0);
 }

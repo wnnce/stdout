@@ -12,12 +12,15 @@ import type { ContentStore, StoredFile } from "../platform/content/types";
 export interface PublishedPost {
   readonly id: string;
   readonly slug: string;
+  /** Slugs it was published under before. */
+  readonly aliases: readonly string[];
   readonly title: string;
   readonly publishedAt: string;
   readonly updatedAt: string;
   readonly pinned: boolean;
   readonly encrypted: boolean;
   readonly tags: readonly string[];
+  readonly series: string | null;
   /** Ids of the posts it references. */
   readonly refs: readonly string[];
 }
@@ -74,12 +77,14 @@ function summarizePost(raw: unknown): PublishedPost | null {
   return {
     id: post.id,
     slug: post.slug,
+    aliases: post.aliases,
     title: post.title,
     publishedAt: post.publishedAt,
     updatedAt: post.updatedAt,
     pinned: post.pinned,
     encrypted: post.encryption !== null,
     tags: post.tags,
+    series: post.series,
     refs: postRefs(post.doc),
   };
 }

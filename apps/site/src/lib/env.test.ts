@@ -12,6 +12,7 @@ describe("site environment", () => {
       port: 4321,
       allowedHosts: [],
       ogCacheDir: "/repo/apps/site/node_modules/.cache/og",
+      analyticsToken: null,
     });
   });
 
@@ -24,6 +25,7 @@ describe("site environment", () => {
         BLOG_DEV_PASSWORDS: "1",
         PORT: "4000",
         ALLOWED_HOSTS: "box, box.tailnet.ts.net,",
+        SITE_ANALYTICS_TOKEN: " beacon-token ",
       },
       "/repo/apps/site",
     );
@@ -34,6 +36,7 @@ describe("site environment", () => {
       devPasswords: true,
       port: 4000,
       allowedHosts: ["box", "box.tailnet.ts.net"],
+      analyticsToken: "beacon-token",
     });
   });
 

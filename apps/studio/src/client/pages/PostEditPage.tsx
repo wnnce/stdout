@@ -313,7 +313,13 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
         onClose={() => setPanel(null)}
       >
         {panel === "settings" ? (
-          <PostSettings post={post} status={status} onChange={edit} onReload={onReload} />
+          <PostSettings
+            post={post}
+            status={status}
+            aliases={detail.aliases}
+            onChange={edit}
+            onReload={onReload}
+          />
         ) : panel === "history" ? (
           <HistoryPanel id={id} canRestore={settled} onRestored={onReload} />
         ) : null}

@@ -3,12 +3,15 @@
  * Markdown; this turns it into documents and back (`@blog/document/markdown`) and leaves the
  * rules to the post, note and settings services, so an agent can do nothing the editor could not.
  */
-import { docToMarkdown, type MarkdownResult, markdownToDoc } from "@blog/document/markdown";
+import type { Series } from "@blog/content";
+import { docToMarkdown, markdownToDoc } from "@blog/document/markdown";
+import { postRefs } from "@blog/document/refs";
 import type { Doc } from "@blog/document/types";
 import type { PostStatus } from "../domain/post";
 import type { ContentCatalog } from "./catalog";
 import type { NotePage, NoteService } from "./notes";
 import type { PostPage, PostQuery, PostService, TagCount } from "./posts";
+import type { SeriesService } from "./series";
 import type { SettingsService } from "./settings";
 
 /** Tags listed for context: the ones in use most. */
@@ -23,6 +26,14 @@ export interface AgentSite {
   readonly url: string;
   /** Tags on posts and drafts, most used first, so new posts reuse them. */
   readonly tags: readonly TagCount[];
+  /** The series a post can join, by id. */
+  readonly series: readonly Series[];
+}
+
+/** A post another one references (`[[id]]` in its Markdown); null title: not published. */
+export interface AgentReference {
+  readonly id: string;
+  readonly title: string | null;
 }
 
 export interface AgentPost {
@@ -31,6 +42,7 @@ export interface AgentPost {
   readonly slug: string;
   readonly summary: string;
   readonly tags: readonly string[];
+  readonly series: string | null;
   readonly status: PostStatus;
   readonly publishedAt: string | null;
   /** The draft's timestamp, to pass back when updating; null when there is no draft yet. */
@@ -38,6 +50,7 @@ export interface AgentPost {
   readonly markdown: string;
   /** What the Markdown could not keep; rewriting the body loses it. */
   readonly losses: readonly string[];
+  readonly references: readonly AgentReference[];
 }
 
 export interface AgentNote {
@@ -46,6 +59,7 @@ export interface AgentNote {
   readonly tags: readonly string[];
   readonly markdown: string;
   readonly losses: readonly string[];
+  readonly references: readonly AgentReference[];
 }
 
 /** Post fields as agents send them; the body is Markdown. Left out: unchanged. */
@@ -54,6 +68,8 @@ export interface AgentPostInput {
   readonly slug?: string | undefined;
   readonly summary?: string | undefined;
   readonly tags?: readonly string[] | undefined;
+  /** A series id; null takes the post out of its series. */
+  readonly series?: string | null | undefined;
   readonly markdown?: string | undefined;
 }
 
@@ -61,6 +77,7 @@ export interface AgentServiceDeps {
   readonly posts: Pick<PostService, "list" | "get" | "create" | "update" | "publish" | "tags">;
   readonly notes: Pick<NoteService, "list" | "get" | "create">;
   readonly settings: Pick<SettingsService, "site">;
+  readonly series: Pick<SeriesService, "list">;
   readonly catalog: Pick<ContentCatalog, "posts">;
   /** The live site's origin (`SITE_URL`). */
   readonly siteUrl: string;
@@ -70,9 +87,10 @@ export class AgentService {
   constructor(private readonly deps: AgentServiceDeps) {}
 
   async site(): Promise<AgentSite> {
-    const [{ data: site }, tags] = await Promise.all([
+    const [{ data: site }, tags, { data: series }] = await Promise.all([
       this.deps.settings.site(),
       this.deps.posts.tags(),
+      this.deps.series.list(),
     ]);
     return {
       title: site.title,
@@ -81,6 +99,7 @@ export class AgentService {
       timezone: site.timezone,
       url: this.deps.siteUrl,
       tags: tags.slice(0, TOP_TAGS),
+      series,
     };
   }
 
@@ -90,18 +109,17 @@ export class AgentService {
 
   async getPost(id: string): Promise<AgentPost> {
     const { post, status, draftUpdatedAt } = await this.deps.posts.get(id);
-    const { markdown, losses } = await this.markdownOf(post.doc);
     return {
       id: post.id,
       title: post.title,
       slug: post.slug,
       summary: post.summary,
       tags: post.tags,
+      series: post.series,
       status,
       publishedAt: post.publishedAt,
       updatedAt: draftUpdatedAt,
-      markdown,
-      losses,
+      ...(await this.markdownOf(post.doc)),
     };
   }
 
@@ -129,8 +147,12 @@ export class AgentService {
 
   async getNote(id: string): Promise<AgentNote> {
     const note = await this.deps.notes.get(id);
-    const { markdown, losses } = await this.markdownOf(note.doc);
-    return { id: note.id, createdAt: note.createdAt, tags: note.tags, markdown, losses };
+    return {
+      id: note.id,
+      createdAt: note.createdAt,
+      tags: note.tags,
+      ...(await this.markdownOf(note.doc)),
+    };
   }
 
   /** A note is published as it is created: notes have no drafts. */
@@ -142,17 +164,17 @@ export class AgentService {
     return { id: note.id, createdAt: note.createdAt };
   }
 
-  /** The document as Markdown, its post references as links to the live site. */
-  private async markdownOf(doc: Doc): Promise<MarkdownResult> {
-    const posts = new Map((await this.deps.catalog.posts()).map((post) => [post.id, post]));
-    return docToMarkdown(doc, {
-      postRef: (id) => {
-        const post = posts.get(id);
-        return post
-          ? { title: post.title, href: new URL(`/posts/${post.slug}`, this.deps.siteUrl).href }
-          : null;
-      },
-    });
+  /** The document as Markdown, with the titles of the posts it references as `[[id]]`. */
+  private async markdownOf(
+    doc: Doc,
+  ): Promise<Pick<AgentPost, "markdown" | "losses" | "references">> {
+    const ids = postRefs(doc);
+    const posts = ids.length > 0 ? await this.deps.catalog.posts() : [];
+    const titles = new Map(posts.map((post) => [post.id, post.title]));
+    return {
+      ...docToMarkdown(doc),
+      references: ids.map((id) => ({ id, title: titles.get(id) ?? null })),
+    };
   }
 }
 
@@ -162,6 +184,7 @@ function fieldsOf(input: AgentPostInput) {
     slug: input.slug,
     summary: input.summary,
     tags: input.tags === undefined ? undefined : [...input.tags],
+    series: input.series,
     doc: input.markdown === undefined ? undefined : markdownToDoc(input.markdown),
   };
 }

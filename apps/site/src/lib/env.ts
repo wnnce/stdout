@@ -49,6 +49,8 @@ const schema = z.object({
   ALLOWED_HOSTS: z.string().default(""),
   /** Where rendered OG cards are kept between builds (CI restores it with actions/cache). */
   OG_CACHE_DIR: z.string().optional(),
+  /** The site's Cloudflare Web Analytics token; without it no analytics script is loaded. */
+  SITE_ANALYTICS_TOKEN: z.string().optional(),
 });
 
 export interface SiteEnv {
@@ -61,6 +63,7 @@ export interface SiteEnv {
   readonly port: number;
   readonly allowedHosts: readonly string[];
   readonly ogCacheDir: string;
+  readonly analyticsToken: string | null;
 }
 
 /** Parses an environment; `cwd` is where the site runs (`apps/site`). */
@@ -80,6 +83,7 @@ export function parseSiteEnv(
       .map((name) => name.trim())
       .filter(Boolean),
     ogCacheDir: env.OG_CACHE_DIR ?? resolve(cwd, "node_modules/.cache/og"),
+    analyticsToken: env.SITE_ANALYTICS_TOKEN?.trim() || null,
   };
 }
 

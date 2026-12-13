@@ -1,7 +1,7 @@
 /**
  * Checks on the built site (`apps/site/dist`), run by `bun run test:dist` after `bun run build`
  * of the example content: SEO tags on every page, locked posts kept out of indexes and search,
- * post references, notes paging, and a JS budget per page. They guard this code, so they run
+ * post references, redirects from old slugs, series, notes paging, and a JS budget per page. They guard this code, so they run
  * here only, never on an instance's build.
  */
 import { describe, expect, test } from "bun:test";
@@ -96,6 +96,36 @@ describe("built site", () => {
     expect(references).toBeGreaterThan(0);
     expect(broken).toEqual([]);
     expect(leaked).toEqual([]);
+  });
+
+  test("old slugs redirect to built pages, and feed items are keyed by post id", async () => {
+    const { posts } = await loadContent(EXAMPLES);
+    const rules = (await text("_redirects")).trim().split("\n").filter(Boolean);
+    expect(rules.length).toBe(posts.reduce((n, post) => n + post.aliases.length * 2, 0));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      const [from = "", to = "", status] = rule.split(" ");
+      expect(status).toBe("301");
+      expect(await Bun.file(path.join(DIST, to, "index.html")).exists()).toBe(true);
+      expect(await Bun.file(path.join(DIST, from, "index.html")).exists()).toBe(false);
+    }
+    const guids = [
+      ...(await text("rss.xml")).matchAll(/<guid isPermaLink="false">([^<]+)<\/guid>/g),
+    ];
+    expect(guids.map((m) => m[1])).toEqual(posts.slice(0, guids.length).map((post) => post.id));
+  });
+
+  test("a post in a series shows the series, which has a page in each locale", async () => {
+    const { posts, series } = await loadContent(EXAMPLES);
+    const members = posts.filter((post) => post.series);
+    expect(members.length).toBeGreaterThan(0);
+    for (const post of members) {
+      const entry = series.find((s) => s.id === post.series);
+      for (const prefix of ["", "en/"]) {
+        expect(await text(`${prefix}posts/${post.slug}/index.html`)).toContain("data-series-box");
+        expect(await text(`${prefix}series/${entry?.slug}/index.html`)).toContain(post.title);
+      }
+    }
   });
 
   test("the notes timeline is paged: no page over the limit, every note once", async () => {

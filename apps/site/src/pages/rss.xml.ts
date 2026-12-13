@@ -22,6 +22,8 @@ export const GET: APIRoute = async () => {
         description: rendered ? post.summary || excerpt(rendered.text, 200) : "",
         ...(rendered ? { content: rendered.html } : {}),
         categories: post.tags,
+        // The id, not the link: a renamed post is the same item to feed readers.
+        customData: `<guid isPermaLink="false">${post.id}</guid>`,
       };
     }),
   );

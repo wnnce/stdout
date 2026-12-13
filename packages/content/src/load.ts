@@ -14,6 +14,7 @@ import {
   NOTES_DIR,
   NOTICES_FILE,
   POSTS_DIR,
+  SERIES_FILE,
   SITE_FILE,
   noteFile,
   postFile,
@@ -29,6 +30,8 @@ import {
   type Post,
   pageSchema,
   postSchema,
+  type Series,
+  seriesListSchema,
   type Site,
   siteSchema,
 } from "./schema";
@@ -38,6 +41,7 @@ export interface Content {
   links: FriendLink[];
   notices: Notice[];
   about: Page | null;
+  series: Series[];
   /** Newest first, pinned posts not lifted (pages decide). */
   posts: Post[];
   /** Newest first. */
@@ -121,6 +125,7 @@ export async function loadContent(
   const links = await optional(LINKS_FILE, linksSchema, []);
   const notices = await optional(NOTICES_FILE, noticesSchema, []);
   const about = await optional(ABOUT_FILE, pageSchema, null);
+  const series = await optional(SERIES_FILE, seriesListSchema, []);
 
   const posts: Post[] = [];
   for (const file of await jsonFiles(join(root, POSTS_DIR))) {
@@ -145,11 +150,18 @@ export async function loadContent(
   }
 
   // Cross-file rules.
-  const slugs = new Map<string, string>();
+  // A post answers at its slug and redirects from its aliases: each name leads to one post.
+  const names = new Map<string, string>();
+  const seriesIds = new Set(series?.map((s) => s.id));
   for (const post of posts) {
-    const other = slugs.get(post.slug);
-    if (other) problems.push(`${postFile(post.id)}: slug "${post.slug}" is also used by ${other}`);
-    slugs.set(post.slug, postFile(post.id));
+    for (const name of [post.slug, ...post.aliases]) {
+      const other = names.get(name);
+      if (other) problems.push(`${postFile(post.id)}: slug "${name}" is also used by ${other}`);
+      names.set(name, postFile(post.id));
+    }
+    if (post.series && series && !seriesIds.has(post.series)) {
+      problems.push(`${postFile(post.id)}: series "${post.series}" is not in ${SERIES_FILE}`);
+    }
     for (const tag of post.tags) {
       if (!tagSlug(tag)) problems.push(`${postFile(post.id)}: tag "${tag}" has no usable characters`);
     }
@@ -168,10 +180,12 @@ export async function loadContent(
     ids.add(item.id);
   }
 
-  if (problems.length > 0 || !site || !links || !notices) throw new ContentError(problems);
+  if (problems.length > 0 || !site || !links || !notices || !series) {
+    throw new ContentError(problems);
+  }
 
   // Offsets may differ between files, so compare instants, not strings.
   posts.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
   notes.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  return { site, links, notices, about, posts, notes };
+  return { site, links, notices, about, series, posts, notes };
 }

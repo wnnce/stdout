@@ -14,6 +14,7 @@ import {
   FileText,
   Info,
   KeyRound,
+  Layers,
   Link2,
   LogOut,
   Megaphone,
@@ -75,6 +76,7 @@ const NAV_GROUPS = [
     items: [
       { to: "/", label: "文章", icon: FileText },
       { to: "/notes", label: "随记", icon: NotebookPen },
+      { to: "/series", label: "系列", icon: Layers },
       { to: "/about", label: "关于页", icon: Info },
     ],
   },
