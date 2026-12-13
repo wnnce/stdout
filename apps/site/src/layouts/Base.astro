@@ -115,6 +115,7 @@ const themeConfig: ThemeConfig = { light: LIGHT_THEME.id, dark: DARK_THEME.id };
     </script>
   </head>
   <body class="terminal">
+    {!isArticle && <canvas class="wave-bg" data-wave-bg aria-hidden="true"></canvas>}
     <!-- A post's TOC comes before its article (so it paints early); skip both to the article. -->
     <a href={isArticle ? "#article" : "#main"} class="skip-link">
       {t("nav.skip")}

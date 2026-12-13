@@ -10,6 +10,7 @@ import { setupSearch } from "./search";
 import { setupStaleNotices } from "./stale";
 import { setupTheme } from "./theme";
 import { setupToc } from "./toc";
+import { setupWaveBg } from "./wave-bg";
 import { enhanceZoom, setupZoom } from "./zoom";
 
 setupTheme();
@@ -21,6 +22,7 @@ setupNotices();
 setupPostPreview();
 setupSearch();
 setupStaleNotices();
+setupWaveBg();
 setupZoom();
 enhanceCode(document);
 enhanceImages(document);

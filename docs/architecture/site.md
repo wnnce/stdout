@@ -29,7 +29,7 @@
 | `src/pages/` 其他 | `404`、`rss.xml`、`robots.txt`、`og/*.png`（OG 图）、`giscus/[theme].css`（按主题生成的评论区样式） |
 | `src/layouts/`, `src/components/` | Astro 组件；`Base.astro` 负责 `<head>`、主题和全站脚本 |
 | `src/lib/` | 构建时代码：`env`（环境变量）、`content`（内容和主题缓存）、`render`（按语言渲染并缓存，解析文章引用）、`refs`（反向链接）、`redirects`（旧链接的 `_redirects`）、`encrypt`、`toc`、`seo`、`og`、`format` |
-| `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`menu`、`panel`（顶栏下展开的面板：手机菜单和手机目录共用）、`scroll`、`post-preview`（窄屏桌面端文章列表简介气泡）、`heatmap`、`notices`、`giscus`、`stale`（过时提醒）；`contracts.ts` 放构建时和浏览器共用的类型 |
+| `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`menu`、`panel`（顶栏下展开的面板：手机菜单和手机目录共用）、`scroll`、`post-preview`（窄屏桌面端文章列表简介气泡）、`wave-bg`（非文章页桌面端底部透视粒子波浪背景）、`heatmap`、`notices`、`giscus`、`stale`（过时提醒）；`contracts.ts` 放构建时和浏览器共用的类型 |
 | `src/i18n/` | 文案（`zh.ts` 为准，`en.ts` 必须对齐）和路由工具 |
 
 ## 2. 核心概念与状态

@@ -60,6 +60,9 @@ describe("built site", () => {
     expect(html.indexOf("data-toc-slot")).toBeLessThan(html.indexOf('<article id="article"'));
     // The script shows the label until a heading is reached; the build must match, or it flickers.
     expect(html).toMatch(/data-mobile-toc-current[^>]*>\s*目录\s*</);
+    // The ambient wave background is omitted on article reading pages and present on index pages.
+    expect(html).not.toContain("data-wave-bg");
+    expect(await text("index.html")).toContain("data-wave-bg");
   });
 
   test("locked posts are locked, not indexed and not searchable", async () => {
