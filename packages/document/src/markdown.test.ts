@@ -245,17 +245,17 @@ describe("document to markdown", () => {
     );
   });
 
-  test("post references become links when they resolve", () => {
+  test("post references are written as [[id]] and read back as the same references", () => {
     const ref = (id: string): DocNode => ({ type: "postRef", attrs: { id } });
-    const { markdown, losses } = docToMarkdown(
-      doc(p(t("see "), ref("a"), t(" and "), ref("gone"))),
-      {
-        postRef: (id) =>
-          id === "a" ? { title: "Post A", href: "https://blog.test/posts/a" } : null,
-      },
+    const original = doc(p(t("see "), ref("aaaaaaaa"), t(" and "), ref("bbbbbbbb")));
+    const { markdown, losses } = docToMarkdown(original);
+    expect(markdown).toBe("see [[aaaaaaaa]] and [[bbbbbbbb]]\n");
+    expect(losses).toEqual([]);
+    expect(markdownToDoc(markdown)).toEqual(original);
+    // Inside code, or not an id, it stays text.
+    expect(markdownToDoc("`[[aaaaaaaa]]` [[no]]")).toEqual(
+      doc(p({ type: "text", text: "[[aaaaaaaa]]", marks: [{ type: "code" }] }, t(" [[no]]"))),
     );
-    expect(markdown).toBe("see [Post A](https://blog.test/posts/a) and \\[\\[gone]]\n");
-    expect(losses).toEqual(["文章引用（写回时会变成普通链接） 2 处"]);
   });
 
   test("what Markdown cannot say is counted", () => {

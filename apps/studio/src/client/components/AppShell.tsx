@@ -14,6 +14,7 @@ import {
   FileText,
   Info,
   KeyRound,
+  Layers,
   Link2,
   LogOut,
   Megaphone,
@@ -27,7 +28,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { Fragment, type Ref, useState } from "react";
 import { errorMessage } from "@/api/client";
 import { keys, sessionQuery, statusQuery } from "@/api/queries";
 import type { StudioStatus } from "@/api/types";
@@ -41,9 +42,14 @@ import {
   MenuTrigger,
 } from "@/components/ui/Menu";
 import { notify } from "@/components/ui/Toast";
+import { SidebarSlotContext } from "@/components/SidebarSlot";
 import { cn } from "@/lib/cn";
 import { logout } from "@/lib/session";
 import { type ThemeChoice, useTheme } from "@/lib/theme";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+
+/** The sidebar shows from `md` up (see the `aside` below). */
+const SIDEBAR_QUERY = "(min-width: 48rem)";
 
 const THEME_OPTIONS = [
   { value: "auto", label: "跟随系统", icon: Monitor },
@@ -75,6 +81,7 @@ const NAV_GROUPS = [
     items: [
       { to: "/", label: "文章", icon: FileText },
       { to: "/notes", label: "随记", icon: NotebookPen },
+      { to: "/series", label: "系列", icon: Layers },
       { to: "/about", label: "关于页", icon: Info },
     ],
   },
@@ -117,6 +124,10 @@ export function AppShell() {
   const session = useQuery(sessionQuery).data;
   const authOff = session?.mode === "off";
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  // Where a page may render into the sidebar, while the sidebar shows it.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [postsLink, setPostsLink] = useState<HTMLElement | null>(null);
+  const sidebarShown = useMediaQuery(SIDEBAR_QUERY) && !collapsed;
   const { choice, cycle } = useTheme();
   const themeOption = THEME_OPTIONS.find((item) => item.value === choice) ?? THEME_OPTIONS[0];
   const ThemeIcon = themeOption.icon;
@@ -187,12 +198,15 @@ export function AppShell() {
               )}
               <div className="flex flex-col gap-0.5">
                 {group.items.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    item={item}
-                    active={isActive(item.to, pathname)}
-                    collapsed={collapsed}
-                  />
+                  <Fragment key={item.to}>
+                    <NavLink
+                      item={item}
+                      active={isActive(item.to, pathname)}
+                      collapsed={collapsed}
+                      {...(item.to === "/" ? { ref: setPostsLink } : {})}
+                    />
+                    {item.to === "/" && !collapsed && <div ref={setSlot} />}
+                  </Fragment>
                 ))}
               </div>
             </div>
@@ -285,9 +299,11 @@ export function AppShell() {
             <AccountMenu compact side="bottom" />
           </div>
         </nav>
-        <PageTransition>
-          <Outlet />
-        </PageTransition>
+        <SidebarSlotContext.Provider value={sidebarShown && slot ? { slot, postsLink } : null}>
+          <PageTransition>
+            <Outlet />
+          </PageTransition>
+        </SidebarSlotContext.Provider>
       </div>
     </>
   );
@@ -297,20 +313,23 @@ function NavLink({
   item,
   active,
   collapsed,
+  ref,
 }: {
   item: NavItem;
   active: boolean;
   collapsed: boolean;
+  ref?: Ref<HTMLAnchorElement>;
 }) {
   const Icon = item.icon;
   return (
     <Link
+      ref={ref}
       to={item.to}
       title={collapsed ? item.label : undefined}
       aria-label={collapsed ? item.label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-8 items-center rounded-md text-small transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring [&_svg]:size-4",
+        "relative flex h-8 items-center rounded-md text-small transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring data-[drop-over]:bg-accent/10 data-[drop-over]:ring-2 data-[drop-over]:ring-accent [&_svg]:size-4",
         collapsed ? "justify-center px-0" : "gap-2.5 pr-2.5 pl-3",
         active
           ? "font-medium text-fg hover:bg-surface-hover/70"

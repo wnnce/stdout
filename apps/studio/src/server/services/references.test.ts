@@ -63,7 +63,13 @@ describe("references", () => {
 
     expect((await references.search()).map((item) => item.id)).toEqual(["post0002", "post0001"]);
     expect(await references.search("old")).toEqual([
-      { id: "post0001", slug: "post0001", title: "Old one", publishedAt: "2026-01-01T00:00:00Z" },
+      {
+        id: "post0001",
+        slug: "post0001",
+        title: "Old one",
+        publishedAt: "2026-01-01T00:00:00Z",
+        private: false,
+      },
     ]);
     expect((await references.search("go")).map((item) => item.id)).toEqual(["post0002"]);
     expect(await references.search("", 1)).toHaveLength(1);

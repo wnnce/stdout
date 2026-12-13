@@ -1,13 +1,14 @@
 /**
  * Checks on the built site (`apps/site/dist`), run by `bun run test:dist` after `bun run build`
  * of the example content: SEO tags on every page, locked posts kept out of indexes and search,
- * post references, notes paging, and a JS budget per page. They guard this code, so they run
+ * post references, redirects from old slugs, series, categories, private posts kept out of
+ * everything, notes paging, and a JS budget per page. They guard this code, so they run
  * here only, never on an instance's build.
  */
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import { dayKey } from "@blog/content";
-import { loadContent } from "@blog/content/load";
+import { dayKey, isPrivateCategory } from "@blog/content";
+import { loadContent, publicContent } from "@blog/content/load";
 import { LOCALES, translator } from "../../apps/site/src/i18n/messages";
 import { NOTES_PER_PAGE } from "../../apps/site/src/lib/paging";
 import { ROOT } from "../source";
@@ -24,6 +25,9 @@ async function files(pattern: string): Promise<string[]> {
 }
 
 const text = (file: string) => Bun.file(path.join(DIST, file)).text();
+
+/** What the site shows of the examples: private posts left out. */
+const examples = async () => publicContent(await loadContent(EXAMPLES));
 
 function meta(html: string, attr: "name" | "property", key: string): string | null {
   const match = new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`).exec(html);
@@ -59,7 +63,7 @@ describe("built site", () => {
   });
 
   test("locked posts are locked, not indexed and not searchable", async () => {
-    const { posts } = await loadContent(EXAMPLES);
+    const { posts } = await examples();
     const locked = posts.filter((post) => post.encryption);
     expect(locked.length).toBeGreaterThan(0);
     for (const post of locked) {
@@ -71,7 +75,7 @@ describe("built site", () => {
   });
 
   test("post references link to built pages, and locked posts are never backlinks", async () => {
-    const { posts } = await loadContent(EXAMPLES);
+    const { posts } = await examples();
     const lockedPaths = posts
       .filter((post) => post.encryption)
       .flatMap((post) => [`/posts/${post.slug}`, `/en/posts/${post.slug}`]);
@@ -98,8 +102,74 @@ describe("built site", () => {
     expect(leaked).toEqual([]);
   });
 
+  test("old slugs redirect to built pages, and feed items are keyed by post id", async () => {
+    const { posts } = await examples();
+    const rules = (await text("_redirects")).trim().split("\n").filter(Boolean);
+    expect(rules.length).toBe(posts.reduce((n, post) => n + post.aliases.length * 2, 0));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      const [from = "", to = "", status] = rule.split(" ");
+      expect(status).toBe("301");
+      expect(await Bun.file(path.join(DIST, to, "index.html")).exists()).toBe(true);
+      expect(await Bun.file(path.join(DIST, from, "index.html")).exists()).toBe(false);
+    }
+    const guids = [
+      ...(await text("rss.xml")).matchAll(/<guid isPermaLink="false">([^<]+)<\/guid>/g),
+    ];
+    expect(guids.map((m) => m[1])).toEqual(posts.slice(0, guids.length).map((post) => post.id));
+  });
+
+  test("a post in a series shows the series, which has a page in each locale", async () => {
+    const { posts, series } = await examples();
+    const members = posts.filter((post) => post.series);
+    expect(members.length).toBeGreaterThan(0);
+    for (const post of members) {
+      const entry = series.find((s) => s.id === post.series);
+      for (const prefix of ["", "en/"]) {
+        expect(await text(`${prefix}posts/${post.slug}/index.html`)).toContain("data-series-box");
+        expect(await text(`${prefix}series/${entry?.slug}/index.html`)).toContain(post.title);
+      }
+    }
+  });
+
+  test("private posts and categories appear nowhere in the build", async () => {
+    const all = await loadContent(EXAMPLES);
+    const hidden = all.posts.filter((post) => isPrivateCategory(all.categories, post.category));
+    const hiddenCategories = all.categories.filter((c) => isPrivateCategory(all.categories, c.id));
+    expect(hidden.length).toBeGreaterThan(0);
+    const needles = [
+      ...hidden.flatMap((post) => [post.id, `/posts/${post.slug}`, post.title]),
+      // Names can be ordinary words ("2026"); slugs are what pages are built under.
+      ...hiddenCategories.map((c) => `/categories/${c.slug}"`),
+    ];
+    const leaks: string[] = [];
+    for (const file of await files("**/*.{html,xml,txt,json}")) {
+      const body = await text(file);
+      for (const needle of needles) if (body.includes(needle)) leaks.push(`${file}: ${needle}`);
+    }
+    expect(leaks).toEqual([]);
+    for (const post of hidden) {
+      expect(await Bun.file(path.join(DIST, `posts/${post.slug}/index.html`)).exists()).toBe(false);
+      expect(await Bun.file(path.join(DIST, `og/${post.id}.png`)).exists()).toBe(false);
+    }
+  });
+
+  test("each category with posts has a page listing them, its subcategories' included", async () => {
+    const { posts } = await examples();
+    const categorized = posts.filter((post) => post.category);
+    expect(categorized.length).toBeGreaterThan(0);
+    const index = await text("categories/index.html");
+    for (const post of categorized) {
+      const html = await text(`posts/${post.slug}/index.html`);
+      const match = /href="\/categories\/([^"]+)"/.exec(html);
+      expect(match).not.toBeNull();
+      expect(index).toContain(`/categories/${match?.[1]}`);
+      expect(await text(`categories/${match?.[1]}/index.html`)).toContain(post.title);
+    }
+  });
+
   test("the notes timeline is paged: no page over the limit, every note once", async () => {
-    const { notes } = await loadContent(EXAMPLES);
+    const { notes } = await examples();
     for (const prefix of ["", "en/"]) {
       const pages = [
         `${prefix}notes/index.html`,
@@ -116,7 +186,7 @@ describe("built site", () => {
   });
 
   test("home and notes show only their own creations and edits in both locales", async () => {
-    const { site, posts, notes } = await loadContent(EXAMPLES);
+    const { site, posts, notes } = await examples();
     const dates = {
       post: posts.map((post) => dayKey(post.publishedAt, site.timezone)),
       note: notes.map((note) => dayKey(note.createdAt, site.timezone)),

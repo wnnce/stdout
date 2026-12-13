@@ -1,4 +1,4 @@
-import { linksSchema, noticesSchema, siteSchema } from "@blog/content";
+import { linksSchema, noticesSchema, seriesListSchema, siteSchema } from "@blog/content";
 import { z } from "zod";
 import type { ZodType } from "zod";
 import { badRequestResponse, conflictResponse, jsonBody, jsonContent, defineRoute } from "./common";
@@ -13,6 +13,7 @@ const savedSchema = z.object({ sha: z.string() }).meta({ id: "SavedFile" });
 const siteContract = siteSchema.meta({ id: "Site" });
 const linksContract = linksSchema.meta({ id: "Links" });
 const noticesContract = noticesSchema.meta({ id: "Notices" });
+const seriesContract = seriesListSchema.meta({ id: "SeriesList" });
 
 export const getSiteRoute = defineRoute("read", {
   method: "get",
@@ -79,6 +80,30 @@ export const saveNoticesRoute = defineRoute("publish", {
   tags: TAGS,
   summary: "Validate and commit content/notices.json",
   request: { body: jsonBody(z.object({ data: noticesContract, sha: shaSchema })) },
+  responses: {
+    200: jsonContent(savedSchema, "Saved"),
+    400: badRequestResponse,
+    409: conflictResponse,
+  },
+});
+
+export const getSeriesRoute = defineRoute("read", {
+  method: "get",
+  path: "/series",
+  tags: TAGS,
+  summary: "content/series.json",
+  responses: {
+    200: jsonContent(fileSchema(seriesContract, "SeriesFile"), "The series"),
+    400: badRequestResponse,
+  },
+});
+
+export const saveSeriesRoute = defineRoute("publish", {
+  method: "put",
+  path: "/series",
+  tags: TAGS,
+  summary: "Validate and commit content/series.json; a series with published posts stays",
+  request: { body: jsonBody(z.object({ data: seriesContract, sha: shaSchema })) },
   responses: {
     200: jsonContent(savedSchema, "Saved"),
     400: badRequestResponse,

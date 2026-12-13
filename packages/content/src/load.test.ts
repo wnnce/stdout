@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONTENT_FORMAT, FORMAT_FILE, noteFile, postEditHistory } from "./index";
-import { ContentError, loadContent } from "./load";
+import { ContentError, loadContent, publicContent } from "./load";
 import { serialize } from "./paths";
 
 const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }] };
@@ -92,7 +92,7 @@ describe("loadContent", () => {
     const { posts, notes } = await loadContent(dir);
     expect(posts.map(postEditHistory)).toEqual([[]]);
     expect(notes[0]?.editHistory).toEqual([updatedAt]);
-    await expect(loadContent(dir, 0)).rejects.toThrow("content format 1 is newer");
+    await expect(loadContent(dir, 0)).rejects.toThrow(`content format ${CONTENT_FORMAT} is newer`);
   });
 
   test("rejects invalid modification timestamps in posts and notes", async () => {
@@ -136,11 +136,91 @@ describe("loadContent", () => {
     expect(problems).toContain("file name must be content/notes/2026/12/dddddddd.json");
   });
 
+  test("series and old slugs: every URL name leads to one post, every series exists", async () => {
+    const goNotes = { id: "seriesaa", slug: "go-notes", title: "Go 笔记" };
+    const series = [goNotes];
+    const dir = await repo({
+      "content/site.json": site,
+      "content/series.json": series,
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", "2026-12-01T10:00:00Z", {
+        aliases: ["old-a"],
+        series: "seriesaa",
+      }),
+      "content/posts/bbbbbbbb.json": post("bbbbbbbb", "b", "2026-12-01T10:00:00Z"),
+    });
+    const content = await loadContent(dir);
+    expect(content.series).toEqual([{ ...goNotes, description: "" }]);
+    expect(content.posts.find((p) => p.id === "bbbbbbbb")).toMatchObject({
+      aliases: [],
+      series: null,
+      staleNotice: true,
+    });
+
+    await writeFile(
+      join(dir, "content/posts/bbbbbbbb.json"),
+      serialize(post("bbbbbbbb", "old-a", "2026-12-01T10:00:00Z", { series: "nowhere1" })),
+    );
+    const error = (await loadContent(dir).catch((e: unknown) => e)) as ContentError;
+    expect(error.problems).toEqual([
+      'content/posts/bbbbbbbb.json: slug "old-a" is also used by content/posts/aaaaaaaa.json',
+      'content/posts/bbbbbbbb.json: series "nowhere1" is not in content/series.json',
+    ]);
+
+    const twice = [goNotes, { ...goNotes, id: "seriesbb" }];
+    await writeFile(join(dir, "content/series.json"), serialize(twice));
+    const again = (await loadContent(dir).catch((e: unknown) => e)) as ContentError;
+    expect(again.problems.join("\n")).toContain('slug "go-notes" is used by more than one series');
+  });
+
+  test("a post's category must exist", async () => {
+    const dir = await repo({
+      "content/categories.json": [{ id: "techcat1", slug: "tech", name: "技术" }],
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", "2026-12-01T10:00:00Z", {
+        category: "techcat1",
+      }),
+      "content/posts/bbbbbbbb.json": post("bbbbbbbb", "b", "2026-12-01T10:00:00Z", {
+        category: "nowhere1",
+      }),
+    });
+    const error = (await loadContent(dir).catch((e: unknown) => e)) as ContentError;
+    expect(error.problems).toEqual([
+      'content/posts/bbbbbbbb.json: category "nowhere1" is not in content/categories.json',
+    ]);
+  });
+
+  test("the public view leaves out private categories, those under them, and their posts", async () => {
+    const dir = await repo({
+      "content/categories.json": [
+        { id: "journal1", slug: "journal", name: "日记", private: true },
+        { id: "year2026", slug: "y2026", name: "2026", parent: "journal1" },
+        { id: "techcat1", slug: "tech", name: "技术" },
+      ],
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", "2026-12-01T10:00:00Z", {
+        category: "year2026",
+      }),
+      "content/posts/bbbbbbbb.json": post("bbbbbbbb", "b", "2026-12-01T10:00:00Z", {
+        category: "techcat1",
+      }),
+      "content/posts/cccccccc.json": post("cccccccc", "c", "2026-12-01T10:00:00Z"),
+    });
+    const content = publicContent(await loadContent(dir));
+    expect(content.posts.map((p) => p.id).sort()).toEqual(["bbbbbbbb", "cccccccc"]);
+    expect(content.categories.map((c) => c.id)).toEqual(["techcat1"]);
+  });
+
   test("an empty repository loads with defaults", async () => {
     const content = await loadContent(await repo({}));
     expect(content.site).toMatchObject({ title: "stdout", author: "", timezone: "UTC" });
     expect(content.site.encryptionGroups).toEqual([]);
-    expect(content).toMatchObject({ links: [], notices: [], about: null, posts: [], notes: [] });
+    expect(content).toMatchObject({
+      links: [],
+      notices: [],
+      about: null,
+      categories: [],
+      series: [],
+      posts: [],
+      notes: [],
+    });
   });
 
   test("a site.json from before the address moved to deployment still loads", async () => {

@@ -5,6 +5,8 @@ export const en: Messages = {
     home: "Home",
     notes: "Notes",
     tags: "Tags",
+    categories: "Categories",
+    series: "Series",
     links: "Links",
     about: "About",
     menu: "Navigation",
@@ -51,6 +53,8 @@ export const en: Messages = {
     next: "Next",
     comments: "Comments",
     backlinks: "Referenced by",
+    stale:
+      "This post was last updated on {date}, more than a year ago; some of it may be out of date.",
   },
   encrypted: {
     badge: "Locked",
@@ -67,6 +71,20 @@ export const en: Messages = {
     count: "{count} posts",
     empty: "No tags yet.",
     tagTitle: "Tag: {tag}",
+  },
+  categories: {
+    title: "Categories",
+    empty: "No categories yet.",
+    count: "{count} posts",
+    categoryTitle: "Category: {category}",
+    path: "Category",
+  },
+  series: {
+    title: "Series",
+    empty: "No series yet.",
+    count: "{count} posts",
+    position: "Part {index} of {total}",
+    seriesTitle: "Series: {series}",
   },
   notes: {
     title: "Notes",

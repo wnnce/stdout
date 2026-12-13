@@ -2,7 +2,7 @@ import { CONTENT_FORMAT, FORMAT_FILE, formatSchema } from "@blog/content";
 import { ContentFormatError } from "../../domain/errors";
 import type { DeployStatus, Revision } from "../../domain/publishing";
 import { jsonChange, readJson } from "./files";
-import type { ContentStore, FileChange, StoredFile } from "./types";
+import type { ContentStore, FileChange, GuardedChange, StoredFile } from "./types";
 
 /**
  * A store that keeps `content/format.json` in step with this code (Design 05). Before every
@@ -36,6 +36,11 @@ export class FormatGuardedStore implements ContentStore {
   async commit(message: string, change: FileChange, expectedSha: string | null): Promise<string> {
     await this.checkFormat();
     return this.store.commit(message, change, expectedSha);
+  }
+
+  async commitMany(message: string, changes: readonly GuardedChange[]): Promise<string> {
+    await this.checkFormat();
+    return this.store.commitMany(message, changes);
   }
 
   history(path: string): Promise<Revision[]> {

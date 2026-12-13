@@ -14,6 +14,8 @@
   "encryption": {
     "group": "friends"
   },
+  "series": "demoseries1",
+  "category": "democat001",
   "doc": {
     "type": "doc",
     "content": [

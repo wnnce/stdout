@@ -10,6 +10,7 @@ import { FormatGuardedStore } from "./platform/content/format-guard";
 import type { ContentStore } from "./platform/content/types";
 import type { Db } from "./platform/db/db";
 import { Drafts } from "./platform/drafts";
+import { PostCategories } from "./platform/post-categories";
 import { GitHubOAuth } from "./platform/github-oauth";
 import type { Logger } from "./platform/logger";
 import { type MediaStorage, S3Storage } from "./platform/media/s3";
@@ -21,11 +22,14 @@ import { AgentService } from "./services/agent";
 import { ApiKeyService } from "./services/api-keys";
 import { AuthService, type AuthServiceDeps } from "./services/auth";
 import { ContentCatalog } from "./services/catalog";
+import { CategoryService } from "./services/categories";
 import { MediaService } from "./services/media";
 import { NoteService } from "./services/notes";
+import { OrganizeService } from "./services/organize";
 import { PostService } from "./services/posts";
 import { PreviewService } from "./services/preview";
 import { ReferenceService } from "./services/references";
+import { SeriesService } from "./services/series";
 import { SettingsService } from "./services/settings";
 import { StatusService } from "./services/status";
 
@@ -53,11 +57,32 @@ export function createServices(parts: StudioParts) {
   const index = new ContentIndex({ db, store, logger });
   const settings = new SettingsService({ store });
   const catalog = new ContentCatalog({ store, index });
-  const references = new ReferenceService({ catalog });
+  const categories = new CategoryService({ store });
+  const postCategories = new PostCategories(db);
+  const references = new ReferenceService({ catalog, categories });
+  const series = new SeriesService({ store, catalog });
   const media = new MediaService({ storage: parts.storage, prefix: parts.mediaPrefix, now });
   const auth = new AuthService({ sessions: new Sessions(db), github: parts.github, now, logger });
   const apiKeys = new ApiKeyService({ keys: new ApiKeys(db), now, logger });
-  const posts = new PostService({ store, drafts, catalog, references, settings, now });
+  const posts = new PostService({
+    store,
+    drafts,
+    catalog,
+    references,
+    settings,
+    series,
+    categories,
+    postCategories,
+    now,
+  });
+  const organize = new OrganizeService({
+    store,
+    catalog,
+    categories,
+    drafts,
+    postCategories,
+    posts,
+  });
   const notes = new NoteService({ store, catalog, references, settings, now });
   return {
     auth,
@@ -67,11 +92,22 @@ export function createServices(parts: StudioParts) {
     drafts,
     logger,
     settings,
+    series,
+    categories,
+    organize,
     media,
     references,
     posts,
     notes,
-    agent: new AgentService({ posts, notes, settings, catalog, siteUrl: parts.siteUrl }),
+    agent: new AgentService({
+      posts,
+      notes,
+      settings,
+      series,
+      organize,
+      catalog,
+      siteUrl: parts.siteUrl,
+    }),
     about: new AboutService({ store, drafts, references, now }),
     preview: new PreviewService({ catalog, siteUrl: parts.siteUrl }),
     status: new StatusService({ store, target: parts.target, media, logger }),

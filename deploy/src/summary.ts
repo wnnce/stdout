@@ -46,6 +46,9 @@ export function summary(plan: Plan, outcome: Outcome): string {
   lines.push(
     `| 加密文章 | ${plan.encryption ? "已配置密码" : "未配置 `ENCRYPTION_GROUPS`；有加密文章时构建会失败并指出是哪一篇"} | |`,
   );
+  lines.push(
+    `| 访问统计 | ${plan.analyticsToken ? "已开启（Cloudflare Web Analytics）" : "未开启：在变量里设置 `SITE_ANALYTICS_TOKEN` 即可开启"} | |`,
+  );
 
   if (outcome.tokenReaches === false) {
     lines.push(

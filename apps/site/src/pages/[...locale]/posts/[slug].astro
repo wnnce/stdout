@@ -5,12 +5,14 @@ import type { GetStaticPaths } from "astro";
 import Backlinks from "../../../components/Backlinks.astro";
 import Giscus from "../../../components/Giscus.astro";
 import PostMeta from "../../../components/PostMeta.astro";
+import SeriesBox from "../../../components/SeriesBox.astro";
+import StaleNotice from "../../../components/StaleNotice.astro";
 import Toc from "../../../components/Toc.astro";
 import Unlock from "../../../components/Unlock.astro";
 import { type Locale, LOCALES, translator } from "../../../i18n/messages";
 import { localeParam, localePath } from "../../../i18n/routing";
 import Base from "../../../layouts/Base.astro";
-import { getContent } from "../../../lib/content";
+import { getContent, seriesIndex } from "../../../lib/content";
 import { lock } from "../../../lib/encrypt";
 import { backlinks } from "../../../lib/refs";
 import { render } from "../../../lib/render";
@@ -37,7 +39,10 @@ interface Props {
 
 const { locale, post, previous, next } = Astro.props;
 const t = translator(locale);
-const { site, posts } = await getContent();
+const { site, posts, series } = await getContent();
+const seriesEntry = post.series
+  ? seriesIndex(series, posts).find((entry) => entry.series.id === post.series)
+  : undefined;
 const referencedBy = backlinks(posts).get(post.id) ?? [];
 const rendered = await render(`${post.id}:${post.updatedAt}`, post.doc, locale);
 const locked = post.encryption !== null;
@@ -94,6 +99,8 @@ const comments = Boolean(site.giscus) && post.comments && !locked;
           />
         )}
       </header>
+      {seriesEntry && <SeriesBox locale={locale} entry={seriesEntry} current={post.id} />}
+      <StaleNotice locale={locale} post={post} />
       {payload ? (
         <Unlock locale={locale} payload={payload} hint={group?.hint ?? ""} />
       ) : (

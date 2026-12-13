@@ -2,8 +2,9 @@
  * Markdown in and out of documents, for agents (Design 06 §3.4). Standard Markdown (CommonMark)
  * with GFM (tables, task lists, strikethrough, autolinks), plus a few things easy to write:
  * GitHub's `> [!NOTE]` alerts become callouts, ```` ```mermaid ```` blocks become diagrams, and
- * `$…$` / `$$…$$` become math. Everything else in a document (colors, highlights, image sizes, …)
- * has no Markdown; writing a document out reports what it could not keep.
+ * `$…$` / `$$…$$` become math, and `[[id]]` is a reference to the post with that id. Everything
+ * else in a document (colors, highlights, image sizes, …) has no Markdown; writing a document out
+ * reports what it could not keep.
  *
  * Pure functions on the mdast syntax tree: no DOM, so they run in Bun and on Workers alike.
  */
@@ -278,6 +279,25 @@ function text(value: string, marks: Mark[]): DocNode[] {
   return [{ type: "text", text: value, ...(marks.length ? { marks } : {}) }];
 }
 
+/**
+ * A post reference written as `[[id]]` (the id pattern of `@blog/content`, which this package
+ * cannot import). References take no marks in the editor.
+ */
+const POST_REF_TEXT = /\[\[([a-z0-9]{6,32})\]\]/g;
+
+/** Text with its `[[id]]` references as reference nodes. */
+function textWithRefs(value: string, marks: Mark[]): DocNode[] {
+  const out: DocNode[] = [];
+  let last = 0;
+  for (const match of value.matchAll(POST_REF_TEXT)) {
+    out.push(...text(value.slice(last, match.index), marks));
+    out.push({ type: POST_REF, attrs: { id: match[1] } });
+    last = match.index + match[0].length;
+  }
+  out.push(...text(value.slice(last), marks));
+  return out;
+}
+
 function withMark(marks: Mark[], mark: Mark): Mark[] {
   return marks.some((m) => m.type === mark.type) ? marks : [...marks, mark];
 }
@@ -285,7 +305,7 @@ function withMark(marks: Mark[], mark: Mark): Mark[] {
 function inlineNode(node: Md.PhrasingContent, marks: Mark[], ctx: ReadContext): DocNode[] {
   switch (node.type) {
     case "text":
-      return text(node.value, marks);
+      return textWithRefs(node.value, marks);
     case "strong":
       return inline(node.children, withMark(marks, { type: "bold" }), ctx);
     case "emphasis":
@@ -363,11 +383,6 @@ function plain(nodes: readonly Md.PhrasingContent[]): string {
 
 // --- document → Markdown --------------------------------------------------------------------
 
-export interface MarkdownOptions {
-  /** A post reference's title and link; without one it is written as `[[id]]`. */
-  readonly postRef?: (id: string) => { readonly title: string; readonly href: string } | null;
-}
-
 export interface MarkdownResult {
   readonly markdown: string;
   /** What the Markdown could not keep, for the author or agent: "文字颜色 3 处". */
@@ -388,12 +403,11 @@ class Losses {
 }
 
 interface WriteContext {
-  readonly options: MarkdownOptions;
   readonly losses: Losses;
 }
 
-export function docToMarkdown(doc: Doc, options: MarkdownOptions = {}): MarkdownResult {
-  const ctx: WriteContext = { options, losses: new Losses() };
+export function docToMarkdown(doc: Doc): MarkdownResult {
+  const ctx: WriteContext = { losses: new Losses() };
   const root: Md.Root = { type: "root", children: toBlocks(doc.content ?? [], ctx) };
   const markdown = toMarkdown(root, {
     extensions: [gfmToMarkdown(), mathToMarkdown()],
@@ -603,18 +617,9 @@ function leaves(node: DocNode, ctx: WriteContext): Leaf[] {
       return [{ wrap: NO_WRAP, node: { type: "break" } }];
     case "inlineMath":
       return [{ wrap: NO_WRAP, node: { type: "inlineMath", value: stringAttr(node, "latex") } }];
-    case POST_REF: {
-      ctx.losses.add("文章引用（写回时会变成普通链接）");
-      const id = stringAttr(node, "id");
-      const target = ctx.options.postRef?.(id) ?? null;
-      if (!target) return [{ wrap: NO_WRAP, node: { type: "text", value: `[[${id}]]` } }];
-      return [
-        {
-          wrap: new Map([["link", target.href]]),
-          node: { type: "text", value: target.title },
-        },
-      ];
-    }
+    case POST_REF:
+      // Raw, so the brackets are not escaped; reading it back makes the same reference.
+      return [{ wrap: NO_WRAP, node: { type: "html", value: `[[${stringAttr(node, "id")}]]` } }];
     default:
       return (node.content ?? []).flatMap((child) => leaves(child, ctx));
   }

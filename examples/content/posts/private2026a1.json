@@ -1,0 +1,30 @@
+{
+  "id": "private2026a1",
+  "slug": "private-journal",
+  "title": "私密日记示例：不会出现在网站上",
+  "summary": "放在私密分类“日记”的子分类里，构建时整个跳过。",
+  "tags": [
+    "日记"
+  ],
+  "publishedAt": "2026-12-10T21:00:00+08:00",
+  "updatedAt": "2026-12-10T21:00:00+08:00",
+  "pinned": false,
+  "cover": null,
+  "comments": true,
+  "encryption": null,
+  "category": "journal2026",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "这一篇在私密分类里：studio 能看到，阅读端的任何页面、搜索、RSS 都不会有它。"
+          }
+        ]
+      }
+    ]
+  }
+}

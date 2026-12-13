@@ -33,6 +33,14 @@ describe("summary", () => {
     expect(text).toContain("未启用：缺少 `STUDIO_OAUTH_CLIENT_ID`");
     expect(text).toContain("https://blog-studio.me.workers.dev/api/auth/callback");
     expect(text).not.toContain("启用图片上传");
+    expect(text).toContain("| 访问统计 | 未开启：在变量里设置 `SITE_ANALYTICS_TOKEN` 即可开启 | |");
+    const tracked = summary(
+      plan({ ...base, values: { ...CLOUDFLARE, SITE_ANALYTICS_TOKEN: "x" } }),
+      {
+        dryRun: false,
+      },
+    );
+    expect(tracked).toContain("| 访问统计 | 已开启（Cloudflare Web Analytics） | |");
   });
 
   test("a deployed studio: its callback, the media hint, and a token that cannot reach", () => {

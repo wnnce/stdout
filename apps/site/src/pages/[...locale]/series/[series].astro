@@ -1,0 +1,58 @@
+---
+import type { GetStaticPaths } from "astro";
+import { type Locale, LOCALES, translator } from "../../../i18n/messages";
+import { localeParam, localePath } from "../../../i18n/routing";
+import Base from "../../../layouts/Base.astro";
+import { getContent, type SeriesEntry, seriesIndex } from "../../../lib/content";
+import { formatDate } from "../../../lib/format";
+
+export const getStaticPaths = (async () => {
+  const { series, posts } = await getContent();
+  const entries = seriesIndex(series, posts);
+  return LOCALES.flatMap((locale) =>
+    entries.map((entry) => ({
+      params: { locale: localeParam(locale), series: entry.series.slug },
+      props: { locale, entry },
+    })),
+  );
+}) satisfies GetStaticPaths;
+
+interface Props {
+  locale: Locale;
+  entry: SeriesEntry;
+}
+
+const { locale, entry } = Astro.props;
+const t = translator(locale);
+const { site } = await getContent();
+---
+
+<Base
+  locale={locale}
+  title={t("series.seriesTitle", { series: entry.series.title })}
+  {...(entry.series.description ? { description: entry.series.description } : {})}
+>
+  <h1 class="section-title">
+    <span>{entry.series.title}</span>
+    <span class="text-fg-faint">{t("series.count", { count: entry.posts.length })}</span>
+  </h1>
+  {entry.series.description && <p class="mb-6 text-fg-muted">{entry.series.description}</p>}
+  <ol class="flex flex-col gap-3">
+    {entry.posts.map((post, index) => (
+      <li class="flex items-baseline gap-3">
+        <span class="w-6 shrink-0 text-right font-mono text-caption text-fg-faint">
+          {index + 1}
+        </span>
+        <a
+          href={localePath(locale, `/posts/${post.slug}`)}
+          class="min-w-0 flex-1 text-fg transition-colors hover:text-accent"
+        >
+          {post.title}
+        </a>
+        <time datetime={post.publishedAt} class="shrink-0 font-mono text-caption text-fg-faint">
+          {formatDate(post.publishedAt, locale, site.timezone, "short")}
+        </time>
+      </li>
+    ))}
+  </ol>
+</Base>

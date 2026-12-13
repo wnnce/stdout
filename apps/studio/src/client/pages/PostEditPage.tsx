@@ -1,12 +1,23 @@
+import { categoryPath, isPrivateCategory } from "@blog/content/categories";
 import type { Doc } from "@blog/document";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ArrowLeft, Eye, History, Lock, PenLine, Pin, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowLeft,
+  EyeOff,
+  Eye,
+  Folder,
+  History,
+  Lock,
+  PenLine,
+  Pin,
+  SlidersHorizontal,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
-import { keys, postQuery } from "@/api/queries";
+import { categoriesQuery, keys, postQuery } from "@/api/queries";
 import type { PostDetail, PostDraft, PostStatus } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { PostStatusBadge } from "@/components/PostStatusBadge";
@@ -18,6 +29,7 @@ import { SidePanel } from "@/components/ui/SidePanel";
 import { notify } from "@/components/ui/Toast";
 import { DocEditor } from "@/editor/Editor";
 import { cn } from "@/lib/cn";
+import { organizer } from "@/lib/organizer";
 import { forgetReferences } from "@/lib/references";
 import { uploadImage } from "@/lib/upload";
 import { useDraft } from "@/lib/useDraft";
@@ -86,6 +98,11 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   const id = detail.post.id;
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<PostStatus>(detail.status);
+  // Not part of the draft (Design 07): changing it moves the post at once.
+  const [category, setCategory] = useState(detail.category);
+  const categories = useQuery(categoriesQuery).data?.categories ?? [];
+  const path = categoryPath(categories, category);
+  const isPrivate = isPrivateCategory(categories, category);
   const [panel, setPanel] = useState<Panel | null>(() =>
     window.matchMedia(WIDE_QUERY).matches ? "settings" : null,
   );
@@ -136,6 +153,14 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   function edit(patch: Partial<PostDraft>) {
     draft.update((current) => ({ ...current, ...patch }));
     if (status === "published") setStatus("changed");
+  }
+
+  function move(next: string | null) {
+    const before = category;
+    setCategory(next);
+    void organizer.enqueue([{ type: "movePosts", ids: [id], category: next }]).then((applied) => {
+      if (!applied) setCategory(before);
+    });
   }
 
   const toggle = (next: Panel) => setPanel((current) => (current === next ? null : next));
@@ -203,14 +228,18 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
                 loading={publish.isPending}
                 disabled={!canPublish}
               >
-                发布
+                {isPrivate ? "保存" : "发布"}
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 space-y-3 p-4">
               <div className="space-y-0.5">
-                <p className="text-small font-semibold text-fg">发布这篇文章</p>
+                <p className="text-small font-semibold text-fg">
+                  {isPrivate ? "保存到仓库（不公开）" : "发布这篇文章"}
+                </p>
                 <p className="text-caption text-fg-muted">
-                  本次发布将提交到内容仓库并触发站点更新。
+                  {isPrivate
+                    ? "这篇文章在私密分类里：会提交到内容仓库，但不会出现在网站上。"
+                    : "本次发布将提交到内容仓库并触发站点更新。"}
                 </p>
               </div>
               <Input
@@ -227,7 +256,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
                 </PopoverClose>
                 <PopoverClose asChild>
                   <Button variant="primary" size="sm" onClick={() => publish.mutate()}>
-                    确认发布
+                    {isPrivate ? "保存" : "确认发布"}
                   </Button>
                 </PopoverClose>
               </div>
@@ -247,6 +276,12 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
         <div className="min-w-0 flex-1">
           {/* Hidden, not unmounted, while previewing: the editor keeps its state and history. */}
           <div className={cn("mx-auto max-w-reading px-8 py-12 sm:px-12", previewing && "hidden")}>
+            {isPrivate && (
+              <p className="mb-6 flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-small text-fg-muted">
+                <EyeOff className="size-4 shrink-0" />
+                {`这篇文章在私密分类“${path.map((c) => c.name).join(" / ")}”里，不会公开`}
+              </p>
+            )}
             <textarea
               value={post.title}
               onChange={(event) => edit({ title: event.target.value.replace(/\n/g, "") })}
@@ -261,6 +296,12 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
               onClick={() => setPanel("settings")}
               className="mb-8 flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-subtle pb-4 text-left text-caption text-fg-faint transition-colors outline-none hover:text-fg-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
+              {path.length > 0 && (
+                <span className="inline-flex items-center gap-1 text-fg-muted">
+                  <Folder className="size-3" />
+                  {path.map((c) => c.name).join(" / ")}
+                </span>
+              )}
               <span className="font-mono">/posts/{post.slug || "未设置链接名"}</span>
               {post.tags.length > 0 ? (
                 post.tags.map((tag) => <span key={tag}>#{tag}</span>)
@@ -313,7 +354,15 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
         onClose={() => setPanel(null)}
       >
         {panel === "settings" ? (
-          <PostSettings post={post} status={status} onChange={edit} onReload={onReload} />
+          <PostSettings
+            post={post}
+            status={status}
+            aliases={detail.aliases}
+            category={category}
+            onCategoryChange={move}
+            onChange={edit}
+            onReload={onReload}
+          />
         ) : panel === "history" ? (
           <HistoryPanel id={id} canRestore={settled} onRestored={onReload} />
         ) : null}

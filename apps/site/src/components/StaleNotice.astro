@@ -1,0 +1,34 @@
+---
+import type { Post } from "@blog/content";
+import { type Locale, translator } from "../i18n/messages";
+import { getContent } from "../lib/content";
+import { formatDate } from "../lib/format";
+import { STALE_AFTER_DAYS } from "../scripts/stale";
+
+interface Props {
+  locale: Locale;
+  post: Post;
+}
+
+const { locale, post } = Astro.props;
+const t = translator(locale);
+const { site } = await getContent();
+---
+
+{post.staleNotice && (
+  // Hidden until the reader's browser finds the post old: the page is built only on publishing.
+  <div
+    hidden
+    data-stale-notice
+    data-updated-at={post.updatedAt}
+    data-stale-after-days={STALE_AFTER_DAYS}
+    data-pagefind-ignore
+  >
+    <p class="mb-6 flex gap-2 rounded-md border border-border-subtle bg-muted px-4 py-3 text-small text-fg-muted">
+      <span class="font-mono text-accent" aria-hidden="true">
+        !
+      </span>
+      <span>{t("post.stale", { date: formatDate(post.updatedAt, locale, site.timezone) })}</span>
+    </p>
+  </div>
+)}

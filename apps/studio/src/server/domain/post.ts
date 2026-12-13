@@ -22,6 +22,9 @@ export const postDraftSchema = z.object({
   cover: z.string().nullable(),
   comments: z.boolean(),
   encryption: z.object({ group: z.string() }).nullable(),
+  /** Defaults: drafts saved before these fields existed are still read. */
+  series: z.string().nullable().default(null),
+  staleNotice: z.boolean().default(true),
   doc: docSchema,
 });
 export type PostDraft = z.infer<typeof postDraftSchema>;
@@ -42,6 +45,8 @@ export function emptyPostDraft(id: string): PostDraft {
     cover: null,
     comments: true,
     encryption: null,
+    series: null,
+    staleNotice: true,
     doc: EMPTY_DOC,
   };
 }

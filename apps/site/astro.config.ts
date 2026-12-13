@@ -1,8 +1,12 @@
+import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import sitemap from "@astrojs/sitemap";
+import { loadContent, publicContent } from "@blog/content/load";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
 import { siteEnv } from "./src/lib/env";
+import { redirectsFile } from "./src/lib/redirects";
 
 const env = siteEnv();
 const contentRoot = env.contentRoot;
@@ -18,6 +22,16 @@ export default defineConfig({
       // Error and machine-readable pages stay out of the sitemap.
       filter: (page) => !/\/(404|giscus|og)(\/|$)/.test(new URL(page).pathname),
     }),
+    {
+      // Astro does not route files starting with "_", so `_redirects` is written after the build.
+      name: "blog-redirects",
+      hooks: {
+        "astro:build:done": async ({ dir }) => {
+          const { posts } = publicContent(await loadContent(contentRoot));
+          await writeFile(resolve(fileURLToPath(dir), "_redirects"), redirectsFile(posts));
+        },
+      },
+    },
   ],
   vite: {
     plugins: [

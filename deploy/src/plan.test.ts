@@ -43,6 +43,10 @@ describe("plan", () => {
     // The OAuth App needs the address before the studio exists.
     expect(result.studioUrl).toBe("https://my-blog-studio.me.workers.dev");
     expect(result.encryption).toBe(false);
+    expect(result.analyticsToken).toBeNull();
+    expect(plan(input({ ...CLOUDFLARE, SITE_ANALYTICS_TOKEN: " t0ken " })).analyticsToken).toBe(
+      "t0ken",
+    );
   });
 
   test("without Cloudflare nothing is deployed", () => {

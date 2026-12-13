@@ -14,9 +14,10 @@ import {
   redirect,
   useRouterState,
 } from "@tanstack/react-router";
-import { linksFile, noticesFile, siteFile } from "@/api/files";
+import { linksFile, noticesFile, seriesFile, siteFile } from "@/api/files";
 import {
   apiKeysQuery,
+  categoriesQuery,
   fileQuery,
   noteListQuery,
   type PostFilter,
@@ -28,6 +29,7 @@ import { AppShell } from "@/components/AppShell";
 import { ErrorState } from "@/components/ErrorState";
 import { AboutPage } from "@/pages/AboutPage";
 import { LinksPage } from "@/pages/LinksPage";
+import { SeriesPage } from "@/pages/SeriesPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NotesPage } from "@/pages/NotesPage";
 import { NoticesPage } from "@/pages/NoticesPage";
@@ -98,6 +100,8 @@ const POST_FILTERS: readonly PostFilter[] = ["all", "draft", "changed", "publish
 export interface PostsSearch {
   readonly q?: string;
   readonly status?: PostFilter;
+  /** A category id, or `UNCATEGORIZED`. */
+  readonly category?: string;
 }
 
 const postsRoute = createRoute({
@@ -105,14 +109,21 @@ const postsRoute = createRoute({
   path: "/",
   validateSearch: (search: Record<string, unknown>): PostsSearch => {
     const status = POST_FILTERS.find((filter) => filter === search.status);
+    const category = typeof search.category === "string" ? search.category : "";
     return {
       ...(typeof search.q === "string" && search.q.trim() ? { q: search.q.trim() } : {}),
       ...(status && status !== "all" ? { status } : {}),
+      ...(/^[a-z0-9]{1,40}$/.test(category) ? { category } : {}),
     };
   },
-  loaderDeps: ({ search }) => ({ q: search.q ?? "", status: search.status ?? "all" }),
+  loaderDeps: ({ search }) => ({
+    q: search.q ?? "",
+    status: search.status ?? "all",
+    category: search.category,
+  }),
   loader: ({ context, deps }) => {
     void context.queryClient.prefetchInfiniteQuery(postListQuery(deps));
+    void context.queryClient.prefetchQuery(categoriesQuery);
   },
   component: PostsPage,
 });
@@ -136,6 +147,15 @@ const aboutRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/about",
   component: AboutPage,
+});
+
+const seriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/series",
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(fileQuery(seriesFile));
+  },
+  component: SeriesPage,
 });
 
 const linksRoute = createRoute({
@@ -180,6 +200,7 @@ const routeTree = rootRoute.addChildren([
   postRoute,
   notesRoute,
   aboutRoute,
+  seriesRoute,
   linksRoute,
   noticesRoute,
   settingsRoute,

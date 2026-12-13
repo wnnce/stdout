@@ -1,7 +1,8 @@
 /**
  * A small in-memory GitHub for tests: the REST endpoints `GitHubStore` uses (trees by ref, the
- * Contents API for reads and writes, blobs, commit history, Actions runs), with ETags and 304s
- * like the real API, and a log of every request so tests can count them.
+ * Contents API for reads and writes, blobs, the Git Data API for multi-file commits, commit
+ * history, Actions runs), with ETags and 304s like the real API, and a log of every request so
+ * tests can count them.
  */
 import { blobSha } from "./platform/content/types";
 
@@ -27,11 +28,15 @@ export interface FakeGitHub {
   push(path: string, content: string | null, message?: string): void;
   /** Files above this many bytes come back from the Contents API without content. */
   largeFileBytes: number;
+  /** Runs just before a branch update through the Git Data API, e.g. to push in between. */
+  beforeRefUpdate: (() => void) | null;
 }
 
 export function fakeGitHub(files: Record<string, string>, repo = "me/blog"): FakeGitHub {
   const blobs = new Map<string, string>();
   const commits = new Map<string, Commit>();
+  /** Trees by id: each commit's under `t<commit>`, and those made through the API. */
+  const trees = new Map<string, ReadonlyMap<string, string>>();
   let counter = 0;
   const newId = () => (++counter).toString(16).padStart(40, "0");
   const addBlob = (content: string) => {
@@ -42,17 +47,20 @@ export function fakeGitHub(files: Record<string, string>, repo = "me/blog"): Fak
 
   const initial = new Map<string, string>();
   for (const [path, content] of Object.entries(files)) initial.set(path, addBlob(content));
-  let head = newId();
-  commits.set(head, { tree: initial, parent: null, message: "init" });
+  const addCommit = (commit: Commit) => {
+    const sha = newId();
+    commits.set(sha, commit);
+    trees.set(`t${sha}`, commit.tree);
+    return sha;
+  };
+  let head = addCommit({ tree: initial, parent: null, message: "init" });
 
   const commitChange = (path: string, content: string | null, message: string) => {
     const tree = new Map(commits.get(head)?.tree);
     if (content === null) tree.delete(path);
     else tree.set(path, addBlob(content));
-    const sha = newId();
-    commits.set(sha, { tree, parent: head, message });
-    head = sha;
-    return sha;
+    head = addCommit({ tree, parent: head, message });
+    return head;
   };
 
   const resolve = (ref: string | null) => commits.get(ref === "main" || !ref ? head : ref);
@@ -65,6 +73,7 @@ export function fakeGitHub(files: Record<string, string>, repo = "me/blog"): Fak
       commitChange(path, content, message);
     },
     largeFileBytes: 1024 * 1024,
+    beforeRefUpdate: null,
     fetcher: async (input, init = {}) => {
       const url = new URL(input);
       const path = decodeURIComponent(url.pathname.replace(`/repos/${repo}`, ""));
@@ -93,12 +102,45 @@ export function fakeGitHub(files: Record<string, string>, repo = "me/blog"): Fak
       if (!headers.get("user-agent")) return reply(403, { message: "missing User-Agent" });
 
       if (method === "GET" && path.startsWith("/git/trees/")) {
-        const commit = resolve(path.slice("/git/trees/".length));
+        const ref = path.slice("/git/trees/".length);
+        const commitSha = ref === "main" ? head : ref;
+        const commit = commits.get(commitSha);
         if (!commit) return reply(404, { message: "Not Found" });
         return reply(200, {
+          sha: `t${commitSha}`,
           truncated: false,
           tree: [...commit.tree].map(([p, sha]) => ({ path: p, type: "blob", sha })),
         });
+      }
+      if (method === "GET" && path === "/git/ref/heads/main") {
+        return reply(200, { object: { sha: head } });
+      }
+      if (method === "POST" && path === "/git/trees") {
+        const base = trees.get(body.base_tree);
+        if (!base) return reply(422, { message: "base_tree not found" });
+        const tree = new Map(base);
+        for (const entry of body.tree as { path: string; sha?: null; content?: string }[]) {
+          if (entry.content === undefined) tree.delete(entry.path);
+          else tree.set(entry.path, addBlob(entry.content));
+        }
+        const id = `t${newId()}`;
+        trees.set(id, tree);
+        return reply(201, { sha: id });
+      }
+      if (method === "POST" && path === "/git/commits") {
+        const tree = trees.get(body.tree);
+        if (!tree) return reply(422, { message: "tree not found" });
+        const sha = addCommit({ tree, parent: body.parents[0] ?? null, message: body.message });
+        return reply(201, { sha });
+      }
+      if (method === "PATCH" && path === "/git/refs/heads/main") {
+        fake.beforeRefUpdate?.();
+        fake.beforeRefUpdate = null;
+        if (commits.get(body.sha)?.parent !== head) {
+          return reply(422, { message: "Update is not a fast forward" });
+        }
+        head = body.sha;
+        return reply(200, { object: { sha: head } });
       }
       if (method === "GET" && path.startsWith("/git/blobs/")) {
         const content = blobs.get(path.slice("/git/blobs/".length));

@@ -97,7 +97,7 @@ describe("reading site", () => {
     const links = await page.evaluate<string[]>(
       "[...document.querySelectorAll('[data-menu-panel] nav a')].map((a) => a.getAttribute('href'))",
     );
-    expect(links).toEqual(["/", "/notes", "/tags", "/links", "/about"]);
+    expect(links).toEqual(["/", "/notes", "/tags", "/categories", "/series", "/links", "/about"]);
     expect(
       await page.evaluate(
         "document.querySelector('[data-menu-panel] a[hreflang=\"en\"]').getAttribute('href')",
@@ -198,6 +198,17 @@ describe("reading site", () => {
         "document.querySelector('script[type=\"application/ld+json\"]').textContent",
       ),
     ).toContain("BlogPosting");
+  });
+
+  test("post page: its series, and the stale notice hidden while fresh", async () => {
+    await page.navigate(`${site.url}/posts/hello-world`);
+    expect(
+      await page.evaluate(
+        "document.querySelector('[data-series-box] [aria-current=page]').textContent.trim()",
+      ),
+    ).toBe(await page.evaluate("document.querySelector('h1').textContent.replace('#', '').trim()"));
+    // Updated days ago: the notice stays hidden (`isStale` has its own unit test).
+    expect(await page.evaluate("document.querySelector('[data-stale-notice]').hidden")).toBe(true);
   });
 
   test("search finds Chinese words inside sentences, not locked posts", async () => {

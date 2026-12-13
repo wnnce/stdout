@@ -229,7 +229,7 @@
           "type"
         ]
       },
-      "PostFields": {
+      "NewPost": {
         "type": "object",
         "properties": {
           "title": {
@@ -249,6 +249,12 @@
           },
           "doc": {
             "$ref": "#/components/schemas/Doc"
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -272,6 +278,72 @@
           "doc",
           "draftUpdatedAt",
           "published"
+        ]
+      },
+      "CategoryOverview": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Posts in each category itself, subcategories not counted"
+          },
+          "uncategorized": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "categories",
+          "counts",
+          "uncategorized",
+          "total"
+        ]
+      },
+      "Category": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{6,32}$"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z0-9]{6,32}$",
+            "default": null
+          },
+          "private": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name"
         ]
       },
       "LinksFile": {
@@ -393,12 +465,31 @@
               "integer",
               "null"
             ]
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Old slugs that redirect to the post"
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "private": {
+            "type": "boolean"
           }
         },
         "required": [
           "post",
           "status",
-          "draftUpdatedAt"
+          "draftUpdatedAt",
+          "aliases",
+          "category",
+          "private"
         ]
       },
       "PostDraft": {
@@ -454,6 +545,17 @@
               "group"
             ]
           },
+          "series": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "staleNotice": {
+            "type": "boolean",
+            "default": true
+          },
           "doc": {
             "$ref": "#/components/schemas/Doc"
           }
@@ -471,6 +573,57 @@
           "encryption",
           "doc"
         ]
+      },
+      "SeriesFile": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SeriesList"
+          },
+          "sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Blob sha; null: no file yet"
+          }
+        },
+        "required": [
+          "data",
+          "sha"
+        ]
+      },
+      "SeriesList": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{6,32}$"
+            },
+            "slug": {
+              "type": "string",
+              "maxLength": 80,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 300,
+              "default": ""
+            }
+          },
+          "required": [
+            "id",
+            "slug",
+            "title"
+          ]
+        }
       },
       "AuthSession": {
         "type": "object",
@@ -849,6 +1002,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "private": {
+            "type": "boolean",
+            "description": "In a private category: never on the site"
           }
         },
         "required": [
@@ -860,7 +1023,9 @@
           "editedAt",
           "pinned",
           "encrypted",
-          "tags"
+          "tags",
+          "category",
+          "private"
         ]
       },
       "TagCount": {
@@ -877,6 +1042,257 @@
         "required": [
           "name",
           "posts"
+        ]
+      },
+      "OrganizeResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "applied"
+                ]
+              },
+              "commit": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Null: only drafts moved"
+              },
+              "categories": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            },
+            "required": [
+              "status",
+              "commit",
+              "categories"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "confirm"
+                ]
+              },
+              "impact": {
+                "type": "object",
+                "properties": {
+                  "hidden": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/OrganizedItem"
+                    },
+                    "description": "Published posts leaving the site"
+                  },
+                  "shown": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/OrganizedItem"
+                    },
+                    "description": "Published posts appearing on it"
+                  },
+                  "referencing": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/OrganizedItem"
+                    },
+                    "description": "Public posts and notes referencing a hidden post"
+                  }
+                },
+                "required": [
+                  "hidden",
+                  "shown",
+                  "referencing"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "impact"
+            ]
+          }
+        ]
+      },
+      "OrganizedItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "OrganizeOperation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "createCategory"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]{6,32}$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[a-z0-9]{6,32}$"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Position among the new siblings"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "name",
+              "slug",
+              "parent",
+              "index"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "updateCategory"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]{6,32}$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "private": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "moveCategory"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]{6,32}$"
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[a-z0-9]{6,32}$"
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Position among the new siblings"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "parent",
+              "index"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "deleteCategory"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]{6,32}$"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "movePosts"
+                ]
+              },
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{6,32}$"
+                },
+                "minItems": 1,
+                "maxItems": 100
+              },
+              "category": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[a-z0-9]{6,32}$"
+              }
+            },
+            "required": [
+              "type",
+              "ids",
+              "category"
+            ]
+          }
         ]
       },
       "Preview": {
@@ -956,14 +1372,41 @@
           },
           "publishedAt": {
             "type": "string"
+          },
+          "private": {
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "slug",
           "title",
-          "publishedAt"
+          "publishedAt",
+          "private"
         ]
+      },
+      "PostFields": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "doc": {
+            "$ref": "#/components/schemas/Doc"
+          }
+        }
       },
       "UploadedMedia": {
         "type": "object",
@@ -1328,7 +1771,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PostFields"
+                "$ref": "#/components/schemas/NewPost"
               }
             }
           }
@@ -1416,6 +1859,17 @@
             },
             "required": false,
             "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "description": "A category id (subcategories included), or \"none\""
+            },
+            "required": false,
+            "description": "A category id (subcategories included), or \"none\"",
+            "name": "category",
             "in": "query"
           },
           {
@@ -2282,6 +2736,57 @@
         }
       }
     },
+    "/api/categories": {
+      "get": {
+        "tags": [
+          "Categories"
+        ],
+        "summary": "The category tree and how many posts (drafts included) each category holds",
+        "x-access": "read",
+        "responses": {
+          "200": {
+            "description": "The categories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/links": {
       "get": {
         "tags": [
@@ -2483,6 +2988,142 @@
                 "properties": {
                   "data": {
                     "$ref": "#/components/schemas/Notices"
+                  },
+                  "sha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Blob sha; null: no file yet"
+                  }
+                },
+                "required": [
+                  "data",
+                  "sha"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/series": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "content/series.json",
+        "x-access": "read",
+        "responses": {
+          "200": {
+            "description": "The series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Validate and commit content/series.json; a series with published posts stays",
+        "x-access": "publish",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "data": {
+                    "$ref": "#/components/schemas/SeriesList"
                   },
                   "sha": {
                     "type": [
@@ -3031,6 +3672,94 @@
         "responses": {
           "204": {
             "description": "Done, no body"
+          }
+        }
+      }
+    },
+    "/api/categories/operations": {
+      "post": {
+        "tags": [
+          "Categories"
+        ],
+        "summary": "Apply operations to categories and posts, all or none, in one commit; changes of what is on the site need confirmVisibility",
+        "x-access": "publish",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/OrganizeOperation"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "confirmVisibility": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "operations"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Applied, or what needs confirming first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }

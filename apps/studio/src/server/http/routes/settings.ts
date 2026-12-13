@@ -1,20 +1,24 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
+import type { SeriesService } from "../../services/series";
 import type { SettingsService } from "../../services/settings";
 import {
   getLinksRoute,
   getNoticesRoute,
+  getSeriesRoute,
   getSiteRoute,
   saveLinksRoute,
   saveNoticesRoute,
+  saveSeriesRoute,
   saveSiteRoute,
 } from "../contracts/settings";
 import { createOpenAPIApp } from "../openapi";
 
 export interface SettingsRouteDeps {
   readonly settings: SettingsService;
+  readonly series: SeriesService;
 }
 
-export function createSettingsRouter({ settings }: SettingsRouteDeps): OpenAPIHono {
+export function createSettingsRouter({ settings, series }: SettingsRouteDeps): OpenAPIHono {
   const router = createOpenAPIApp();
 
   router.openapi(getSiteRoute, async (c) => c.json(await settings.site(), 200));
@@ -36,6 +40,13 @@ export function createSettingsRouter({ settings }: SettingsRouteDeps): OpenAPIHo
   router.openapi(saveNoticesRoute, async (c) => {
     const { data, sha } = c.req.valid("json");
     return c.json({ sha: await settings.saveNotices(data, sha) }, 200);
+  });
+
+  router.openapi(getSeriesRoute, async (c) => c.json(await series.list(), 200));
+
+  router.openapi(saveSeriesRoute, async (c) => {
+    const { data, sha } = c.req.valid("json");
+    return c.json({ sha: await series.save(data, sha) }, 200);
   });
 
   return router;

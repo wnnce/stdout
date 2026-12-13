@@ -1,32 +1,76 @@
+import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/element/pointer-outside-of-preview";
+import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
 import {
   type InfiniteData,
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Lock, Pin, Plus, Search, SquarePen, Trash2, X } from "lucide-react";
+import {
+  ChevronDown,
+  Ellipsis,
+  Folder,
+  FolderInput,
+  Lock,
+  Pin,
+  Plus,
+  Search,
+  ShieldOff,
+  SquarePen,
+  Trash2,
+  X,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { api, errorMessage, unwrap } from "@/api/client";
-import { keys, type PostFilter, postListQuery } from "@/api/queries";
-import type { PostSummary } from "@/api/types";
+import {
+  categoriesQuery,
+  keys,
+  type PostFilter,
+  postListQuery,
+  UNCATEGORIZED,
+} from "@/api/queries";
+import type { Category, PostSummary } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { PageContainer, PageHeader } from "@/components/PageLayout";
 import { PostStatusBadge } from "@/components/PostStatusBadge";
+import { useSidebarSlot } from "@/components/SidebarSlot";
 import { ListSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/ConfirmDialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/Menu";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@/components/ui/Menu";
 import { notify } from "@/components/ui/Toast";
 import { backlinkWarning } from "@/lib/backlinks";
 import { cn } from "@/lib/cn";
 import { formatTime } from "@/lib/date";
 import { listItemMotion } from "@/lib/motion";
+import { organizer } from "@/lib/organizer";
 import { forgetReferences } from "@/lib/references";
 import { useSentinel } from "@/lib/useSentinel";
+import { categoryChoices, type DragData } from "./posts/categories";
+import { CategoryTree, PrivateMark } from "./posts/CategoryTree";
 
 const route = getRouteApi("/");
 
@@ -47,7 +91,29 @@ export function PostsPage() {
   const queryClient = useQueryClient();
   const q = search.q ?? "";
   const status = search.status ?? "all";
+  const category = search.category;
   const [typed, setTyped] = useState(q);
+  const [treeOpen, setTreeOpen] = useState(false);
+  // In the app sidebar when it shows; otherwise above the list, folded.
+  const sidebar = useSidebarSlot();
+  const categories = useQuery(categoriesQuery).data?.categories ?? [];
+  const selectedName =
+    category === undefined
+      ? "全部文章"
+      : category === UNCATEGORIZED
+        ? "未分类"
+        : (categories.find((c) => c.id === category)?.name ?? "全部文章");
+  const choose = (next: string | undefined) => {
+    setTreeOpen(false);
+    void navigateList({
+      search: {
+        ...(q ? { q } : {}),
+        ...(status !== "all" ? { status } : {}),
+        ...(next ? { category: next } : {}),
+      },
+      replace: true,
+    });
+  };
 
   // The URL follows the search box after a pause; going back restores both.
   useEffect(() => {
@@ -55,15 +121,25 @@ export function PostsPage() {
       const next = typed.trim();
       if (next === q) return;
       void navigateList({
-        search: (current) => ({ ...(next ? { q: next } : {}), ...pick(current) }),
+        search: (current) => ({
+          ...(next ? { q: next } : {}),
+          ...pick(current),
+          ...(category ? { category } : {}),
+        }),
         replace: true,
       });
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [typed, q, navigateList]);
+  }, [typed, q, category, navigateList]);
 
+  // A new post starts in the category being looked at.
   const create = useMutation({
-    mutationFn: () => unwrap(api.POST("/api/posts")),
+    mutationFn: () =>
+      unwrap(
+        api.POST("/api/posts", {
+          body: category && category !== UNCATEGORIZED ? { category } : {},
+        }),
+      ),
     onSuccess: ({ id }) => {
       void queryClient.invalidateQueries({ queryKey: keys.postLists });
       void navigate({ to: "/posts/$id", params: { id } });
@@ -88,8 +164,37 @@ export function PostsPage() {
         }
       />
 
+      {sidebar ? (
+        createPortal(
+          <div className="mt-1 mb-2 ml-3 border-l border-border-subtle pl-1.5">
+            <CategoryTree selected={category} onSelect={choose} postsLink={sidebar.postsLink} />
+          </div>,
+          sidebar.slot,
+        )
+      ) : (
+        <div className="mb-5">
+          <button
+            type="button"
+            aria-expanded={treeOpen}
+            onClick={() => setTreeOpen(!treeOpen)}
+            className="flex w-full cursor-pointer items-center justify-between rounded-md border border-border-subtle px-3 py-2 text-small text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          >
+            <span className="flex items-center gap-2">
+              <Folder className="size-4" />
+              {selectedName}
+            </span>
+            <ChevronDown className={cn("size-4 transition-transform", treeOpen && "rotate-180")} />
+          </button>
+          {treeOpen && (
+            <div className="mt-2">
+              <CategoryTree selected={category} onSelect={choose} />
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <StatusTabs q={q} status={status} />
+        <StatusTabs q={q} status={status} category={category} />
 
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-faint" />
@@ -113,7 +218,13 @@ export function PostsPage() {
         </div>
       </div>
 
-      <PostList q={q} status={status} />
+      <PostList
+        key={`${q}|${status}|${category ?? ""}`}
+        q={q}
+        status={status}
+        category={category}
+        categories={categories}
+      />
     </PageContainer>
   );
 }
@@ -123,7 +234,15 @@ function pick(search: { status?: PostFilter }): { status?: PostFilter } {
   return search.status ? { status: search.status } : {};
 }
 
-function StatusTabs({ q, status }: { q: string; status: PostFilter }) {
+function StatusTabs({
+  q,
+  status,
+  category,
+}: {
+  q: string;
+  status: PostFilter;
+  category: string | undefined;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [indicator, setIndicator] = useState<{
     left: number;
@@ -169,6 +288,7 @@ function StatusTabs({ q, status }: { q: string; status: PostFilter }) {
             search={{
               ...(q ? { q } : {}),
               ...(filter.value === "all" ? {} : { status: filter.value }),
+              ...(category ? { category } : {}),
             }}
             replace
             role="tab"
@@ -198,8 +318,21 @@ function StatusTabs({ q, status }: { q: string; status: PostFilter }) {
   );
 }
 
-function PostList({ q, status }: { q: string; status: PostFilter }) {
-  const query = useInfiniteQuery(postListQuery({ q, status }));
+function PostList({
+  q,
+  status,
+  category,
+  categories,
+}: {
+  q: string;
+  status: PostFilter;
+  category: string | undefined;
+  categories: readonly Category[];
+}) {
+  const query = useInfiniteQuery(postListQuery({ q, status, category }));
+  // The list is keyed by its filters: changing them starts a new selection.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [anchor, setAnchor] = useState<string | null>(null);
   const loadMore = () => {
     if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
   };
@@ -212,25 +345,69 @@ function PostList({ q, status }: { q: string; status: PostFilter }) {
   // Offset paging can repeat a post that moved between pages: show each once.
   const posts = [...new Map(query.data.pages.flatMap((p) => p.items).map((p) => [p.id, p]))];
   const total = query.data.pages.at(-1)?.total ?? posts.length;
+  const ids = posts.map(([id]) => id);
+  const chosen = ids.filter((id) => selected.has(id));
+
+  /** Plain: just this one; Ctrl/⌘: toggles it; Shift: everything from the last one chosen. */
+  const select = (id: string, mode: "toggle" | "range") => {
+    if (mode === "range" && anchor !== null && ids.includes(anchor)) {
+      const [from, to] = [ids.indexOf(anchor), ids.indexOf(id)].sort((a, b) => a - b);
+      setSelected(new Set([...selected, ...ids.slice(from, (to ?? 0) + 1)]));
+      return;
+    }
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    setSelected(next);
+    setAnchor(id);
+  };
+  const moveChosen = (target: string | null) => {
+    void organizer.enqueue([{ type: "movePosts", ids: chosen, category: target }]);
+    setSelected(new Set());
+  };
+
   if (posts.length === 0) {
     return (
       <p className="border-t border-border-subtle py-16 text-center text-small text-fg-faint">
-        {q || status !== "all" ? "没有符合条件的文章" : "还没有文章，点右上角开始写第一篇。"}
+        {q || status !== "all" || category
+          ? "没有符合条件的文章"
+          : "还没有文章，点右上角开始写第一篇。"}
       </p>
     );
   }
   return (
     <>
+      {chosen.length > 0 && (
+        <div className="mb-2 flex items-center gap-3 rounded-md bg-surface px-3 py-1.5 text-small">
+          <span className="text-fg">{`已选 ${chosen.length} 篇`}</span>
+          <MoveMenu categories={categories} onMove={moveChosen}>
+            <Button size="xs" variant="ghost" icon={<FolderInput />}>
+              移动到…
+            </Button>
+          </MoveMenu>
+          <Button
+            size="xs"
+            variant="ghost"
+            className="ml-auto"
+            onClick={() => setSelected(new Set())}
+          >
+            取消选择
+          </Button>
+          <span className="hidden text-caption text-fg-faint md:inline">
+            也可以直接拖到左边的分类
+          </span>
+        </div>
+      )}
       <ul className="divide-y divide-border-subtle border-y border-border-subtle">
         <AnimatePresence initial={false}>
           {posts.map(([id, post]) => (
-            <motion.li
+            <PostItem
               key={id}
-              {...listItemMotion}
-              className="group flex items-center gap-3 px-2 py-3.5 transition-colors duration-150 hover:bg-surface-hover/55"
-            >
-              <PostRow post={post} />
-            </motion.li>
+              post={post}
+              categories={categories}
+              selected={selected.has(id)}
+              dragIds={selected.has(id) ? chosen : [id]}
+              onSelect={(mode) => select(id, mode)}
+            />
           ))}
         </AnimatePresence>
       </ul>
@@ -251,7 +428,139 @@ function PostList({ q, status }: { q: string; status: PostFilter }) {
   );
 }
 
-function PostRow({ post }: { post: PostSummary }) {
+/** A "move to" menu: the category tree, and "no category". */
+function MoveMenu({
+  categories,
+  onMove,
+  children,
+}: {
+  categories: readonly Category[];
+  onMove: (category: string | null) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger asChild>{children}</MenuTrigger>
+      <MenuContent align="start" className="max-h-80 overflow-y-auto">
+        <MoveItems categories={categories} onMove={onMove} />
+      </MenuContent>
+    </Menu>
+  );
+}
+
+function MoveItems({
+  categories,
+  onMove,
+}: {
+  categories: readonly Category[];
+  onMove: (category: string | null) => void;
+}) {
+  return (
+    <>
+      {categoryChoices(categories).map((choice) => (
+        <MenuItem key={choice.category.id} onSelect={() => onMove(choice.category.id)}>
+          <span
+            className="flex min-w-0 items-center gap-2"
+            style={{ paddingLeft: `${choice.depth * 0.875}rem` }}
+          >
+            <Folder />
+            <span className="truncate">{choice.category.name}</span>
+            {choice.private && (
+              <PrivateMark own={choice.category.private} inherited={choice.inherited} />
+            )}
+          </span>
+        </MenuItem>
+      ))}
+      {categories.length > 0 && <MenuSeparator />}
+      <MenuItem onSelect={() => onMove(null)}>
+        <ShieldOff />
+        移出分类
+      </MenuItem>
+    </>
+  );
+}
+
+/** A row of the list: selectable, and draggable onto the category tree. */
+function PostItem({
+  post,
+  categories,
+  selected,
+  dragIds,
+  onSelect,
+}: {
+  post: PostSummary;
+  categories: readonly Category[];
+  selected: boolean;
+  dragIds: readonly string[];
+  onSelect: (mode: "toggle" | "range") => void;
+}) {
+  const ref = useRef<HTMLLIElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const ids = dragIds.join(",");
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    return draggable({
+      element,
+      getInitialData: (): DragData => ({ kind: "posts", ids: ids.split(",") }),
+      onGenerateDragPreview: ({ nativeSetDragImage }) => {
+        setCustomNativeDragPreview({
+          nativeSetDragImage,
+          getOffset: pointerOutsideOfPreview({ x: "12px", y: "8px" }),
+          render: ({ container }) => {
+            const count = ids.split(",").length;
+            const label = document.createElement("div");
+            label.className =
+              "rounded-md bg-accent px-2.5 py-1 text-small font-medium text-on-accent shadow-popover";
+            label.textContent = count === 1 ? post.title || "无标题" : `${count} 篇文章`;
+            container.append(label);
+          },
+        });
+      },
+      onDragStart: () => setDragging(true),
+      onDrop: () => setDragging(false),
+    });
+  }, [ids, post.title]);
+
+  return (
+    <motion.li
+      ref={ref}
+      {...listItemMotion}
+      className={cn(
+        "group flex items-center gap-3 px-2 py-3.5 transition-colors duration-150",
+        selected ? "bg-accent/10" : "hover:bg-surface-hover/55",
+        dragging && "opacity-50",
+      )}
+    >
+      <input
+        type="checkbox"
+        aria-label={`选择《${post.title || "无标题"}》`}
+        checked={selected}
+        onChange={() => undefined}
+        onClick={(event) => {
+          event.stopPropagation();
+          onSelect(event.shiftKey ? "range" : "toggle");
+        }}
+        className={cn(
+          "size-4 shrink-0 cursor-pointer accent-accent transition-opacity",
+          selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+        )}
+      />
+      <PostRow post={post} categories={categories} onSelect={onSelect} />
+    </motion.li>
+  );
+}
+
+function PostRow({
+  post,
+  categories,
+  onSelect,
+}: {
+  post: PostSummary;
+  categories: readonly Category[];
+  onSelect: (mode: "toggle" | "range") => void;
+}) {
   const queryClient = useQueryClient();
   const remove = useMutation({
     mutationFn: () => unwrap(api.DELETE("/api/posts/{id}", { params: { path: { id: post.id } } })),
@@ -290,13 +599,23 @@ function PostRow({ post }: { post: PostSummary }) {
     if (ok) remove.mutate();
   }
 
-  const hasMeta = Boolean(post.slug) || post.tags.length > 0;
+  // Ctrl/⌘ and Shift choose rows instead of opening the post in another tab or window.
+  const chooseInstead = (event: MouseEvent) => {
+    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) return;
+    event.preventDefault();
+    onSelect(event.shiftKey ? "range" : "toggle");
+  };
+
+  const categoryName = categories.find((c) => c.id === post.category)?.name;
+  const hasMeta = Boolean(post.slug) || post.tags.length > 0 || Boolean(categoryName);
 
   return (
     <>
       <Link
         to="/posts/$id"
         params={{ id: post.id }}
+        onClick={chooseInstead}
+        draggable={false}
         className="flex min-w-0 flex-1 items-center gap-4 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       >
         <div className="min-w-0 flex-1 space-y-0.5">
@@ -308,9 +627,20 @@ function PostRow({ post }: { post: PostSummary }) {
             {post.encrypted && (
               <Lock className="size-3.5 shrink-0 text-fg-faint" aria-label="加密" />
             )}
+            {post.private && (
+              <span className="shrink-0 rounded-sm bg-muted px-1.5 text-caption text-fg-muted">
+                私密
+              </span>
+            )}
           </div>
           {hasMeta && (
             <div className="flex flex-wrap items-center gap-2 text-caption text-fg-faint">
+              {categoryName && (
+                <span className="flex items-center gap-1">
+                  <Folder className="size-3" aria-hidden />
+                  {categoryName}
+                </span>
+              )}
               {post.slug && <span className="font-mono">/posts/{post.slug}</span>}
               {post.tags.slice(0, 4).map((tag) => (
                 <span key={tag}>#{tag}</span>
@@ -342,6 +672,20 @@ function PostRow({ post }: { post: PostSummary }) {
               编辑
             </Link>
           </MenuItem>
+          <MenuSub>
+            <MenuSubTrigger>
+              <FolderInput />
+              移动到
+            </MenuSubTrigger>
+            <MenuSubContent className="max-h-80 overflow-y-auto">
+              <MoveItems
+                categories={categories}
+                onMove={(target) =>
+                  void organizer.enqueue([{ type: "movePosts", ids: [post.id], category: target }])
+                }
+              />
+            </MenuSubContent>
+          </MenuSub>
           <MenuSeparator />
           <MenuItem danger onSelect={() => void confirmRemove()}>
             <Trash2 />

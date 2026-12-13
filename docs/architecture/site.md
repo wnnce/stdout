@@ -4,7 +4,7 @@
 | --- | --- |
 | **状态** | `Stable` |
 | **对应源码** | `apps/site/`, `packages/document/`, `packages/content/`, `packages/crypto/` |
-| **最后更新** | `2026-12-11` |
+| **最后更新** | `2026-12-13` |
 | **相关文档** | [Design 01](../designs/01-astro-blog/README.md) · [前端速查](../references/frontend.md) |
 
 > 阅读端是 Astro 构建的纯静态站点。构建时从内容仓库的 `content/`（`CONTENT_ROOT`，默认是本仓库的 `examples/`）读取 JSON，渲染出中英两套页面、RSS、站点地图和 OG 分享图，再由 Pagefind 生成搜索索引。加密文章在构建时整体加密，读者在浏览器里输入密码后解密显示。页面不用 React，交互由 `src/scripts/` 里的原生 TypeScript 小脚本完成。
@@ -25,19 +25,19 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| `src/pages/[...locale]/` | 读者页面：首页、文章、标签、随记（分页的时间线和按月日历）、友链、关于。`[...locale]` 为空是中文，为 `en` 是英文 |
+| `src/pages/[...locale]/` | 读者页面：首页、文章、标签、分类、系列、随记（分页的时间线和按月日历）、友链、关于。`[...locale]` 为空是中文，为 `en` 是英文 |
 | `src/pages/` 其他 | `404`、`rss.xml`、`robots.txt`、`og/*.png`（OG 图）、`giscus/[theme].css`（按主题生成的评论区样式） |
 | `src/layouts/`, `src/components/` | Astro 组件；`Base.astro` 负责 `<head>`、主题和全站脚本 |
-| `src/lib/` | 构建时代码：`env`（环境变量）、`content`（内容和主题缓存）、`render`（按语言渲染并缓存，解析文章引用）、`refs`（反向链接）、`encrypt`、`toc`、`seo`、`og`、`format` |
-| `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`menu`、`panel`（顶栏下展开的面板：手机菜单和手机目录共用）、`scroll`、`post-preview`（窄屏桌面端文章列表简介气泡）、`heatmap`、`notices`、`giscus`；`contracts.ts` 放构建时和浏览器共用的类型 |
+| `src/lib/` | 构建时代码：`env`（环境变量）、`content`（内容和主题缓存）、`render`（按语言渲染并缓存，解析文章引用）、`refs`（反向链接）、`redirects`（旧链接的 `_redirects`）、`encrypt`、`toc`、`seo`、`og`、`format` |
+| `src/scripts/` | 浏览器脚本：`theme`、`search`、`unlock`、`copy`、`zoom`、`toc`、`menu`、`panel`（顶栏下展开的面板：手机菜单和手机目录共用）、`scroll`、`post-preview`（窄屏桌面端文章列表简介气泡）、`heatmap`、`notices`、`giscus`、`stale`（过时提醒）；`contracts.ts` 放构建时和浏览器共用的类型 |
 | `src/i18n/` | 文案（`zh.ts` 为准，`en.ts` 必须对齐）和路由工具 |
 
 ## 2. 核心概念与状态
 
 | 概念 | 说明 | 位置 | 维护方 |
 | --- | --- | --- | --- |
-| 站点环境 | `CONTENT_ROOT`（相对路径从仓库根目录算起，默认 `examples`）、`SITE_URL`（站点地址，默认 `http://localhost:4321`）、`ENCRYPTION_GROUPS`、`BLOG_DEV_PASSWORDS`、`HOST`、`PORT`、`ALLOWED_HOSTS`、`OG_CACHE_DIR`，用 zod 校验 | 进程环境变量 | `lib/env.ts` 的 `siteEnv()`；其他代码不读 `process.env` |
-| 内容 | 校验过的站点设置、文章、随记、友链、公告 | 构建进程内的缓存 | `lib/content.ts` 的 `getContent()` |
+| 站点环境 | `CONTENT_ROOT`（相对路径从仓库根目录算起，默认 `examples`）、`SITE_URL`（站点地址，默认 `http://localhost:4321`）、`ENCRYPTION_GROUPS`、`BLOG_DEV_PASSWORDS`、`HOST`、`PORT`、`ALLOWED_HOSTS`、`OG_CACHE_DIR`、`SITE_ANALYTICS_TOKEN`、`CONTENT_REPOSITORY_PRIVATE`，用 zod 校验 | 进程环境变量 | `lib/env.ts` 的 `siteEnv()`；其他代码不读 `process.env` |
+| 内容 | 校验过的站点设置、文章、分类、系列、随记、友链、公告，只有公开的部分（见 3.8） | 构建进程内的缓存 | `lib/content.ts` 的 `getContent()` |
 | 交接数据 | 构建时生成、交给浏览器脚本的数据：加密文章解密后的内容 `LockedBody`、主题配置 `ThemeConfig` | 密文和 `window.__theme` | 类型统一定义在 `scripts/contracts.ts`，两边都从这里引用 |
 | 组密钥 | 由组密码经 PBKDF2 派生。salt 由站点地址和组名算出，同一组的所有文章共用 | 浏览器 `localStorage` 的 `blog-key:<组>` | `scripts/unlock.ts` |
 | 文章引用 | 正文里的 `postRef` 节点，只存被引用文章的 id（Design 03） | 内容文件 | `@blog/document` 的 `postRefs`、渲染器的 `resolvePost` |
@@ -133,16 +133,41 @@ OG 分享图的缓存只增不减：标题改一次，就多一个旧文件。�
   - 找不到的路径返回站点自己的 `404.html`，状态码 404。
   - `html_handling` 设为 `drop-trailing-slash`：`/posts/x` 直接返回 `posts/x/index.html`，`/posts/x/` 重定向到 `/posts/x`，跟 canonical 地址保持一致。
   - `public/_headers` 让带内容哈希的 `/_astro/*` 文件长期缓存。
+  - 构建结束时 `astro.config.ts` 的 `blog-redirects` 写出 `dist/_redirects`（Astro 不会为 `_` 开头的文件生成路由），见 3.7。
+  - 设置了 `SITE_ANALYTICS_TOKEN` 时，`Base.astro` 在每页加载 Cloudflare Web Analytics 的脚本；没设就不加载。
 - 部署在内容仓库的 Actions 里运行，先用同一份内容跑 `test:dist`，通过后才部署，见[部署 action](deploy.md)。本仓库的 CI 只做检查。
+
+### 3.7 文章地址、系列和过时提醒
+
+只有文章有这些，随记没有。
+
+- **改名后的旧链接**：文章的 `aliases` 记着它以前用过的 slug，由 studio 发布时维护，作者不直接编辑。
+  - 构建时 `lib/redirects.ts` 为每个旧 slug 生成两条 301（`/posts/旧` 和 `/en/posts/旧`），都指向当前地址。改过几次名，每个旧名都直接指向最新的地址，没有跳转链。
+  - 加载内容时检查：所有文章的 slug 和旧 slug 合在一起不能重复，所以重定向不会盖住一个真实存在的页面。
+  - 删除或撤回的文章连同它的旧链接一起消失，访问它们得到 404。
+  - RSS 条目的 guid 用文章 id，改名后阅读器不会把它当成新文章。
+- **系列**：`content/series.json` 定义系列（id、slug、标题、简介），文章用 `series` 存系列的 id。系列里的文章按发布时间排序，要调整顺序就改文章的发布时间。
+  - `lib/content.ts` 的 `seriesIndex` 按 `series.json` 的顺序列出有文章的系列，没有文章的系列不生成页面。
+  - 文章页标题下方是系列框（`SeriesBox.astro`）：系列名、第几篇、共几篇，展开后是全部篇目。
+  - `/series` 列出全部系列，`/series/<slug>` 按顺序列出一个系列的文章。
+- **过时提醒**：文章的 `staleNotice` 默认开启。页面只在发布时构建，所以提示在构建时生成、默认隐藏，由 `scripts/stale.ts` 在读者的浏览器里比较 `updatedAt` 和当前时间，超过 `STALE_AFTER_DAYS`（365 天）才显示。
+
+### 3.8 分类和私密分类（Design 07）
+
+- `content/categories.json` 是一棵分类树（`parent` 指向上级，同级按文件里的顺序），文章用 `category` 存分类 id。自己或任何一层上级是私密的，分类就是私密的（父分类优先）。
+- **唯一的过滤点**：`getContent()` 返回 `@blog/content/load` 的 `publicContent(...)`，去掉私密分类和其中的文章。站点的其他代码，包括 `astro.config.ts` 生成重定向，都只拿到公开的部分，所以私密文章不会出现在列表、标签、系列、搜索、RSS、sitemap、OG 图、热力图和反向链接里；引用了私密文章的地方显示"文章不可用"。构建产物检查确认私密文章的 id、地址、标题和私密分类的地址不出现在任何产物里。
+- **公开仓库**：部署 action 把事件里的 `github.event.repository.private` 作为 `CONTENT_REPOSITORY_PRIVATE` 交给构建；为 `false` 而内容里有私密文章时，`getContent()` 直接失败，构建不会继续。本地构建不设这个变量，不检查。
+- **页面**：`/categories` 按树的顺序列出有文章的分类和篇数（含子分类）；`/categories/<slug>` 列出这个分类和所有子分类下的文章（按发布时间），顶部是上级分类的面包屑，下面是子分类。文章元信息里显示 `~/上级/分类` 形式的路径。导航栏有"分类"。
 
 ## 4. 关键约束
 
 1. **加密文章的任何内容都不能以明文进入构建产物**：正文、标题之外的文字、目录、摘要（文章页和文章列表都不显示作者写的 `summary`）、搜索索引都不行。目录也必须放进密文；它引用了哪些文章同样属于正文，所以加密文章不能出现在别人的反向链接里。
-2. **构建时和浏览器之间交接的数据，类型只写在 `scripts/contracts.ts` 一处。**
-3. **环境变量只在 `lib/env.ts` 里读取和校验。**
-4. **读者能看到的文案都走 `i18n`**，`zh.ts` 和 `en.ts` 的键必须一致（`test/i18n.test.ts`）；`.astro` 里不能写死文案（`test/conventions.test.ts`）。
-5. **样式只用 token 工具类。** 共享样式里引用 `--tk-*`，见[前端速查](../references/frontend.md)。
-6. **插入页面的 HTML 只能来自我们自己的渲染器**（加密文章的正文还经过 AES-GCM 认证）。搜索摘要只保留 `<mark>`，其余内容全部转义（`safeExcerpt`）。
+2. **私密分类里的文章不能进入构建产物的任何地方**：只能从 `getContent()` 拿内容，不能绕过它直接调用 `loadContent`。
+3. **构建时和浏览器之间交接的数据，类型只写在 `scripts/contracts.ts` 一处。**
+4. **环境变量只在 `lib/env.ts` 里读取和校验。**
+5. **读者能看到的文案都走 `i18n`**，`zh.ts` 和 `en.ts` 的键必须一致（`test/i18n.test.ts`）；`.astro` 里不能写死文案（`test/conventions.test.ts`）。
+6. **样式只用 token 工具类。** 共享样式里引用 `--tk-*`，见[前端速查](../references/frontend.md)。
+7. **插入页面的 HTML 只能来自我们自己的渲染器**（加密文章的正文还经过 AES-GCM 认证）。搜索摘要只保留 `<mark>`，其余内容全部转义（`safeExcerpt`）。
 
 ## 5. 失败与恢复
 

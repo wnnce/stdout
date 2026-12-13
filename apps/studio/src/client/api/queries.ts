@@ -37,6 +37,8 @@ export const keys = {
   postLists: ["posts", "list"],
   /** Under posts: whatever changes a post refreshes the tags in use. */
   tags: ["posts", "tags"],
+  /** Under posts, for the same reason: the counts follow the posts. */
+  categories: ["posts", "categories"],
   notes: ["notes"],
   noteLists: ["notes", "list"],
   apiKeys: ["api-keys"],
@@ -57,7 +59,17 @@ export const statusQuery = queryOptions({
   },
 });
 
-export function postListQuery(filters: { readonly q: string; readonly status: PostFilter }) {
+/** A post list's filters; `category` is a category id or `UNCATEGORIZED`, absent for all. */
+export interface PostListFilters {
+  readonly q: string;
+  readonly status: PostFilter;
+  readonly category?: string | undefined;
+}
+
+/** The `category` filter for posts in no category (the server's `UNCATEGORIZED`). */
+export const UNCATEGORIZED = "none";
+
+export function postListQuery(filters: PostListFilters) {
   return infiniteQueryOptions({
     queryKey: [...keys.postLists, filters],
     queryFn: ({ pageParam }) => {
@@ -66,6 +78,7 @@ export function postListQuery(filters: { readonly q: string; readonly status: Po
         offset: pageParam,
         limit: PAGE_SIZE,
         ...(filters.q ? { q: filters.q } : {}),
+        ...(filters.category ? { category: filters.category } : {}),
       };
       return unwrap(api.GET("/api/posts", { params: { query } }));
     },
@@ -76,6 +89,12 @@ export function postListQuery(filters: { readonly q: string; readonly status: Po
     },
   });
 }
+
+/** The category tree with how many posts each category holds. */
+export const categoriesQuery = queryOptions({
+  queryKey: keys.categories,
+  queryFn: () => unwrap(api.GET("/api/categories")),
+});
 
 /** Tags on posts and drafts, most used first: what the tag input suggests. */
 export const tagsQuery = queryOptions({

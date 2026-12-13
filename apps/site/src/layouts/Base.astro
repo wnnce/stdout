@@ -8,6 +8,7 @@ import SearchDialog from "../components/SearchDialog.astro";
 import ZoomDialog from "../components/ZoomDialog.astro";
 import { HTML_LANG, type Locale, translator } from "../i18n/messages";
 import { getContent } from "../lib/content";
+import { siteEnv } from "../lib/env";
 import { absolute, alternates } from "../lib/seo";
 import { DARK_THEME, LIGHT_THEME, themeCss } from "@blog/document/themes";
 import type { TocEntry } from "@blog/document";
@@ -50,6 +51,7 @@ const ogImage = image ?? absolute("/og/site.png");
 const isArticle = type === "article";
 const t = translator(locale);
 
+const { analyticsToken } = siteEnv();
 const themeConfig: ThemeConfig = { light: LIGHT_THEME.id, dark: DARK_THEME.id };
 ---
 
@@ -84,6 +86,14 @@ const themeConfig: ThemeConfig = { light: LIGHT_THEME.id, dark: DARK_THEME.id };
     <meta property="og:image" content={ogImage} />
     <meta name="twitter:card" content="summary_large_image" />
     {jsonLd && <script type="application/ld+json" set:html={jsonLd} />}
+    {analyticsToken && (
+      <script
+        is:inline
+        defer
+        src="https://static.cloudflareinsights.com/beacon.min.js"
+        data-cf-beacon={JSON.stringify({ token: analyticsToken })}
+      />
+    )}
     <style is:inline set:html={themeCss()}></style>
     <script is:inline define:vars={{ themeConfig }}>
       // Applies the saved or system theme before the first paint.

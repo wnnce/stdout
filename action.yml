@@ -79,6 +79,8 @@ runs:
       env:
         ENCRYPTION_GROUPS: ${{ fromJSON(inputs.secrets).ENCRYPTION_GROUPS }}
         OG_CACHE_DIR: ${{ runner.temp }}/blog-og-cache
+        # A public content repository must not hold private posts: the build refuses them.
+        CONTENT_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
       run: bun run --filter @blog/site build
 
     - name: Build the studio

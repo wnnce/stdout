@@ -1,0 +1,71 @@
+---
+import type { GetStaticPaths } from "astro";
+import PostList from "../../../components/PostList.astro";
+import { type Locale, LOCALES, translator } from "../../../i18n/messages";
+import { localeParam, localePath } from "../../../i18n/routing";
+import Base from "../../../layouts/Base.astro";
+import { type CategoryEntry, categoryIndex, getContent } from "../../../lib/content";
+
+export const getStaticPaths = (async () => {
+  const { categories, posts } = await getContent();
+  const entries = categoryIndex(categories, posts);
+  return LOCALES.flatMap((locale) =>
+    entries.map((entry) => ({
+      params: { locale: localeParam(locale), category: entry.category.slug },
+      props: {
+        locale,
+        entry,
+        children: entries.filter((e) => e.category.parent === entry.category.id),
+      },
+    })),
+  );
+}) satisfies GetStaticPaths;
+
+interface Props {
+  locale: Locale;
+  entry: CategoryEntry;
+  children: CategoryEntry[];
+}
+
+const { locale, entry, children } = Astro.props;
+const t = translator(locale);
+const parents = entry.path.slice(0, -1);
+---
+
+<Base locale={locale} title={t("categories.categoryTitle", { category: entry.category.name })}>
+  {parents.length > 0 && (
+    <nav aria-label={t("categories.path")} class="mb-2 font-mono text-small text-fg-faint">
+      {parents.map((parent) => (
+        <>
+          <a
+            href={localePath(locale, `/categories/${parent.slug}`)}
+            class="transition-colors hover:text-accent"
+          >
+            {parent.name}
+          </a>
+          <span aria-hidden="true"> / </span>
+        </>
+      ))}
+    </nav>
+  )}
+  <h1 class="section-title">
+    <span>{entry.category.name}</span>
+    <span class="text-fg-faint">{t("categories.count", { count: entry.posts.length })}</span>
+  </h1>
+  {children.length > 0 && (
+    <ul class="mb-6 flex flex-wrap gap-x-4 gap-y-2 font-mono text-small">
+      {children.map((child) => (
+        <li>
+          <a
+            href={localePath(locale, `/categories/${child.category.slug}`)}
+            class="text-fg-muted transition-colors hover:text-accent"
+          >
+            {child.category.name}
+            <sup class="ml-0.5 text-caption text-fg-faint">{child.posts.length}</sup>
+          </a>
+        </li>
+      ))}
+    </ul>
+  )}
+  <PostList locale={locale} posts={entry.posts} />
+</Base>

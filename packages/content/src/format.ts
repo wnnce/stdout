@@ -10,7 +10,12 @@
  */
 import { z } from "zod";
 
-export const CONTENT_FORMAT = 1;
+/**
+ * 1: posts and notes gained `editHistory`.
+ * 2: posts gained `aliases`, `category`, `series` and `staleNotice`; `categories.json` and
+ * `series.json` were added.
+ */
+export const CONTENT_FORMAT = 2;
 
 export const formatSchema = z.object({ format: z.number().int().nonnegative() });
 

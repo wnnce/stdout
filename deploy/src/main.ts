@@ -66,6 +66,7 @@ async function planStep(settings: Settings): Promise<void> {
     process.exit(1);
   }
   const env = [`SITE_URL=${current.site.url}`, `CONTENT_ROOT=${settings.contentRoot}`];
+  if (current.analyticsToken) env.push(`SITE_ANALYTICS_TOKEN=${current.analyticsToken}`);
   if (settings.envFile) await appendFile(settings.envFile, `${env.join("\n")}\n`);
   if (settings.outputFile) {
     await appendFile(settings.outputFile, `studio=${current.studio ? "true" : "false"}\n`);

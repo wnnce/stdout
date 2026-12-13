@@ -583,6 +583,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The category tree and how many posts (drafts included) each category holds */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The categories */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryOverview"];
+                    };
+                };
+                /** @description Invalid input or content */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The API key's access level is below what this route needs (insufficient_access) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply operations to categories and posts, all or none, in one commit; changes of what is on the site need confirmVisibility */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        confirmVisibility?: boolean;
+                        operations: components["schemas"]["OrganizeOperation"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description Applied, or what needs confirming first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrganizeResult"];
+                    };
+                };
+                /** @description Invalid input or content */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The API key's access level is below what this route needs (insufficient_access) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/links": {
         parameters: {
             query?: never;
@@ -1416,6 +1559,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description A category id (subcategories included), or "none" */
+                    category?: string;
                     limit?: number;
                     offset?: number | null;
                     q?: string;
@@ -1479,7 +1624,7 @@ export interface paths {
             };
             requestBody?: {
                 content: {
-                    "application/json": components["schemas"]["PostFields"];
+                    "application/json": components["schemas"]["NewPost"];
                 };
             };
             responses: {
@@ -2321,6 +2466,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** content/series.json */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The series */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SeriesFile"];
+                    };
+                };
+                /** @description Invalid input or content */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The API key's access level is below what this route needs (insufficient_access) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Validate and commit content/series.json; a series with published posts stays */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SeriesList"];
+                        /** @description Blob sha; null: no file yet */
+                        sha: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedFile"];
+                    };
+                };
+                /** @description Invalid input or content */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The API key's access level is below what this route needs (insufficient_access) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/site": {
         parameters: {
             query?: never;
@@ -2595,6 +2867,24 @@ export interface components {
             kind: "post" | "note";
             title: string;
         };
+        Category: {
+            id: string;
+            name: string;
+            /** @default null */
+            parent: string | null;
+            /** @default false */
+            private: boolean;
+            slug: string;
+        };
+        CategoryOverview: {
+            categories: components["schemas"]["Category"][];
+            /** @description Posts in each category itself, subcategories not counted */
+            counts: {
+                [key: string]: number;
+            };
+            total: number;
+            uncategorized: number;
+        };
         CreatedApiKey: {
             key: components["schemas"]["ApiKey"];
             secret: string;
@@ -2651,6 +2941,14 @@ export interface components {
             expiresAt?: string | null;
             name: string;
         };
+        NewPost: {
+            category?: string | null;
+            doc?: components["schemas"]["Doc"];
+            slug?: string;
+            summary?: string;
+            tags?: string[];
+            title?: string;
+        };
         Note: {
             /** Format: date-time */
             createdAt: string;
@@ -2680,9 +2978,68 @@ export interface components {
             /** @description Blob sha; null: no file yet */
             sha: string | null;
         };
+        OrganizedItem: {
+            id: string;
+            title: string;
+        };
+        OrganizeOperation: {
+            id: string;
+            /** @description Position among the new siblings */
+            index: number;
+            name: string;
+            parent: string | null;
+            slug: string;
+            /** @enum {string} */
+            type: "createCategory";
+        } | {
+            id: string;
+            name?: string;
+            private?: boolean;
+            slug?: string;
+            /** @enum {string} */
+            type: "updateCategory";
+        } | {
+            id: string;
+            /** @description Position among the new siblings */
+            index: number;
+            parent: string | null;
+            /** @enum {string} */
+            type: "moveCategory";
+        } | {
+            id: string;
+            /** @enum {string} */
+            type: "deleteCategory";
+        } | {
+            category: string | null;
+            ids: string[];
+            /** @enum {string} */
+            type: "movePosts";
+        };
+        OrganizeResult: {
+            categories: components["schemas"]["Category"][];
+            /** @description Null: only drafts moved */
+            commit: string | null;
+            /** @enum {string} */
+            status: "applied";
+        } | {
+            impact: {
+                /** @description Published posts leaving the site */
+                hidden: components["schemas"]["OrganizedItem"][];
+                /** @description Public posts and notes referencing a hidden post */
+                referencing: components["schemas"]["OrganizedItem"][];
+                /** @description Published posts appearing on it */
+                shown: components["schemas"]["OrganizedItem"][];
+            };
+            /** @enum {string} */
+            status: "confirm";
+        };
         PostDetail: {
+            /** @description Old slugs that redirect to the post */
+            aliases: string[];
+            category: string | null;
             draftUpdatedAt: number | null;
             post: components["schemas"]["PostDraft"];
+            private: boolean;
             /** @enum {string} */
             status: "draft" | "published" | "changed";
         };
@@ -2696,7 +3053,11 @@ export interface components {
             id: string;
             pinned: boolean;
             publishedAt: string | null;
+            /** @default null */
+            series: string | null;
             slug: string;
+            /** @default true */
+            staleNotice: boolean;
             summary: string;
             tags: string[];
             title: string;
@@ -2709,10 +3070,13 @@ export interface components {
             title?: string;
         };
         PostSummary: {
+            category: string | null;
             editedAt: string;
             encrypted: boolean;
             id: string;
             pinned: boolean;
+            /** @description In a private category: never on the site */
+            private: boolean;
             publishedAt: string | null;
             slug: string;
             /** @enum {string} */
@@ -2729,6 +3093,7 @@ export interface components {
         };
         ReferableItem: {
             id: string;
+            private: boolean;
             publishedAt: string;
             slug: string;
             title: string;
@@ -2746,6 +3111,18 @@ export interface components {
         SavedFile: {
             sha: string;
         };
+        SeriesFile: {
+            data: components["schemas"]["SeriesList"];
+            /** @description Blob sha; null: no file yet */
+            sha: string | null;
+        };
+        SeriesList: {
+            /** @default  */
+            description: string;
+            id: string;
+            slug: string;
+            title: string;
+        }[];
         Site: {
             /** @default  */
             author: string;

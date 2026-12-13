@@ -20,6 +20,16 @@ export const drafts = sqliteTable("drafts", {
 export type DraftRow = typeof drafts.$inferSelect;
 
 /**
+ * The category of each post that exists only as a draft (Design 07). A published post keeps its
+ * category in its file; categories are not part of drafts, so moving a post never touches an
+ * editor's copy.
+ */
+export const postCategories = sqliteTable("post_categories", {
+  postId: text("post_id").primaryKey(),
+  categoryId: text("category_id").notNull(),
+});
+
+/**
  * Summaries of published content files keyed by path, valid while the blob sha matches. Lists
  * read each file once per version instead of on every request (one GitHub API call per file).
  * A pure cache: deleting the table only makes the next listing slower.

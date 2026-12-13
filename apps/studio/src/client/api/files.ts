@@ -1,6 +1,6 @@
 /** The settings files, each loaded and saved as a whole, guarded by its blob sha. */
 import { api, unwrap } from "./client";
-import type { Links, Notices, Site } from "./types";
+import type { Links, Notices, SeriesList, Site } from "./types";
 
 export interface ContentFile<T> {
   /** Names the file in the query cache. */
@@ -26,4 +26,10 @@ export const noticesFile: ContentFile<Notices> = {
   name: "notices",
   load: () => unwrap(api.GET("/api/notices")),
   save: (data, sha) => unwrap(api.PUT("/api/notices", { body: { data, sha } })),
+};
+
+export const seriesFile: ContentFile<SeriesList> = {
+  name: "series",
+  load: () => unwrap(api.GET("/api/series")),
+  save: (data, sha) => unwrap(api.PUT("/api/series", { body: { data, sha } })),
 };

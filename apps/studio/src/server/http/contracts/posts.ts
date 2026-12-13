@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { POST_STATUSES, postDraftSchema } from "../../domain/post";
 import { COMMIT_PATTERN } from "../../domain/publishing";
-import { POST_PAGE_MAX } from "../../services/posts";
+import { POST_PAGE_MAX, UNCATEGORIZED } from "../../services/posts";
 import {
   badRequestResponse,
   conflictResponse,
@@ -33,6 +33,8 @@ export const postSummarySchema = z
     pinned: z.boolean(),
     encrypted: z.boolean(),
     tags: tagsSchema,
+    category: z.string().nullable(),
+    private: z.boolean().meta({ description: "In a private category: never on the site" }),
   })
   .meta({ id: "PostSummary" });
 
@@ -41,6 +43,9 @@ export const postDetailSchema = z
     post: postDraftContract,
     status: statusSchema,
     draftUpdatedAt: z.number().int().nullable(),
+    aliases: z.array(z.string()).meta({ description: "Old slugs that redirect to the post" }),
+    category: z.string().nullable(),
+    private: z.boolean(),
   })
   .meta({ id: "PostDetail" });
 
@@ -57,6 +62,11 @@ export const listPostsRoute = defineRoute("read", {
     query: z.object({
       q: z.string().max(100).optional(),
       status: z.enum(["all", ...POST_STATUSES]).optional(),
+      category: z
+        .string()
+        .max(40)
+        .optional()
+        .meta({ description: `A category id (subcategories included), or "${UNCATEGORIZED}"` }),
       offset: z.coerce.number().int().min(0).optional(),
       limit: z.coerce.number().int().min(1).max(POST_PAGE_MAX).optional(),
     }),
@@ -90,6 +100,10 @@ export const postFieldsContract = postDraftContract
   .partial()
   .meta({ id: "PostFields" });
 
+const newPostContract = postFieldsContract
+  .extend({ category: z.string().nullable().optional() })
+  .meta({ id: "NewPost" });
+
 export const createPostRoute = defineRoute("write", {
   method: "post",
   path: "/posts",
@@ -98,7 +112,7 @@ export const createPostRoute = defineRoute("write", {
   request: {
     body: {
       required: false,
-      content: { "application/json": { schema: postFieldsContract } },
+      content: { "application/json": { schema: newPostContract } },
     },
   },
   responses: {

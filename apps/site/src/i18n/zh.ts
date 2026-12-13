@@ -3,6 +3,8 @@ export const zh = {
     home: "首页",
     notes: "随记",
     tags: "标签",
+    categories: "分类",
+    series: "系列",
     links: "友链",
     about: "关于",
     menu: "导航",
@@ -49,6 +51,7 @@ export const zh = {
     next: "下一篇",
     comments: "评论",
     backlinks: "引用了本文的文章",
+    stale: "这篇文章最后更新于 {date}，已经超过一年，其中的内容可能已经过时。",
   },
   encrypted: {
     badge: "加密",
@@ -65,6 +68,20 @@ export const zh = {
     count: "{count} 篇",
     empty: "还没有标签。",
     tagTitle: "标签：{tag}",
+  },
+  categories: {
+    title: "分类",
+    empty: "还没有分类。",
+    count: "{count} 篇",
+    categoryTitle: "分类：{category}",
+    path: "所在分类",
+  },
+  series: {
+    title: "系列",
+    empty: "还没有系列。",
+    count: "{count} 篇",
+    position: "第 {index} 篇，共 {total} 篇",
+    seriesTitle: "系列：{series}",
   },
   notes: {
     title: "随记",

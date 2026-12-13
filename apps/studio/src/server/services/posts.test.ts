@@ -130,6 +130,55 @@ describe("post drafts and publishing", () => {
     await posts.publish(id);
   });
 
+  test("a renamed post keeps its old slugs, and no other post may take them", async () => {
+    const { posts } = await setup({
+      "content/posts/other123.json": post("other123", "other", "Other", "2026-01-01T00:00:00Z"),
+    });
+    const { id } = await posts.create();
+    const rename = async (slug: string) => {
+      const { post: draft, draftUpdatedAt } = await posts.get(id);
+      await posts.saveDraft(id, { ...draft, title: "T", slug }, draftUpdatedAt);
+      await posts.publish(id);
+      return JSON.parse(await file(`content/posts/${id}.json`).text()).aliases;
+    };
+    expect(await rename("first")).toEqual([]);
+    expect(await rename("second")).toEqual(["first"]);
+    expect(await rename("third")).toEqual(["first", "second"]);
+    // Back to an old name: it is the slug again, not an alias.
+    expect(await rename("first")).toEqual(["second", "third"]);
+    expect((await posts.get(id)).aliases).toEqual(["second", "third"]);
+    // The draft holds what the author edits; publishing keeps the aliases.
+    expect((await posts.get(id)).post).not.toHaveProperty("aliases");
+
+    const other = await posts.get("other123");
+    await posts.saveDraft("other123", { ...other.post, slug: "second" }, null);
+    await expect(posts.publish("other123")).rejects.toThrow("是《T》以前的链接");
+  });
+
+  test("a post joins only a series that exists", async () => {
+    const { posts, series } = await setup();
+    await series.save([{ id: "seriesaa", slug: "db", title: "数据库" }], null);
+    const { id } = await posts.create({ title: "T", slug: "t", series: "missing1" });
+    await expect(posts.publish(id)).rejects.toThrow("系列不存在");
+    await posts.update(id, { series: "seriesaa" }, (await posts.get(id)).draftUpdatedAt);
+    await posts.publish(id);
+    const published = JSON.parse(await file(`content/posts/${id}.json`).text());
+    expect(published).toMatchObject({ series: "seriesaa", staleNotice: true });
+  });
+
+  test("drafts saved before series and stale notices existed are still read", async () => {
+    const { posts, drafts } = await setup();
+    const { id } = await posts.create({ title: "Old" });
+    const { post: draft } = await posts.get(id);
+    const { series: _series, staleNotice: _stale, ...older } = draft;
+    await drafts.put(`post:${id}`, older);
+    expect((await posts.get(id)).post).toMatchObject({
+      title: "Old",
+      series: null,
+      staleNotice: true,
+    });
+  });
+
   test("unpublishing keeps a draft; deleting removes everything", async () => {
     const { posts } = await setup();
     const { id } = await posts.create();
