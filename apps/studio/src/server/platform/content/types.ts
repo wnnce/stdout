@@ -14,6 +14,10 @@ export interface FileChange {
   readonly content: string | null;
 }
 
+/** A change with the blob sha the caller read: null when the file must not exist yet. */
+export interface GuardedChange extends FileChange {
+  readonly expectedSha: string | null;
+}
 
 /**
  * Where content is read from and published to. `GitHubStore` commits through the GitHub API;
@@ -31,6 +35,12 @@ export interface ContentStore {
    * throws `ContentConflictError` and nothing is written.
    */
   commit(message: string, change: FileChange, expectedSha: string | null): Promise<string>;
+  /**
+   * Writes several files' changes as one commit and returns its id. When any file's current
+   * sha is not its `expectedSha`, this throws `ContentConflictError` naming those files and
+   * nothing is written.
+   */
+  commitMany(message: string, changes: readonly GuardedChange[]): Promise<string>;
   history(path: string): Promise<Revision[]>;
   readAt(path: string, commit: string): Promise<string | null>;
   deployStatus(): Promise<DeployStatus | null>;

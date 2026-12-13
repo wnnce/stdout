@@ -1,16 +1,25 @@
 import { USER_AGENT } from "../user-agent";
 import { ContentConflictError } from "../../domain/errors";
 import { COMMIT_PATTERN, type DeployStatus, type Revision } from "../../domain/publishing";
-import type { ContentStore, FileChange, StoredFile } from "./types";
+import type { ContentStore, FileChange, GuardedChange, StoredFile } from "./types";
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** Most GET responses kept for conditional requests; the least recently used go first. */
 export const CACHE_ENTRIES = 500;
 
+/** Times a multi-file commit starts again when the branch moved while it was being made. */
+const MAX_REBASES = 2;
+
 interface CachedResponse {
   readonly etag: string;
   readonly body: unknown;
+}
+
+interface GitTree {
+  sha: string;
+  tree: { path: string; type: string; sha: string }[];
+  truncated: boolean;
 }
 
 interface ContentsFile {
@@ -31,6 +40,8 @@ interface ContentsFile {
  * - Writes go through the Contents API: one PUT or DELETE makes one commit, and GitHub refuses it
  *   when the file's blob sha is not the one the caller read. That is reported as a conflict, not
  *   retried. A branch that moved for other reasons (a code push) is fine.
+ * - Several files in one commit go through the Git Data API (`commitMany`): five requests
+ *   whatever the number of files, each file's sha checked against the head's tree.
  */
 export class GitHubStore implements ContentStore {
   private readonly api: string;
@@ -47,11 +58,7 @@ export class GitHubStore implements ContentStore {
   }
 
   async list(dir: string): Promise<StoredFile[]> {
-    const tree = await this.get<{ tree: { path: string; type: string; sha: string }[]; truncated: boolean }>(
-      `/git/trees/${encodeURIComponent(this.branch)}?recursive=1`,
-    );
-    if (!tree) throw new Error(`Branch ${this.branch} not found in ${this.repo}`);
-    if (tree.truncated) throw new Error("Repository tree too large for one request");
+    const tree = await this.tree(this.branch);
     const prefix = `${dir.replace(/\/$/, "")}/`;
     return tree.tree
       .filter((e) => e.type === "blob" && e.path.startsWith(prefix) && e.path.endsWith(".json"))
@@ -92,6 +99,56 @@ export class GitHubStore implements ContentStore {
     this.forget(url);
     const result = (await response.json()) as { commit: { sha: string } };
     return result.commit.sha;
+  }
+
+  /**
+   * Reads the branch's head and its tree, checks every file against it, then creates a tree and
+   * a commit on top of the head and moves the branch there (never forced). When the branch moved
+   * in between (another commit, which may be a code push), it starts again on the new head;
+   * a file that changed is a conflict.
+   */
+  async commitMany(message: string, changes: readonly GuardedChange[]): Promise<string> {
+    if (changes.length === 0) throw new Error("Nothing to commit");
+    const refPath = `/git/ref/heads/${encodeURIComponent(this.branch)}`;
+    for (let attempt = 0; ; attempt++) {
+      const ref = await this.get<{ object: { sha: string } }>(refPath);
+      if (!ref) throw new Error(`Branch ${this.branch} not found in ${this.repo}`);
+      const head = ref.object.sha;
+      const tree = await this.tree(head);
+      const current = new Map(tree.tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha]));
+      const conflicts = changes
+        .filter((change) => (current.get(change.path) ?? null) !== change.expectedSha)
+        .map((change) => change.path);
+      if (conflicts.length > 0) throw new ContentConflictError(conflicts);
+
+      const entries = changes.map((change) =>
+        change.content === null
+          ? { path: change.path, mode: "100644", type: "blob", sha: null }
+          : { path: change.path, mode: "100644", type: "blob", content: change.content },
+      );
+      const created = await this.post<{ sha: string }>("/git/trees", {
+        base_tree: tree.sha,
+        tree: entries,
+      });
+      const commit = await this.post<{ sha: string }>("/git/commits", {
+        message,
+        tree: created.sha,
+        parents: [head],
+      });
+      const moved = await this.send(
+        "PATCH",
+        `/git/refs/heads/${encodeURIComponent(this.branch)}`,
+        { sha: commit.sha, force: false },
+      );
+      if (moved.ok) {
+        for (const change of changes) this.forget(`/contents/${encodePath(change.path)}`);
+        return commit.sha;
+      }
+      // 422: not a fast-forward, the branch moved since its head was read.
+      if (moved.status !== 422 || attempt >= MAX_REBASES) {
+        throw await GitHubError.from(moved, "PATCH branch ref");
+      }
+    }
   }
 
   async history(path: string): Promise<Revision[]> {
@@ -138,6 +195,20 @@ export class GitHubStore implements ContentStore {
   }
 
   // --- requests -----------------------------------------------------------------------------
+
+  /** The whole tree at a ref (branch or commit). */
+  private async tree(ref: string): Promise<GitTree> {
+    const tree = await this.get<GitTree>(`/git/trees/${encodeURIComponent(ref)}?recursive=1`);
+    if (!tree) throw new Error(`${ref} not found in ${this.repo}`);
+    if (tree.truncated) throw new Error("Repository tree too large for one request");
+    return tree;
+  }
+
+  private async post<T>(path: string, body: unknown): Promise<T> {
+    const response = await this.send("POST", path, body);
+    if (!response.ok) throw await GitHubError.from(response, `POST ${path}`);
+    return (await response.json()) as T;
+  }
 
   /** A file at a ref (branch or commit), or null when it does not exist there. */
   private async contents(path: string, ref: string): Promise<ContentsFile | null> {
@@ -198,7 +269,11 @@ export class GitHubStore implements ContentStore {
     }
   }
 
-  private send(method: "PUT" | "DELETE", path: string, body: unknown): Promise<Response> {
+  private send(
+    method: "PUT" | "DELETE" | "POST" | "PATCH",
+    path: string,
+    body: unknown,
+  ): Promise<Response> {
     return this.fetcher(`${this.api}${path}`, {
       method,
       headers: this.headers({ "Content-Type": "application/json" }),

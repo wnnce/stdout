@@ -7,6 +7,7 @@ import {
   blobSha,
   type ContentStore,
   type FileChange,
+  type GuardedChange,
   type StoredFile,
 } from "./types";
 
@@ -56,18 +57,29 @@ export class LocalStore implements ContentStore {
     return readFile(this.abs(file.path), "utf8");
   }
 
-  async commit(message: string, change: FileChange, expectedSha: string | null): Promise<string> {
-    const current = await this.read(change.path);
-    if ((current?.sha ?? null) !== expectedSha) throw new ContentConflictError([change.path]);
-    const full = this.abs(change.path);
-    if (change.content === null) await rm(full, { force: true });
-    else {
-      await mkdir(dirname(full), { recursive: true });
-      await writeFile(full, change.content);
+  commit(message: string, change: FileChange, expectedSha: string | null): Promise<string> {
+    return this.commitMany(message, [{ ...change, expectedSha }]);
+  }
+
+  async commitMany(message: string, changes: readonly GuardedChange[]): Promise<string> {
+    const conflicts: string[] = [];
+    for (const change of changes) {
+      const current = await this.read(change.path);
+      if ((current?.sha ?? null) !== change.expectedSha) conflicts.push(change.path);
+    }
+    if (conflicts.length > 0) throw new ContentConflictError(conflicts);
+    for (const change of changes) {
+      const full = this.abs(change.path);
+      if (change.content === null) await rm(full, { force: true });
+      else {
+        await mkdir(dirname(full), { recursive: true });
+        await writeFile(full, change.content);
+      }
     }
     if (!this.gitCommit) return "local";
-    await this.git(["add", "--all", "--", change.path]);
-    await this.git(["commit", "-m", message, "--", change.path]);
+    const paths = changes.map((change) => change.path);
+    await this.git(["add", "--all", "--", ...paths]);
+    await this.git(["commit", "-m", message, "--", ...paths]);
     return (await this.git(["rev-parse", "HEAD"])).trim();
   }
 

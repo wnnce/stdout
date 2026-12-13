@@ -93,6 +93,41 @@ describe("GitHubStore", () => {
     expect((await store.read("apps/site/x.ts"))?.content).toBe("code");
   });
 
+  test("several files in one commit: five requests, all or nothing", async () => {
+    const { gh, store, since } = setup();
+    const OTHER = "content/posts/b.json";
+    const before = gh.requests.length;
+    const sha = await store.commitMany("content: move", [
+      { path: POST, content: "v2\n", expectedSha: blobSha("v1\n") },
+      { path: OTHER, content: "new\n", expectedSha: null },
+      { path: "README.md", content: null, expectedSha: blobSha("x") },
+    ]);
+    expect(sha).toBe(gh.head());
+    expect(since(before)).toEqual(["GET 200", "GET 200", "POST 201", "POST 201", "PATCH 200"]);
+    expect(await store.read(POST)).toMatchObject({ content: "v2\n" });
+    expect(await store.read(OTHER)).toMatchObject({ content: "new\n" });
+    expect(await store.read("README.md")).toBeNull();
+    expect((await store.history(POST))[0]?.message).toBe("content: move");
+
+    const head = gh.head();
+    const stale = store.commitMany("content: stale", [
+      { path: POST, content: "v3\n", expectedSha: blobSha("v2\n") },
+      { path: OTHER, content: "v3\n", expectedSha: blobSha("old\n") },
+    ]);
+    await expect(stale).rejects.toEqual(new ContentConflictError([OTHER]));
+    expect(gh.head()).toBe(head);
+  });
+
+  test("a branch that moves during a multi-file commit: it starts again on the new head", async () => {
+    const { gh, store } = setup();
+    gh.beforeRefUpdate = () => gh.push("README.md", "code push");
+    await store.commitMany("content: move", [
+      { path: POST, content: "v2\n", expectedSha: blobSha("v1\n") },
+    ]);
+    expect(await store.read(POST)).toMatchObject({ content: "v2\n" });
+    expect(await store.read("README.md")).toMatchObject({ content: "code push" });
+  });
+
   test("files over the Contents API's size limit are read as blobs", async () => {
     const { gh, store, since } = setup();
     gh.largeFileBytes = 2;
