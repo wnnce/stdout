@@ -38,7 +38,7 @@ export const NOTE_PAGE_MAX = 100;
 export interface NoteServiceDeps {
   readonly store: ContentStore;
   readonly catalog: Pick<ContentCatalog, "noteFiles" | "noteSummaries">;
-  readonly references: Pick<ReferenceService, "assertPublished">;
+  readonly references: Pick<ReferenceService, "assertReferable">;
   readonly settings: Pick<SettingsService, "site">;
   readonly now: Clock;
 }
@@ -79,7 +79,7 @@ export class NoteService {
   }
 
   async create(input: NoteInput): Promise<Note> {
-    await this.deps.references.assertPublished(input.doc);
+    await this.deps.references.assertReferable(input.doc);
     const { data: site } = await this.deps.settings.site();
     const note = this.parse({
       id: newId(),
@@ -94,7 +94,7 @@ export class NoteService {
   }
 
   async update(id: string, input: NoteInput): Promise<void> {
-    await this.deps.references.assertPublished(input.doc);
+    await this.deps.references.assertReferable(input.doc);
     const { path, sha, note } = await this.find(id);
     const next = this.parse({
       ...note,

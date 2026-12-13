@@ -5,6 +5,7 @@
 import type { Doc } from "@blog/document/types";
 import { isDoc } from "@blog/document/validate";
 import { z } from "zod";
+import { treeProblems } from "./categories";
 import { SOCIAL_ICONS } from "./social";
 import { MAX_TAG_LENGTH, MAX_TAGS } from "./tags";
 
@@ -114,6 +115,35 @@ export const seriesListSchema = z.array(seriesSchema).superRefine((list, ctx) =>
 });
 export type Series = z.infer<typeof seriesSchema>;
 
+/**
+ * `categories.json` (Design 07): a tree through `parent`, siblings in list order. Posts name
+ * their category by id; a private category (or one below it) keeps its posts off the site.
+ */
+export const categorySchema = z.object({
+  id,
+  slug,
+  name: z.string().trim().min(1).max(40),
+  parent: id.nullable().default(null),
+  private: z.boolean().default(false),
+});
+export const categoriesSchema = z.array(categorySchema).superRefine((list, ctx) => {
+  for (const key of ["id", "slug"] as const) {
+    const seen = new Set<string>();
+    list.forEach((category, index) => {
+      if (seen.has(category[key])) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, key],
+          message: `${key} "${category[key]}" is used by more than one category`,
+        });
+      }
+      seen.add(category[key]);
+    });
+  }
+  for (const message of treeProblems(list)) ctx.addIssue({ code: "custom", message });
+});
+export type Category = z.infer<typeof categorySchema>;
+
 export const postSchema = z.object({
   id,
   slug,
@@ -129,6 +159,8 @@ export const postSchema = z.object({
   cover: httpUrl.nullable().default(null),
   comments: z.boolean().default(true),
   encryption: z.object({ group: z.string().regex(SLUG_PATTERN) }).nullable().default(null),
+  /** The id of its category in `categories.json`; null: uncategorized (and public). */
+  category: id.nullable().default(null),
   /** The id of the series in `series.json` the post belongs to. */
   series: id.nullable().default(null),
   /** Tells readers when the post has gone long without an update. */

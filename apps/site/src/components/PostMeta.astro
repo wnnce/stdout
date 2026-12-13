@@ -1,6 +1,6 @@
 ---
 import type { Post } from "@blog/content";
-import { tagSlug } from "@blog/content";
+import { categoryPath, tagSlug } from "@blog/content";
 import { type Locale, translator } from "../i18n/messages";
 import { localePath } from "../i18n/routing";
 import { getContent } from "../lib/content";
@@ -16,7 +16,8 @@ interface Props {
 
 const { locale, post, wordCount, readingMinutes } = Astro.props;
 const t = translator(locale);
-const { site } = await getContent();
+const { site, categories } = await getContent();
+const path = categoryPath(categories, post.category);
 const updated = Date.parse(post.updatedAt) - Date.parse(post.publishedAt) > 24 * 3600 * 1000;
 ---
 
@@ -33,6 +34,28 @@ const updated = Date.parse(post.updatedAt) - Date.parse(post.publishedAt) > 24 *
       </span>
     )}
   </p>
+  {path.length > 0 && (
+    <p class="mt-2 flex flex-wrap items-baseline gap-x-1" aria-label={t("categories.path")}>
+      <span class="text-fg-faint" aria-hidden="true">
+        ~/
+      </span>
+      {path.map((category, index) => (
+        <>
+          {index > 0 && (
+            <span class="text-fg-faint" aria-hidden="true">
+              /
+            </span>
+          )}
+          <a
+            href={localePath(locale, `/categories/${category.slug}`)}
+            class="text-fg-muted transition-colors hover:text-accent"
+          >
+            {category.name}
+          </a>
+        </>
+      ))}
+    </p>
+  )}
   {post.tags.length > 0 && (
     <p class="mt-2 flex flex-wrap gap-2">
       {post.tags.map((tag) => (

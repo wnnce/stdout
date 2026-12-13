@@ -97,7 +97,7 @@ describe("reading site", () => {
     const links = await page.evaluate<string[]>(
       "[...document.querySelectorAll('[data-menu-panel] nav a')].map((a) => a.getAttribute('href'))",
     );
-    expect(links).toEqual(["/", "/notes", "/tags", "/series", "/links", "/about"]);
+    expect(links).toEqual(["/", "/notes", "/tags", "/categories", "/series", "/links", "/about"]);
     expect(
       await page.evaluate(
         "document.querySelector('[data-menu-panel] a[hreflang=\"en\"]').getAttribute('href')",

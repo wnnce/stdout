@@ -9,6 +9,7 @@ import type { ApiKeyService } from "../services/api-keys";
 import type { AuthService } from "../services/auth";
 import type { MediaService } from "../services/media";
 import type { NoteService } from "../services/notes";
+import type { OrganizeService } from "../services/organize";
 import type { PostService } from "../services/posts";
 import type { PreviewService } from "../services/preview";
 import type { ReferenceService } from "../services/references";
@@ -22,6 +23,7 @@ import { API_PREFIX, createOpenAPIApp, handleError, openAPIDocument } from "./op
 import { createAboutRouter } from "./routes/about";
 import { createApiKeyRouter } from "./routes/api-keys";
 import { createAuthRouter } from "./routes/auth";
+import { createCategoryRouter } from "./routes/categories";
 import { createNoteRouter } from "./routes/notes";
 import { createPostRouter } from "./routes/posts";
 import { createReferenceRouter } from "./routes/references";
@@ -41,6 +43,7 @@ export interface AppDeps {
   readonly about: AboutService;
   readonly settings: SettingsService;
   readonly series: SeriesService;
+  readonly organize: OrganizeService;
   readonly media: MediaService;
   readonly preview: PreviewService;
   readonly references: ReferenceService;
@@ -62,6 +65,7 @@ export function createApp(deps: AppDeps): OpenAPIHono {
   const api = createOpenAPIApp();
   api.route("/", createAuthRouter({ auth: deps.auth, cookies }));
   api.route("/", createPostRouter(deps));
+  api.route("/", createCategoryRouter(deps));
   api.route("/", createReferenceRouter(deps));
   api.route("/", createNoteRouter(deps));
   api.route("/", createAboutRouter(deps));

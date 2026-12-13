@@ -61,7 +61,7 @@ flowchart TD
 ### 3.1 主流程
 
 1. **plan**（`bun deploy/src/main.ts plan`）：读取 Secrets 和 Variables，向 Cloudflare 查询账户的 workers.dev 子域名，推导计划，写运行摘要。计划里有问题（缺少 Cloudflare 配置、实例名不合法、没有子域名也没有域名、组织仓库没有指定账号）就在这里失败，此时还没有构建或改动任何东西。没问题就把 `SITE_URL`、`CONTENT_ROOT`（设置了的话还有 `SITE_ANALYTICS_TOKEN`）写进 `$GITHUB_ENV`，供后面的构建步骤使用。
-2. **构建**：构建阅读端（内容不合法、加密文章没有密码、内容格式太新都会让构建失败）；studio 启用时再构建它的客户端。实例上不跑测试：`test:dist` 只在本仓库的 CI 里、对示例内容运行，它守的是代码，有些规则（比如按行比对加密文章的文字）只有在内容已知时才不会误报。
+2. **构建**：构建阅读端（内容不合法、加密文章没有密码、内容格式太新、公开仓库里有私密文章都会让构建失败；仓库是否私有来自事件里的 `github.event.repository.private`）；studio 启用时再构建它的客户端。实例上不跑测试：`test:dist` 只在本仓库的 CI 里、对示例内容运行，它守的是代码，有些规则（比如按行比对加密文章的文字）只有在内容已知时才不会误报。
 3. **deploy**（`bun deploy/src/main.ts deploy`）：重新推导同一份计划，然后：
    - 生成阅读端的 wrangler 配置，执行 `wrangler deploy`。
    - studio 启用时：按名字查找 D1，没有就创建；生成 studio 的配置（D1 id、变量、域名路由）；先 `d1 migrations apply`，再 `wrangler deploy --secrets-file` 一起上传代码和密钥；最后检查 `STUDIO_CONTENT_TOKEN` 能否访问内容仓库。

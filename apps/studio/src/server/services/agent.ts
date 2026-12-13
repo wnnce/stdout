@@ -3,13 +3,14 @@
  * Markdown; this turns it into documents and back (`@blog/document/markdown`) and leaves the
  * rules to the post, note and settings services, so an agent can do nothing the editor could not.
  */
-import type { Series } from "@blog/content";
+import { type Category, isPrivateCategory, type Series } from "@blog/content";
 import { docToMarkdown, markdownToDoc } from "@blog/document/markdown";
 import { postRefs } from "@blog/document/refs";
 import type { Doc } from "@blog/document/types";
 import type { PostStatus } from "../domain/post";
 import type { ContentCatalog } from "./catalog";
 import type { NotePage, NoteService } from "./notes";
+import type { OrganizeResult, OrganizeService } from "./organize";
 import type { PostPage, PostQuery, PostService, TagCount } from "./posts";
 import type { SeriesService } from "./series";
 import type { SettingsService } from "./settings";
@@ -28,6 +29,8 @@ export interface AgentSite {
   readonly tags: readonly TagCount[];
   /** The series a post can join, by id. */
   readonly series: readonly Series[];
+  /** The category tree (by `parent`), with `private` as it applies (inherited from above). */
+  readonly categories: readonly (Category & { readonly effectivelyPrivate: boolean })[];
 }
 
 /** A post another one references (`[[id]]` in its Markdown); null title: not published. */
@@ -43,6 +46,9 @@ export interface AgentPost {
   readonly summary: string;
   readonly tags: readonly string[];
   readonly series: string | null;
+  readonly category: string | null;
+  /** In a private category: committed, never on the site. */
+  readonly private: boolean;
   readonly status: PostStatus;
   readonly publishedAt: string | null;
   /** The draft's timestamp, to pass back when updating; null when there is no draft yet. */
@@ -78,6 +84,7 @@ export interface AgentServiceDeps {
   readonly notes: Pick<NoteService, "list" | "get" | "create">;
   readonly settings: Pick<SettingsService, "site">;
   readonly series: Pick<SeriesService, "list">;
+  readonly organize: Pick<OrganizeService, "overview" | "apply">;
   readonly catalog: Pick<ContentCatalog, "posts">;
   /** The live site's origin (`SITE_URL`). */
   readonly siteUrl: string;
@@ -87,10 +94,11 @@ export class AgentService {
   constructor(private readonly deps: AgentServiceDeps) {}
 
   async site(): Promise<AgentSite> {
-    const [{ data: site }, tags, { data: series }] = await Promise.all([
+    const [{ data: site }, tags, { data: series }, { categories }] = await Promise.all([
       this.deps.settings.site(),
       this.deps.posts.tags(),
       this.deps.series.list(),
+      this.deps.organize.overview(),
     ]);
     return {
       title: site.title,
@@ -100,6 +108,10 @@ export class AgentService {
       url: this.deps.siteUrl,
       tags: tags.slice(0, TOP_TAGS),
       series,
+      categories: categories.map((c) => ({
+        ...c,
+        effectivelyPrivate: isPrivateCategory(categories, c.id),
+      })),
     };
   }
 
@@ -108,7 +120,8 @@ export class AgentService {
   }
 
   async getPost(id: string): Promise<AgentPost> {
-    const { post, status, draftUpdatedAt } = await this.deps.posts.get(id);
+    const detail = await this.deps.posts.get(id);
+    const { post, status, draftUpdatedAt } = detail;
     return {
       id: post.id,
       title: post.title,
@@ -116,6 +129,8 @@ export class AgentService {
       summary: post.summary,
       tags: post.tags,
       series: post.series,
+      category: detail.category,
+      private: detail.private,
       status,
       publishedAt: post.publishedAt,
       updatedAt: draftUpdatedAt,
@@ -123,9 +138,21 @@ export class AgentService {
     };
   }
 
-  /** A new draft; nothing is published. */
-  createPost(input: AgentPostInput): Promise<{ id: string; updatedAt: number }> {
-    return this.deps.posts.create(fieldsOf(input));
+  /** A new draft in `category`; nothing is published. */
+  createPost(
+    input: AgentPostInput,
+    category: string | null = null,
+  ): Promise<{ id: string; updatedAt: number }> {
+    return this.deps.posts.create(fieldsOf(input), category);
+  }
+
+  /** Moves posts into a category (null: none) at once, published ones in one commit. */
+  movePosts(
+    ids: readonly string[],
+    category: string | null,
+    confirmVisibility: boolean,
+  ): Promise<OrganizeResult> {
+    return this.deps.organize.apply([{ type: "movePosts", ids, category }], { confirmVisibility });
   }
 
   /** Changes the draft; `updatedAt` is the one `getPost` returned. */

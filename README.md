@@ -19,6 +19,7 @@ The code lives here as an open-source release; your content lives in your own (p
 - Client-side full-text search powered by Pagefind (with CJK tokenization)
 - Rich content rendering: syntax highlighting with copy buttons, KaTeX math, Mermaid diagrams, callouts, tables, and full-screen image/diagram zoom
 - Post references and automatic backlinks
+- Categories: a tree of up to five levels; a category can be private, which keeps its posts (and everything under it) off the site while they stay in the content repository
 - Series: related posts in publishing order, with a part-of box on each post and a page per series
 - Renamed posts keep working: old slugs redirect (301) to the new address
 - A notice on posts not updated for over a year (per post, on by default), and a share button (system share sheet on phones; copy link, X, Weibo and a WeChat QR code elsewhere)
@@ -33,6 +34,7 @@ The code lives here as an open-source release; your content lives in your own (p
 - Automatic draft persistence (Cloudflare D1 or local SQLite); publishing writes a single git commit to your content repository
 - Revision history and one-click restore backed by git commits
 - Single-account GitHub OAuth login
+- A category tree beside the post list: drag posts (several at once) and categories to organize them; changes apply at once, with a confirmation whenever posts would appear on the site or leave it
 - API keys (read, write drafts, or publish; with an expiry) for scripts, and a built-in MCP server so AI agents can draft and publish posts in Markdown
 - Writing-friendly light/dark mode (follows system by default) with theme-matched live preview
 
@@ -263,7 +265,7 @@ Studio serves an MCP server at `<studio>/api/mcp` (Streamable HTTP, stateless), 
 | --- | --- |
 | Read | `get_site`, `list_posts`, `get_post`, `list_notes`, `get_note` |
 | Write drafts | Plus `create_post`, `update_post` |
-| Publish | Plus `publish_post`, `create_note` |
+| Publish | Plus `publish_post`, `create_note`, `move_posts` |
 
 Bodies are Markdown. A reference to another post is written `[[id]]`, by the post's id: it shows that post's current title and keeps working when its slug changes. `get_site` lists the series a post can join (`series` on `create_post` / `update_post`).
 

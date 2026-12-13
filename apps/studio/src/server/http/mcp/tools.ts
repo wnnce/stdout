@@ -84,6 +84,7 @@ function postText(post: AgentPost): string {
     `status: ${post.status}`,
     `tags: ${post.tags.join(", ")}`,
     `series: ${post.series ?? "none"}`,
+    `category: ${post.category ?? "none"}${post.private ? " (private: never on the site)" : ""}`,
     `summary: ${post.summary}`,
     `publishedAt: ${post.publishedAt ?? "never"}`,
     `updatedAt: ${post.updatedAt ?? "null"} (pass this to update_post)`,
@@ -134,7 +135,7 @@ export const TOOLS: readonly Tool[] = [
     access: "read",
     title: "Site",
     description:
-      "The blog's title, description, author, time zone and address, the tags its posts use most (reuse them for new posts) and its series.",
+      "The blog's title, description, author, time zone and address, the tags its posts use most (reuse them for new posts), its series and its category tree (posts in an effectively private category are kept off the site).",
     input: {},
     annotations: READ,
     run: async (agent) => json(await agent.site()),
@@ -144,9 +145,14 @@ export const TOOLS: readonly Tool[] = [
     access: "read",
     title: "List posts",
     description:
-      "Posts and drafts, most recently edited first. Filter by a query (title, slug or tag) and status; page with offset and limit.",
+      "Posts and drafts, most recently edited first. Filter by a query (title, slug or tag), status and category; page with offset and limit.",
     input: {
       query: z.string().max(100).optional(),
+      category: z
+        .string()
+        .max(40)
+        .optional()
+        .describe('A category id from get_site (its subcategories included), or "none"'),
       status: z
         .enum(["all", ...POST_STATUSES])
         .optional()
@@ -160,6 +166,7 @@ export const TOOLS: readonly Tool[] = [
         await agent.listPosts({
           q: args.query,
           status: args.status,
+          category: args.category,
           offset: args.offset,
           limit: args.limit,
         }),
@@ -217,6 +224,11 @@ export const TOOLS: readonly Tool[] = [
         .describe("The URL name, e.g. my-first-post; defaults to the id"),
       summary: z.string().max(300).optional(),
       series: series.optional(),
+      category: z
+        .string()
+        .regex(ID_PATTERN)
+        .optional()
+        .describe("A category id from get_site; in a private one the post never reaches the site"),
     },
     annotations: {
       readOnlyHint: false,
@@ -224,8 +236,8 @@ export const TOOLS: readonly Tool[] = [
       idempotentHint: false,
       openWorldHint: false,
     },
-    run: async (agent, args) => {
-      const created = await agent.createPost(args);
+    run: async (agent, { category, ...input }) => {
+      const created = await agent.createPost(input, category ?? null);
       return json({ ...created, status: "draft" });
     },
   }),
@@ -271,6 +283,26 @@ export const TOOLS: readonly Tool[] = [
       openWorldHint: true,
     },
     run: async (agent, args) => json(await agent.publishPost(args.id, args.message)),
+  }),
+  tool({
+    name: "move_posts",
+    access: "publish",
+    title: "Move posts to a category",
+    description:
+      "Moves posts (published or drafts) into a category, or out of every category with null. Published posts are moved at once, in one commit. When that would take published posts off the site or put them on it, nothing is moved and the answer lists them: ask the author, then call again with confirmVisibility.",
+    input: {
+      ids: z.array(id).min(1).max(100),
+      category: z.string().regex(ID_PATTERN).nullable().describe("A category id from get_site"),
+      confirmVisibility: z.boolean().optional(),
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    run: async (agent, args) =>
+      json(await agent.movePosts(args.ids, args.category, args.confirmVisibility === true)),
   }),
   tool({
     name: "create_note",

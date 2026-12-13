@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
 import { seriesFile, siteFile } from "@/api/files";
-import { fileQuery, keys, tagsQuery } from "@/api/queries";
+import { categoriesQuery, fileQuery, keys, tagsQuery } from "@/api/queries";
 import type { PostDraft, PostStatus } from "@/api/types";
 import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/Button";
@@ -16,6 +16,8 @@ import { notify } from "@/components/ui/Toast";
 import { backlinkWarning } from "@/lib/backlinks";
 import { toDateTimeLocal } from "@/lib/date";
 import { forgetReferences } from "@/lib/references";
+import { categoryChoices } from "../posts/categories";
+import { PrivateMark } from "../posts/CategoryTree";
 
 /** The path parameters of a post route. */
 const path = (id: string) => ({ params: { path: { id } } });
@@ -36,6 +38,8 @@ export function PostSettings({
   post,
   status,
   aliases,
+  category,
+  onCategoryChange,
   onChange,
   onReload,
 }: {
@@ -43,6 +47,9 @@ export function PostSettings({
   status: PostStatus;
   /** Old slugs of the published post: they redirect to it. */
   aliases: readonly string[];
+  category: string | null;
+  /** Moves the post at once: its category is not part of the draft. */
+  onCategoryChange: (category: string | null) => void;
   onChange: (patch: Partial<PostDraft>) => void;
   /** After a discard or unpublish: the editor reads the post again. */
   onReload: () => void;
@@ -51,6 +58,7 @@ export function PostSettings({
   const navigate = useNavigate();
   const groups = useQuery(fileQuery(siteFile)).data?.data.encryptionGroups ?? [];
   const seriesList = useQuery(fileQuery(seriesFile)).data?.data ?? [];
+  const categories = useQuery(categoriesQuery).data?.categories ?? [];
   const tagsInUse = useQuery(tagsQuery).data?.items ?? [];
   // Discard, unpublish and delete: each changes what is published, so listings refresh after.
   const action = useMutation({
@@ -67,6 +75,18 @@ export function PostSettings({
     action.mutate(call, { onSuccess: done });
 
   const slugInvalid = post.slug !== "" && !SLUG.test(post.slug);
+  const categoryOptions = categoryChoices(categories).map((choice) => ({
+    value: choice.category.id,
+    // A tree in the list; the whole path once chosen, so "Go" says which one.
+    label: choice.category.name,
+    indent: choice.depth,
+    chosen: choice.path,
+    ...(choice.private
+      ? {
+          icon: <PrivateMark own={choice.category.private} inherited={choice.inherited} />,
+        }
+      : {}),
+  }));
   const seriesOptions = [
     { value: "", label: "不属于系列" },
     ...seriesList.map((series) => ({ value: series.id, label: series.title })),
@@ -107,6 +127,16 @@ export function PostSettings({
             maxLength={300}
             placeholder="写一段简短的导语…"
             onChange={(event) => onChange({ summary: event.target.value })}
+          />
+        </Field>
+        <Field label="分类" hint="改分类立即生效，不用发布；私密分类里的文章不会公开">
+          <Select
+            aria-label="分类"
+            value={category ?? ""}
+            options={categoryOptions}
+            placeholder={categories.length === 0 ? "还没有分类" : "选择分类"}
+            clearLabel="移出分类"
+            onValueChange={(value) => onCategoryChange(value || null)}
           />
         </Field>
         <Field label="标签" hint="从用过的标签里选，或输入新的按回车">

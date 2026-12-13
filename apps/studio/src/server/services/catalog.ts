@@ -20,6 +20,7 @@ export interface PublishedPost {
   readonly pinned: boolean;
   readonly encrypted: boolean;
   readonly tags: readonly string[];
+  readonly category: string | null;
   readonly series: string | null;
   /** Ids of the posts it references. */
   readonly refs: readonly string[];
@@ -84,6 +85,7 @@ function summarizePost(raw: unknown): PublishedPost | null {
     pinned: post.pinned,
     encrypted: post.encryption !== null,
     tags: post.tags,
+    category: post.category,
     series: post.series,
     refs: postRefs(post.doc),
   };

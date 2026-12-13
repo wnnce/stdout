@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONTENT_FORMAT, FORMAT_FILE, noteFile, postEditHistory } from "./index";
-import { ContentError, loadContent } from "./load";
+import { ContentError, loadContent, publicContent } from "./load";
 import { serialize } from "./paths";
 
 const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }] };
@@ -172,6 +172,42 @@ describe("loadContent", () => {
     expect(again.problems.join("\n")).toContain('slug "go-notes" is used by more than one series');
   });
 
+  test("a post's category must exist", async () => {
+    const dir = await repo({
+      "content/categories.json": [{ id: "techcat1", slug: "tech", name: "技术" }],
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", "2026-12-01T10:00:00Z", {
+        category: "techcat1",
+      }),
+      "content/posts/bbbbbbbb.json": post("bbbbbbbb", "b", "2026-12-01T10:00:00Z", {
+        category: "nowhere1",
+      }),
+    });
+    const error = (await loadContent(dir).catch((e: unknown) => e)) as ContentError;
+    expect(error.problems).toEqual([
+      'content/posts/bbbbbbbb.json: category "nowhere1" is not in content/categories.json',
+    ]);
+  });
+
+  test("the public view leaves out private categories, those under them, and their posts", async () => {
+    const dir = await repo({
+      "content/categories.json": [
+        { id: "journal1", slug: "journal", name: "日记", private: true },
+        { id: "year2026", slug: "y2026", name: "2026", parent: "journal1" },
+        { id: "techcat1", slug: "tech", name: "技术" },
+      ],
+      "content/posts/aaaaaaaa.json": post("aaaaaaaa", "a", "2026-12-01T10:00:00Z", {
+        category: "year2026",
+      }),
+      "content/posts/bbbbbbbb.json": post("bbbbbbbb", "b", "2026-12-01T10:00:00Z", {
+        category: "techcat1",
+      }),
+      "content/posts/cccccccc.json": post("cccccccc", "c", "2026-12-01T10:00:00Z"),
+    });
+    const content = publicContent(await loadContent(dir));
+    expect(content.posts.map((p) => p.id).sort()).toEqual(["bbbbbbbb", "cccccccc"]);
+    expect(content.categories.map((c) => c.id)).toEqual(["techcat1"]);
+  });
+
   test("an empty repository loads with defaults", async () => {
     const content = await loadContent(await repo({}));
     expect(content.site).toMatchObject({ title: "stdout", author: "", timezone: "UTC" });
@@ -180,6 +216,7 @@ describe("loadContent", () => {
       links: [],
       notices: [],
       about: null,
+      categories: [],
       series: [],
       posts: [],
       notes: [],

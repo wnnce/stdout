@@ -19,6 +19,7 @@
 - 基于 Pagefind 的客户端全文搜索（支持中文分词）
 - 丰富的排版能力：代码高亮与一键复制、KaTeX 公式、Mermaid 图表、Callout 高亮块、表格、图片与图表全屏缩放
 - 文章双向引用与 Backlinks
+- 分类：最多五层的分类树；分类可以设为私密，私密分类（以及它下面的所有分类）里的文章照样存进内容仓库，但不会出现在网站上
 - 系列：相关文章按发布时间串起来，每篇文章顶部显示所在系列，每个系列有自己的页面
 - 文章改名不断链：旧链接 301 跳转到新地址
 - 超过一年没更新的文章提醒读者内容可能过时（每篇可关，默认开启）；分享按钮（手机上调起系统分享，其他设备可复制链接、分享到 X、微博，或用微信扫码）
@@ -33,6 +34,7 @@
 - 草稿自动保存（Cloudflare D1 / 本地 SQLite），发布即向内容仓库提交一次 git commit
 - 基于 git 历史的版本回溯与一键恢复
 - 单账号 GitHub OAuth 登录
+- 文章列表旁边是分类树：文章（可以多选）和分类都能拖动整理，立即生效；会让文章公开或下线时先确认
 - API Key（只读 / 写草稿 / 发布三级，可设过期时间）供脚本调用，内置 MCP 服务，AI agent 可以用 Markdown 起草和发布文章
 - 写作友好的浅色 / 深色模式（默认跟随系统），文章预览实时匹配阅读端亮暗主题
 
@@ -263,7 +265,7 @@ Studio 在 `<studio 地址>/api/mcp` 提供 MCP 服务（Streamable HTTP，无�
 | --- | --- |
 | 只读 | `get_site`、`list_posts`、`get_post`、`list_notes`、`get_note` |
 | 写草稿 | 再加上 `create_post`、`update_post` |
-| 发布 | 再加上 `publish_post`、`create_note` |
+| 发布 | 再加上 `publish_post`、`create_note`、`move_posts` |
 
 正文用 Markdown。引用另一篇文章写成 `[[id]]`（文章的 id）：显示那篇文章当前的标题，改了 slug 也不会失效。`get_site` 会列出可选的系列，`create_post` / `update_post` 用 `series` 指定。
 

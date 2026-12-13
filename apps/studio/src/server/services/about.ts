@@ -19,7 +19,7 @@ export interface AboutPage {
 export interface AboutServiceDeps {
   readonly store: ContentStore;
   readonly drafts: Drafts;
-  readonly references: Pick<ReferenceService, "assertPublished">;
+  readonly references: Pick<ReferenceService, "assertReferable">;
   readonly now: Clock;
 }
 
@@ -54,7 +54,7 @@ export class AboutService {
       doc: record.data,
     });
     if (!page.success) throw new ValidationError(describeIssues(page.error));
-    await this.deps.references.assertPublished(page.data.doc);
+    await this.deps.references.assertReferable(page.data.doc);
     await this.deps.store.commit(
       "content: update about",
       jsonChange(ABOUT_FILE, page.data),

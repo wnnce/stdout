@@ -27,9 +27,10 @@ export function createPostRouter({ posts }: PostRouteDeps): OpenAPIHono {
 
   router.openapi(listTagsRoute, async (c) => c.json({ items: await posts.tags() }, 200));
 
-  router.openapi(createPostRoute, async (c) =>
-    c.json(await posts.create(c.req.valid("json")), 201),
-  );
+  router.openapi(createPostRoute, async (c) => {
+    const { category, ...fields } = c.req.valid("json") ?? {};
+    return c.json(await posts.create(fields, category ?? null), 201);
+  });
 
   router.openapi(updatePostRoute, async (c) => {
     const { fields, expectedUpdatedAt } = c.req.valid("json");

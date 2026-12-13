@@ -5,7 +5,13 @@ import { badRequestResponse, idParamSchema, jsonContent, defineRoute } from "./c
 const TAGS = ["References"];
 
 const referableSchema = z
-  .object({ id: z.string(), slug: z.string(), title: z.string(), publishedAt: z.string() })
+  .object({
+    id: z.string(),
+    slug: z.string(),
+    title: z.string(),
+    publishedAt: z.string(),
+    private: z.boolean(),
+  })
   .meta({ id: "ReferableItem" });
 
 const resolvedSchema = z

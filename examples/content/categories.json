@@ -1,0 +1,23 @@
+[
+  {
+    "id": "democat001",
+    "slug": "demo",
+    "name": "示例",
+    "parent": null,
+    "private": false
+  },
+  {
+    "id": "journal001",
+    "slug": "journal",
+    "name": "日记",
+    "parent": null,
+    "private": true
+  },
+  {
+    "id": "journal2026",
+    "slug": "journal-2026",
+    "name": "2026",
+    "parent": "journal001",
+    "private": false
+  }
+]

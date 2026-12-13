@@ -1,0 +1,42 @@
+---
+import type { GetStaticPaths } from "astro";
+import { translator } from "../../../i18n/messages";
+import { eachLocale, localePath } from "../../../i18n/routing";
+import Base from "../../../layouts/Base.astro";
+import { categoryIndex, getContent } from "../../../lib/content";
+
+export const getStaticPaths = (() => eachLocale()) satisfies GetStaticPaths;
+
+const { locale } = Astro.props;
+const t = translator(locale);
+const { categories, posts } = await getContent();
+const entries = categoryIndex(categories, posts);
+---
+
+<Base locale={locale} title={t("categories.title")}>
+  <h1 class="section-title">{t("categories.title")}</h1>
+  {entries.length === 0 ? (
+    <p class="py-12 text-center text-fg-faint">{t("categories.empty")}</p>
+  ) : (
+    <ul class="flex flex-col gap-2 font-mono">
+      {entries.map((entry) => (
+        <li style={`padding-left: ${entry.depth * 1.5}rem`}>
+          <a
+            href={localePath(locale, `/categories/${entry.category.slug}`)}
+            class="group inline-flex items-baseline gap-2"
+          >
+            <span class="text-accent" aria-hidden="true">
+              {entry.depth === 0 ? "▸" : "└"}
+            </span>
+            <span class="text-fg transition-colors group-hover:text-accent">
+              {entry.category.name}
+            </span>
+            <span class="text-caption text-fg-faint">
+              {t("categories.count", { count: entry.posts.length })}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  )}
+</Base>

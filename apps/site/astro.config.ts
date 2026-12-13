@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sitemap from "@astrojs/sitemap";
-import { loadContent } from "@blog/content/load";
+import { loadContent, publicContent } from "@blog/content/load";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
 import { siteEnv } from "./src/lib/env";
@@ -27,7 +27,7 @@ export default defineConfig({
       name: "blog-redirects",
       hooks: {
         "astro:build:done": async ({ dir }) => {
-          const { posts } = await loadContent(contentRoot);
+          const { posts } = publicContent(await loadContent(contentRoot));
           await writeFile(resolve(fileURLToPath(dir), "_redirects"), redirectsFile(posts));
         },
       },

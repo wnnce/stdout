@@ -23,6 +23,7 @@ export function RefMenu({
           <span className="truncate">{item.title}</span>
           <span className="truncate text-caption text-fg-faint">
             {formatTime(item.publishedAt)} · {item.slug}
+            {item.private && " · 私密（只有私密文章能引用）"}
           </span>
         </span>
       )}

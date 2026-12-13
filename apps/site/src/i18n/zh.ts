@@ -3,6 +3,7 @@ export const zh = {
     home: "首页",
     notes: "随记",
     tags: "标签",
+    categories: "分类",
     series: "系列",
     links: "友链",
     about: "关于",
@@ -76,6 +77,13 @@ export const zh = {
     count: "{count} 篇",
     empty: "还没有标签。",
     tagTitle: "标签：{tag}",
+  },
+  categories: {
+    title: "分类",
+    empty: "还没有分类。",
+    count: "{count} 篇",
+    categoryTitle: "分类：{category}",
+    path: "所在分类",
   },
   series: {
     title: "系列",

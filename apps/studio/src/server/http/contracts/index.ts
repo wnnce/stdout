@@ -1,6 +1,7 @@
 export * from "./about";
 export * from "./api-keys";
 export * from "./auth";
+export * from "./categories";
 export * from "./media";
 export * from "./notes";
 export * from "./posts";

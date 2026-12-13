@@ -39,7 +39,7 @@ describe("MCP", () => {
   test("each access level sees its tools and those below", async () => {
     const read = ["get_note", "get_post", "get_site", "list_notes", "list_posts"];
     const write = [...read, "create_post", "update_post"].sort();
-    const publish = [...write, "create_note", "publish_post"].sort();
+    const publish = [...write, "create_note", "move_posts", "publish_post"].sort();
     expect(await names((await connect(key("read"))).client)).toEqual(read);
     expect(await names((await connect(key("write"))).client)).toEqual(write);
     expect(await names((await connect(key("publish"))).client)).toEqual(publish);

@@ -5,10 +5,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import type { z } from "zod";
+import { isPrivateCategory } from "./categories";
 import { CONTENT_FORMAT, formatProblem, formatSchema } from "./format";
 import { tagSlug } from "./tags";
 import {
   ABOUT_FILE,
+  CATEGORIES_FILE,
   FORMAT_FILE,
   LINKS_FILE,
   NOTES_DIR,
@@ -20,6 +22,8 @@ import {
   postFile,
 } from "./paths";
 import {
+  type Category,
+  categoriesSchema,
   type FriendLink,
   linksSchema,
   type Note,
@@ -41,6 +45,8 @@ export interface Content {
   links: FriendLink[];
   notices: Notice[];
   about: Page | null;
+  /** All of them, private ones included: the site leaves those out itself. */
+  categories: Category[];
   series: Series[];
   /** Newest first, pinned posts not lifted (pages decide). */
   posts: Post[];
@@ -126,6 +132,7 @@ export async function loadContent(
   const notices = await optional(NOTICES_FILE, noticesSchema, []);
   const about = await optional(ABOUT_FILE, pageSchema, null);
   const series = await optional(SERIES_FILE, seriesListSchema, []);
+  const categories = await optional(CATEGORIES_FILE, categoriesSchema, []);
 
   const posts: Post[] = [];
   for (const file of await jsonFiles(join(root, POSTS_DIR))) {
@@ -153,11 +160,15 @@ export async function loadContent(
   // A post answers at its slug and redirects from its aliases: each name leads to one post.
   const names = new Map<string, string>();
   const seriesIds = new Set(series?.map((s) => s.id));
+  const categoryIds = new Set(categories?.map((c) => c.id));
   for (const post of posts) {
     for (const name of [post.slug, ...post.aliases]) {
       const other = names.get(name);
       if (other) problems.push(`${postFile(post.id)}: slug "${name}" is also used by ${other}`);
       names.set(name, postFile(post.id));
+    }
+    if (post.category && categories && !categoryIds.has(post.category)) {
+      problems.push(`${postFile(post.id)}: category "${post.category}" is not in ${CATEGORIES_FILE}`);
     }
     if (post.series && series && !seriesIds.has(post.series)) {
       problems.push(`${postFile(post.id)}: series "${post.series}" is not in ${SERIES_FILE}`);
@@ -180,12 +191,26 @@ export async function loadContent(
     ids.add(item.id);
   }
 
-  if (problems.length > 0 || !site || !links || !notices || !series) {
+  if (problems.length > 0 || !site || !links || !notices || !series || !categories) {
     throw new ContentError(problems);
   }
 
   // Offsets may differ between files, so compare instants, not strings.
   posts.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
   notes.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  return { site, links, notices, about, series, posts, notes };
+  return { site, links, notices, about, categories, series, posts, notes };
+}
+
+/**
+ * What the site may show (Design 07): without the posts in private categories, and without the
+ * private categories themselves (a category under a private one is private too). Everything
+ * the site builds starts from this.
+ */
+export function publicContent(content: Content): Content {
+  const hidden = (id: string | null) => isPrivateCategory(content.categories, id);
+  return {
+    ...content,
+    posts: content.posts.filter((post) => !hidden(post.category)),
+    categories: content.categories.filter((category) => !hidden(category.id)),
+  };
 }

@@ -5,6 +5,7 @@ export const en: Messages = {
     home: "Home",
     notes: "Notes",
     tags: "Tags",
+    categories: "Categories",
     series: "Series",
     links: "Links",
     about: "About",
@@ -79,6 +80,13 @@ export const en: Messages = {
     count: "{count} posts",
     empty: "No tags yet.",
     tagTitle: "Tag: {tag}",
+  },
+  categories: {
+    title: "Categories",
+    empty: "No categories yet.",
+    count: "{count} posts",
+    categoryTitle: "Category: {category}",
+    path: "Category",
   },
   series: {
     title: "Series",

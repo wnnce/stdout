@@ -17,6 +17,7 @@ import {
 import { linksFile, noticesFile, seriesFile, siteFile } from "@/api/files";
 import {
   apiKeysQuery,
+  categoriesQuery,
   fileQuery,
   noteListQuery,
   type PostFilter,
@@ -99,6 +100,8 @@ const POST_FILTERS: readonly PostFilter[] = ["all", "draft", "changed", "publish
 export interface PostsSearch {
   readonly q?: string;
   readonly status?: PostFilter;
+  /** A category id, or `UNCATEGORIZED`. */
+  readonly category?: string;
 }
 
 const postsRoute = createRoute({
@@ -106,14 +109,21 @@ const postsRoute = createRoute({
   path: "/",
   validateSearch: (search: Record<string, unknown>): PostsSearch => {
     const status = POST_FILTERS.find((filter) => filter === search.status);
+    const category = typeof search.category === "string" ? search.category : "";
     return {
       ...(typeof search.q === "string" && search.q.trim() ? { q: search.q.trim() } : {}),
       ...(status && status !== "all" ? { status } : {}),
+      ...(/^[a-z0-9]{1,40}$/.test(category) ? { category } : {}),
     };
   },
-  loaderDeps: ({ search }) => ({ q: search.q ?? "", status: search.status ?? "all" }),
+  loaderDeps: ({ search }) => ({
+    q: search.q ?? "",
+    status: search.status ?? "all",
+    category: search.category,
+  }),
   loader: ({ context, deps }) => {
     void context.queryClient.prefetchInfiniteQuery(postListQuery(deps));
+    void context.queryClient.prefetchQuery(categoriesQuery);
   },
   component: PostsPage,
 });
