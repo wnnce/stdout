@@ -41,7 +41,8 @@
 - **打字时不要触发 React 渲染。** 编辑器有焦点时，React 每次提交界面更新前都会从编辑器开头逐个节点数到光标，长文里要好几毫秒。所以：
   - 节点视图都是原生 DOM（`editor/nodes/`），不用 React；
   - 菜单用 `useEditorValue` 订阅，只在显示的值变化时渲染；
-  - 编辑器的 `onChange` 只给一个读取函数，文章页和关于页用 `useDraft` 的 `touch` 记下改动，保存或打开预览时才读文档。
+  - 编辑器的 `onChange` 只通知"有改动"，页面需要文档时再通过句柄读取：保存用 `json()`（按块缓存的 JSON 文本，只序列化改过的块），预览和提交用 `read()`；
+  - 草稿用 `useAutosave` 保存（`lib/autosave.ts`）：保存状态不放在 React state 里，正常保存不渲染任何东西，只有保存失败才渲染，提示用通知。
 - **节点视图里不留常驻的原生表单控件**（`select`、`input`、`textarea`）。DOM 一变，Chrome 会把页面上的表单控件都检查一遍，被跳过的分块因此要逐个排版。具体做法：代码块的语言、提示块的图标和颜色都用按钮加 `NodeMenus` 弹出；图片说明平时是普通元素，点击后才换成输入框；任务勾选是 `role="checkbox"` 的元素。
 - **不要在编辑器里挂一堆 Radix 菜单。** 每个挂载着的 Radix 下拉菜单都会监听整页的按键，所以菜单只在打开时挂载。
 - **编辑器里的 KaTeX 只输出 HTML**（`output: "html"`，和阅读端一致）。页面上只要出现 MathML，Chrome 就会加载自带的 MathML 样式表，里面有一条 `mprescripts ~ :nth-child(2n+1)`，效果和上面的 `* + *` 一样。

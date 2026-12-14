@@ -1,4 +1,3 @@
-import { plainText } from "@blog/document/text";
 import { type Doc, EMPTY_DOC } from "@blog/document/types";
 import {
   type InfiniteData,
@@ -19,7 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/ConfirmDialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { notify } from "@/components/ui/Toast";
-import { DocEditor } from "@/editor/Editor";
+import { DocEditor, type EditorHandle } from "@/editor/Editor";
 import { formatTime } from "@/lib/date";
 import { listItemMotion } from "@/lib/motion";
 import { uploadImage } from "@/lib/upload";
@@ -215,16 +214,18 @@ function NoteComposer({
   onSubmit: (doc: Doc, tags: string[]) => Promise<void>;
   onCancel?: () => void;
 }) {
-  const [doc, setDoc] = useState<Doc>(initial?.doc ?? EMPTY_DOC);
+  const [editor, setEditor] = useState<EditorHandle | null>(null);
+  // Renders only when it changes, not on every key: the document is read when submitting.
+  const [empty, setEmpty] = useState(initial === undefined);
   const [tags, setTags] = useState(initial?.tags.join(" ") ?? "");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const empty = plainText(doc).trim() === "" && !JSON.stringify(doc).includes('"image"');
 
   async function submit() {
+    if (!editor) return;
     setBusy(true);
     try {
-      await onSubmit(doc, splitTags(tags));
+      await onSubmit(editor.read(), splitTags(tags));
     } catch (e) {
       notify.error(errorMessage(e));
       setBusy(false);
@@ -236,7 +237,8 @@ function NoteComposer({
       <div className="px-3.5 py-3">
         <DocEditor
           initialContent={initial?.doc ?? EMPTY_DOC}
-          onChange={(read) => setDoc(read())}
+          onChange={(handle) => setEmpty(handle.isEmpty())}
+          onReady={setEditor}
           upload={(file) => uploadImage(file)}
           onError={(msg) => notify.error(msg)}
           onUploadingChange={setUploading}

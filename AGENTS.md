@@ -211,8 +211,9 @@ Report which checks were done live and which were only covered by tests.
 - Shared content styles reference `--tk-*` tokens, not Tailwind's `--color-*`: the latter resolve
   once at `:root`, so a theme scoped to an element (the studio preview) would not apply.
 - A React render while the editor has focus makes React walk the whole editor's DOM (it saves and
-  restores the selection), several milliseconds in a long post. Typing must not render the page:
-  `DocEditor`'s `onChange` passes a reader, and pages record edits with `useDraft`'s `touch`.
+  restores the selection), several milliseconds in a long post. Typing and saving must not render
+  the page: `DocEditor`'s `onChange` only signals a change (read the document through its handle
+  when needed), and drafts save through `useAutosave`, which renders only when a save fails.
 - Long posts in the editor (Design 08): the document is grouped into chunks with
   `content-visibility`, and adding or removing a block must not restyle the whole document. No
   `> * + *` in content styles (use `> :where(:not(:first-child))`), no persistent native form

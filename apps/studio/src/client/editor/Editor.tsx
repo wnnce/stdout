@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import type { Uploader } from "@/lib/upload";
 import { fromDoc, toDoc } from "./chunks";
 import { EditorController } from "./controller";
+import { docJson, isEmptyDoc } from "./serialize";
 import { createEditorView } from "./setup";
 import { BlockHandle } from "./ui/BlockHandle";
 import { BubbleToolbar } from "./ui/BubbleToolbar";
@@ -14,11 +15,15 @@ import { NodeMenus } from "./ui/NodeMenus";
 import { SuggestionMenu } from "./ui/SuggestionMenu";
 import { TableControls } from "./ui/TableControls";
 
-/** What pages beside the editor use: its view (the outline reads headings) and changes. */
+/** What pages beside the editor use: its view (the outline reads headings), document and changes. */
 export interface EditorHandle {
   readonly view: EditorView;
-  /** The stored document (serializes the whole document: read it when needed, not per key). */
+  /** The stored document, built from every block: for a preview or a submit, not per key. */
   read(): Doc;
+  /** The stored document as JSON text; only blocks changed since the last call are serialized. */
+  json(): string;
+  /** Whether the document holds nothing to keep (no text, image or other content). */
+  isEmpty(): boolean;
   /** Called after each change to the document. */
   subscribe(listener: () => void): () => void;
 }
@@ -26,10 +31,10 @@ export interface EditorHandle {
 export interface DocEditorProps {
   initialContent: Doc;
   /**
-   * Called on every change with a reader for the document. Reading serializes the whole document,
-   * so a page that does not need it on every key reads it later (when saving).
+   * Called on every change. Reading the document is not free: a page records the change and
+   * reads the document when it needs it (saving, previewing), through the handle.
    */
-  onChange: (read: () => Doc) => void;
+  onChange: (editor: EditorHandle) => void;
   upload: Uploader;
   onError: (message: string) => void;
   /**
@@ -73,7 +78,7 @@ export function DocEditor({
   const [initial] = useState(initialContent);
   const [ready, setReady] = useState(false);
   const mount = useRef<HTMLDivElement>(null);
-  const changed = useEffectEvent((read: () => Doc) => onChange(read));
+  const changed = useEffectEvent((editor: EditorHandle) => onChange(editor));
   const readyEvent = useEffectEvent((handle: EditorHandle) => onReady?.(handle));
   const listeners = useRef(new Set<() => void>());
 
@@ -86,26 +91,29 @@ export function DocEditor({
       placeholder,
       className: cn("content doc-editor min-h-96 outline-none", className),
       onDocChange: () => {
-        changed(() => toDoc(view.state.doc));
+        changed(handle);
         for (const listener of listeners.current) listener();
       },
     });
-    controller.attach(view);
-    // Focus moving between the editor and its menus changes what the menus show.
-    const onFocus = () => setTimeout(() => controller.notify());
-    document.addEventListener("focusin", onFocus);
-    document.addEventListener("focusout", onFocus);
-    setReady(true);
-    readyEvent({
+    const handle: EditorHandle = {
       view,
       read: () => toDoc(view.state.doc),
+      json: () => docJson(view.state.doc),
+      isEmpty: () => isEmptyDoc(view.state.doc),
       subscribe: (listener) => {
         listeners.current.add(listener);
         return () => {
           listeners.current.delete(listener);
         };
       },
-    });
+    };
+    controller.attach(view);
+    // Focus moving between the editor and its menus changes what the menus show.
+    const onFocus = () => setTimeout(() => controller.notify());
+    document.addEventListener("focusin", onFocus);
+    document.addEventListener("focusout", onFocus);
+    setReady(true);
+    readyEvent(handle);
     return () => {
       document.removeEventListener("focusin", onFocus);
       document.removeEventListener("focusout", onFocus);

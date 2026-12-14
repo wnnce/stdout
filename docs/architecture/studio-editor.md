@@ -17,7 +17,7 @@
   - 编辑器里的菜单和手柄：斜杠菜单、`[[` 引用、气泡工具栏、块手柄、表格手柄、代码语言和提示块的选择；
   - Mermaid 在编辑器里的绘制。
 - **不负责**：
-  - 草稿的保存时机：页面用 `useDraft` 决定，编辑器只通知"有改动"。
+  - 草稿的保存时机：页面用 `useAutosave` 决定（规则见 `lib/autosave.ts`），编辑器只通知"有改动"。
   - 渲染给读者的 HTML：由 `packages/document/render.ts` 负责。
   - 大纲：由页面实现，通过 `EditorHandle` 读取标题。
 - **依赖方向**：编辑器依赖 `prosemirror-*`、`@blog/document`（常量、缩略图哈希、Mermaid 渲染）和 `lib/`（上传、引用缓存、Mermaid worker）。页面只通过 `DocEditor` 和 `EditorHandle` 使用它。
@@ -38,15 +38,16 @@
 ```mermaid
 flowchart LR
   A["页面传入 Doc"] --> B["fromDoc：分组"] --> C["EditorView"]
-  C -- 每次修改 --> D["onChange(read)"]
-  D -- 保存或预览时 --> E["toDoc：拆开分组"]
+  C -- 每次修改 --> D["onChange(handle)"]
+  D -- 保存时 --> E["json()：按块缓存的 JSON 文本"]
+  D -- 预览时 --> E2["read()：toDoc 拆开分组"]
   C -- 状态变化 --> F["controller.notify()"] --> G["React 菜单（值变了才渲染）"]
 ```
 
 ### 3.1 主流程
 
 1. `DocEditor` 只在挂载时读一次 `initialContent`，用 `fromDoc` 分组后创建视图（`setup.ts`）。
-2. 每次修改都调用 `onChange(read)`。`read()` 用 `toDoc` 拆掉分组、得到存储格式；它会序列化整篇文档，所以页面只在保存或打开预览时才调用（见 `useDraft.touch`）。
+2. 每次修改都调用 `onChange(handle)`，页面只记下"有改动"。保存时调用 `handle.json()`：它按顶层块缓存每块的 JSON 文本（`serialize.ts`，ProseMirror 的节点不可变，没改动的块在新旧文档之间是同一个对象），所以只序列化改过的块。预览和提交随记时才调用 `read()`，用 `toDoc` 拆掉分组、得到存储格式的对象。
 3. 每个事务之后调用 `controller.notify()`。菜单组件用 `useEditorValue` 从状态里取自己要显示的值，值没变就不渲染。所以打字时 React 不渲染，也就不会触发 React 提交前那次"遍历整个编辑器记下光标"。
 4. 节点视图（`nodes/`）是原生 DOM。需要菜单时调用 `controller.openNodeMenu`，由 `ui/NodeMenus.tsx` 显示。
 
