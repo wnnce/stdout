@@ -1,5 +1,5 @@
 /**
- * Renderer: Tiptap JSON to HTML. Used by the site at build time and by the studio preview, so
+ * Renderer: ProseMirror JSON to HTML. Used by the site at build time and by the studio preview, so
  * both show the same markup (classes and data attributes styled by `@blog/styles/content.css`).
  * Unknown nodes render their children; unknown marks are dropped; every string is escaped and
  * every URL checked. Interactive parts (copy buttons, zoom) are plain markup that a page script
@@ -255,7 +255,7 @@ function renderNode(node: DocNode, ctx: Context): string {
     case POST_REF:
       return renderPostRef(attrs.id, ctx);
     case "table":
-      return `<div class="table-wrap"><table><tbody>${renderChildren(node, ctx)}</tbody></table></div>`;
+      return `<div class="table-wrap">${renderTableOpen(node)}${renderColumns(node)}<tbody>${renderChildren(node, ctx)}</tbody></table></div>`;
     case "tableRow":
       return `<tr>${renderChildren(node, ctx)}</tr>`;
     case "tableHeader":
@@ -263,11 +263,52 @@ function renderNode(node: DocNode, ctx: Context): string {
       const tag = node.type === "tableHeader" ? "th" : "td";
       const colspan = positiveInt(attrs.colspan);
       const rowspan = positiveInt(attrs.rowspan);
-      return `<${tag}${colspan && colspan > 1 ? attr("colspan", colspan) : ""}${rowspan && rowspan > 1 ? attr("rowspan", rowspan) : ""}>${renderChildren(node, ctx)}</${tag}>`;
+      const align = CELL_ALIGNS.has(String(attrs.align))
+        ? attr("style", `text-align: ${attrs.align}`)
+        : "";
+      return `<${tag}${colspan && colspan > 1 ? attr("colspan", colspan) : ""}${rowspan && rowspan > 1 ? attr("rowspan", rowspan) : ""}${align}>${renderChildren(node, ctx)}</${tag}>`;
     }
     default:
       return renderChildren(node, ctx);
   }
+}
+
+/** Cell alignments a table cell may set (`align`); anything else is the default, left. */
+const CELL_ALIGNS = new Set(["left", "center", "right"]);
+
+/**
+ * A table whose every column has a width is as wide as its columns, as in the editor; otherwise
+ * it fills the text column.
+ */
+function renderTableOpen(table: DocNode): string {
+  const widths = columnWidths(table);
+  if (widths.length === 0 || widths.some((width) => width === null)) return "<table>";
+  const total = widths.reduce<number>((sum, width) => sum + (width ?? 0), 0);
+  return `<table${attr("style", `width: ${total}px`)}>`;
+}
+
+/** The width of each column the editor stored, or null for a column never resized. */
+function columnWidths(table: DocNode): (number | null)[] {
+  const widths: (number | null)[] = [];
+  for (const cell of table.content?.[0]?.content ?? []) {
+    const span = positiveInt(cell.attrs?.colspan) ?? 1;
+    const stored = Array.isArray(cell.attrs?.colwidth) ? cell.attrs.colwidth : [];
+    for (let i = 0; i < span; i++) widths.push(positiveInt(stored[i]));
+  }
+  return widths;
+}
+
+/**
+ * The column widths the editor stored (`colwidth` on the first row's cells, one entry per spanned
+ * column), as a `<colgroup>`; nothing when no column was resized.
+ */
+function renderColumns(table: DocNode): string {
+  const widths = columnWidths(table);
+  if (!widths.some((width) => width !== null)) return "";
+  const cols = widths.map((width) =>
+    width ? `<col${attr("style", `width: ${width}px`)}>` : "<col>",
+  );
+  return `<colgroup>${cols.join("")}</colgroup>`;
 }
 
 /** A referenced post with a safe link, or null: then it renders and reads as unavailable. */

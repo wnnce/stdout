@@ -30,7 +30,7 @@
 
 **Studio（在线编辑器）**
 
-- 基于 Tiptap 的块级富文本编辑器：`/` 块菜单、`[[` 引用文章、选中浮动工具栏、拖拽排序、粘贴上传图片
+- 基于 ProseMirror 的块级富文本编辑器（长文也流畅）：`/` 块菜单、`[[` 引用文章、选中浮动工具栏、拖拽排序、粘贴上传图片
 - 草稿自动保存（Cloudflare D1 / 本地 SQLite），发布即向内容仓库提交一次 git commit
 - 基于 git 历史的版本回溯与一键恢复
 - 单账号 GitHub OAuth 登录
@@ -224,11 +224,11 @@ ENCRYPTION_GROUPS='{"friends":["dev-password-only"]}' bun run check
 ├── action.yml           # GitHub Composite Action 入口
 ├── apps/
 │   ├── site/            # Astro 静态阅读端
-│   └── studio/          # React + Tiptap + Hono 写作台（Bun / Cloudflare Workers）
+│   └── studio/          # React + ProseMirror + Hono 写作台（Bun / Cloudflare Workers）
 ├── packages/
 │   ├── content/         # Content schemas、loader、社交图标与统计
 │   ├── crypto/          # AES-GCM + PBKDF2 加解密（纯 Web Crypto）
-│   ├── document/        # Tiptap 文档模型、HTML renderer 与主题 tokens
+│   ├── document/        # ProseMirror 文档模型、HTML renderer 与主题 tokens
 │   └── styles/          # 共享 design tokens 与排版样式
 ├── deploy/              # Cloudflare 资源编排与部署脚本
 ├── examples/            # 示例内容与 workflow 模板
@@ -340,7 +340,7 @@ bun run start
 ## 技术栈
 
 - **Site**：Astro 7、Tailwind CSS 4、Pagefind、KaTeX、beautiful-mermaid、speed-highlight、Satori
-- **Studio**：React 19、TanStack Router & Query、Tiptap 3、Radix UI、Motion、Hono、Drizzle ORM
+- **Studio**：React 19、TanStack Router & Query、ProseMirror、Radix UI、Motion、Hono、Drizzle ORM
 - **Runtime & Deploy**：Bun、Cloudflare Workers & D1、GitHub Actions
 
 ## Credits

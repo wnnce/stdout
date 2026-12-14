@@ -16,16 +16,25 @@ import { listItemMotion } from "@/lib/motion";
 export function HistoryPanel({
   id,
   canRestore,
+  beforeRestore,
   onRestored,
 }: {
   id: string;
+  /** False while images upload: they are not in the draft yet. */
   canRestore: boolean;
+  /** Saves what the editor has not saved yet; false when it could not. */
+  beforeRestore: () => Promise<boolean>;
   onRestored: () => void;
 }) {
   const query = useQuery(revisionsQuery(id));
   const restore = useMutation({
-    mutationFn: (commit: string) =>
-      unwrap(api.POST("/api/posts/{id}/restore", { params: { path: { id } }, body: { commit } })),
+    // Unsaved edits first: an autosave after the restore would overwrite it.
+    mutationFn: async (commit: string) => {
+      if (!(await beforeRestore())) throw new Error("草稿没能保存，先处理保存问题再恢复版本");
+      return unwrap(
+        api.POST("/api/posts/{id}/restore", { params: { path: { id } }, body: { commit } }),
+      );
+    },
     onSuccess: () => {
       notify.success("已恢复该版本到草稿");
       onRestored();
@@ -35,7 +44,9 @@ export function HistoryPanel({
 
   return (
     <div className="p-4">
-      {!canRestore && <p className="mb-3 text-caption text-fg-faint">草稿保存后才能恢复历史版本</p>}
+      {!canRestore && (
+        <p className="mb-3 text-caption text-fg-faint">图片上传完成后才能恢复历史版本</p>
+      )}
       {query.isPending ? (
         <ListSkeleton rows={4} />
       ) : query.isError ? (

@@ -1,4 +1,4 @@
-import type { Editor } from "@tiptap/core";
+import type { EditorHandle as Editor } from "@/editor/Editor";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -23,8 +23,31 @@ const COLUMN_PX = 240;
 const BAR_INSET_PX = 4;
 /** How long a jump may scroll the page, for browsers without the `scrollend` event. */
 const JUMP_SCROLL_MAX_MS = 1500;
+/** A jump has landed once the heading is this close to the landing spot. */
+const LANDING_TOLERANCE_PX = 2;
+/** How many times a jump scrolls again after the blocks it passed took their real height. */
+const MAX_LANDING_CORRECTIONS = 3;
 /** Indentation by depth below the outline's top level. */
 const INDENT = ["pl-4", "pl-7", "pl-10"] as const;
+/** How long typing must pause before the outline follows the document. */
+const OUTLINE_SETTLE_MS = 300;
+
+/**
+ * Calls `callback` once edits pause. Both walk every heading, which a long document should not
+ * pay on every key; a heading typed or moved shows up a moment later.
+ */
+function afterEditsSettle(editor: Editor, callback: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(callback, OUTLINE_SETTLE_MS);
+  };
+  const unsubscribe = editor.subscribe(schedule);
+  return () => {
+    clearTimeout(timer);
+    unsubscribe();
+  };
+}
 
 /** The outline's headings, updated as the document changes (but only when they do). */
 function useHeadings(editor: Editor | null): readonly OutlineHeading[] {
@@ -32,31 +55,108 @@ function useHeadings(editor: Editor | null): readonly OutlineHeading[] {
   useEffect(() => {
     if (!editor) return;
     const update = () => {
-      const next = collectHeadings(editor.state.doc).map(({ level, text }) => ({ level, text }));
+      const next = collectHeadings(editor.view.state.doc).map(({ level, text }) => ({
+        level,
+        text,
+      }));
       setHeadings((current) => (sameOutline(current, next) ? current : next));
     };
     update();
-    editor.on("update", update);
-    return () => {
-      editor.off("update", update);
-    };
+    return afterEditsSettle(editor, update);
   }, [editor]);
   return headings;
 }
 
-/** Where each heading's top is on screen, in document order. */
-function headingTops(editor: Editor): number[] {
-  return collectHeadings(editor.state.doc).map(({ pos }) => {
+/** Calls `done` once the page stops scrolling (or after `JUMP_SCROLL_MAX_MS`), unless aborted. */
+function afterScrollEnd(done: () => void, signal?: AbortSignal): void {
+  const finish = new AbortController();
+  const end = () => {
+    finish.abort();
+    window.clearTimeout(timer);
+    if (!signal?.aborted) done();
+  };
+  const timer = window.setTimeout(end, JUMP_SCROLL_MAX_MS);
+  window.addEventListener("scrollend", end, { signal: finish.signal });
+  signal?.addEventListener("abort", () => {
+    finish.abort();
+    window.clearTimeout(timer);
+  });
+}
+
+/**
+ * Scrolls a heading to the landing spot. The editor's blocks far from the viewport have only an
+ * estimated height until shown (`content-visibility` in content.css), so the heading moves while
+ * the page passes them: once the scroll ends, the page is moved again until the heading stays.
+ * The reader scrolling in the meantime ends the jump.
+ */
+function scrollToHeading(element: HTMLElement, behavior: ScrollBehavior): void {
+  const jump = new AbortController();
+  for (const type of ["wheel", "touchmove", "keydown"]) {
+    window.addEventListener(type, () => jump.abort(), { signal: jump.signal, passive: true });
+  }
+  let corrections = 0;
+  const correct = () => {
+    const off = element.getBoundingClientRect().top - LANDING_PX;
+    if (Math.abs(off) <= LANDING_TOLERANCE_PX || corrections === MAX_LANDING_CORRECTIONS) {
+      jump.abort();
+      return;
+    }
+    corrections += 1;
+    window.scrollBy({ top: off, behavior: "instant" });
+    // Blocks that just came into view take their height in the next frame.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!jump.signal.aborted) correct();
+      }),
+    );
+  };
+  afterScrollEnd(correct, jump.signal);
+  window.scrollTo({
+    top: element.getBoundingClientRect().top + window.scrollY - LANDING_PX,
+    behavior,
+  });
+}
+
+/**
+ * The headings' elements, in document order (null where a heading has none). Finding them is
+ * slow in a long post (`nodeDOM` counts the blocks from the start for each heading), so it is
+ * done once per document change, not on every frame of a scroll.
+ */
+function headingElements(editor: Editor): (HTMLElement | null)[] {
+  return collectHeadings(editor.view.state.doc).map(({ pos }) => {
     const element = editor.view.nodeDOM(pos);
-    return element instanceof HTMLElement
-      ? element.getBoundingClientRect().top
-      : Number.POSITIVE_INFINITY;
+    return element instanceof HTMLElement ? element : null;
+  });
+}
+
+/**
+ * Where each heading's top is on screen; one replaced since it was found counts as far below.
+ * A heading in a chunk away from the screen takes its chunk's top instead: reading a position
+ * inside a chunk the browser skips (`content-visibility`) makes it lay the whole chunk out, every
+ * frame of a scroll. Only headings near the screen decide where the reader is.
+ */
+function headingTops(elements: readonly (HTMLElement | null)[]): number[] {
+  const chunks = new Map<Element, DOMRect>();
+  const chunkRect = (chunk: Element) => {
+    let rect = chunks.get(chunk);
+    if (!rect) {
+      rect = chunk.getBoundingClientRect();
+      chunks.set(chunk, rect);
+    }
+    return rect;
+  };
+  return elements.map((element) => {
+    if (!element?.isConnected) return Number.POSITIVE_INFINITY;
+    const chunk = element.closest(".pm-chunk");
+    const rect = chunk ? chunkRect(chunk) : null;
+    if (rect && (rect.bottom < 0 || rect.top > window.innerHeight)) return rect.top;
+    return element.getBoundingClientRect().top;
   });
 }
 
 /**
  * Follows the reader through the post: `onFrame` gets the exact position on every frame the page
- * scrolls or changes; the returned index of the current heading changes only when it does.
+ * scrolls (and once edits pause); the returned index of the current heading changes only when it does.
  */
 function useReadingPosition(
   editor: Editor | null,
@@ -67,9 +167,10 @@ function useReadingPosition(
   useEffect(() => {
     if (!editor) return;
     let frame = 0;
+    let elements = headingElements(editor);
     const measure = () => {
       frame = 0;
-      const position = readingPosition(headingTops(editor), CURRENT_LINE_PX);
+      const position = readingPosition(headingTops(elements), CURRENT_LINE_PX);
       setCurrent(position.index);
       frameEvent(position);
     };
@@ -79,12 +180,15 @@ function useReadingPosition(
     schedule();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
-    editor.on("update", schedule);
+    const stopFollowing = afterEditsSettle(editor, () => {
+      elements = headingElements(editor);
+      schedule();
+    });
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
-      editor.off("update", schedule);
+      stopFollowing();
     };
   }, [editor]);
   return current;
@@ -129,13 +233,9 @@ function OutlineList({
 
   function jump(index: number) {
     jumping.current = true;
-    const landed = () => {
+    afterScrollEnd(() => {
       jumping.current = false;
-      window.clearTimeout(timer);
-      window.removeEventListener("scrollend", landed);
-    };
-    const timer = window.setTimeout(landed, JUMP_SCROLL_MAX_MS);
-    window.addEventListener("scrollend", landed);
+    });
     onJump(index);
   }
 
@@ -260,13 +360,10 @@ export function PostOutline({
   const transition = { duration: reduceMotion ? 0 : 0.2, ease: "easeOut" } as const;
 
   function jump(index: number) {
-    const target = editor ? collectHeadings(editor.state.doc)[index] : undefined;
+    const target = editor ? collectHeadings(editor.view.state.doc)[index] : undefined;
     const element = target && editor?.view.nodeDOM(target.pos);
     if (!(element instanceof HTMLElement)) return;
-    window.scrollTo({
-      top: element.getBoundingClientRect().top + window.scrollY - LANDING_PX,
-      behavior: reduceMotion ? "auto" : "smooth",
-    });
+    scrollToHeading(element, reduceMotion ? "auto" : "smooth");
     if (!docked) onOpenChange(false);
   }
 

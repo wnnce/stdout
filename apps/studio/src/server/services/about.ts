@@ -6,7 +6,7 @@ import { describeIssues, ValidationError } from "../domain/errors";
 import { docSchema } from "../domain/post";
 import { jsonChange, readJson } from "../platform/content/files";
 import type { ContentStore } from "../platform/content/types";
-import type { Drafts } from "../platform/drafts";
+import type { DraftContent, Drafts } from "../platform/drafts";
 import type { ReferenceService } from "./references";
 
 export interface AboutPage {
@@ -29,8 +29,10 @@ export class AboutService {
   constructor(private readonly deps: AboutServiceDeps) {}
 
   async get(): Promise<AboutPage> {
-    const record = await this.deps.drafts.get(DRAFT_KEY);
-    const file = await readJson(this.deps.store, ABOUT_FILE, pageSchema);
+    const [record, file] = await Promise.all([
+      this.deps.drafts.get(DRAFT_KEY),
+      readJson(this.deps.store, ABOUT_FILE, pageSchema),
+    ]);
     return {
       doc: record ? docSchema.parse(record.data) : (file?.data.doc ?? EMPTY_DOC),
       draftUpdatedAt: record?.updatedAt ?? null,
@@ -38,12 +40,19 @@ export class AboutService {
     };
   }
 
+  /**
+   * Saves the editor's copy. With `expectedUpdatedAt` the draft exists: one guarded update.
+   * Without, a new draft remembers the version of the published page it started from.
+   */
   async saveDraft(doc: Doc, expectedUpdatedAt: number | null): Promise<number> {
-    let baseSha: string | null = null;
-    if (!(await this.deps.drafts.get(DRAFT_KEY))) {
-      baseSha = (await this.deps.store.read(ABOUT_FILE))?.sha ?? null;
+    if (expectedUpdatedAt !== null) {
+      return this.deps.drafts.save(DRAFT_KEY, stored(doc), { expectedUpdatedAt, baseSha: null });
     }
-    return this.deps.drafts.save(DRAFT_KEY, doc, { expectedUpdatedAt, baseSha });
+    const file = await this.deps.store.read(ABOUT_FILE);
+    return this.deps.drafts.save(DRAFT_KEY, stored(doc), {
+      expectedUpdatedAt: null,
+      baseSha: file?.sha ?? null,
+    });
   }
 
   async publish(): Promise<void> {
@@ -62,4 +71,9 @@ export class AboutService {
     );
     await this.deps.drafts.delete(DRAFT_KEY);
   }
+}
+
+/** The about page's draft as stored: it is not listed anywhere, so it has no summary. */
+function stored(doc: Doc): DraftContent {
+  return { data: doc, summary: null };
 }

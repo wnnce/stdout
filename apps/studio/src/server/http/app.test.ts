@@ -109,6 +109,20 @@ describe("studio API", () => {
     });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toMatchObject({ error: ErrorCode.VALIDATION_ERROR });
+    // Deep inside the document too: a node without a type, or with text that is not a string.
+    for (const node of [{ text: "x" }, { type: "text", text: 1 }]) {
+      const deep = await call(`/api/posts/${id}/draft`, {
+        method: "PUT",
+        body: json({
+          post: {
+            ...detail.post,
+            doc: { type: "doc", content: [{ type: "paragraph", content: [node] }] },
+          },
+          expectedUpdatedAt: null,
+        }),
+      });
+      expect(deep.status).toBe(400);
+    }
 
     const published = await call(`/api/posts/${id}/publish`, { method: "POST", body: "{}" });
     expect(published.status).toBe(200);

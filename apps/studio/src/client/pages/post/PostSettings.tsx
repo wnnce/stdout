@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
 import { seriesFile, siteFile } from "@/api/files";
 import { categoriesQuery, fileQuery, keys, tagsQuery } from "@/api/queries";
-import type { PostDraft, PostStatus } from "@/api/types";
+import type { PostFields, PostStatus } from "@/api/types";
 import { Field } from "@/components/Field";
 import { Button } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/ConfirmDialog";
@@ -43,14 +43,14 @@ export function PostSettings({
   onChange,
   onReload,
 }: {
-  post: PostDraft;
+  post: PostFields;
   status: PostStatus;
   /** Old slugs of the published post: they redirect to it. */
   aliases: readonly string[];
   category: string | null;
   /** Moves the post at once: its category is not part of the draft. */
   onCategoryChange: (category: string | null) => void;
-  onChange: (patch: Partial<PostDraft>) => void;
+  onChange: (patch: Partial<PostFields>) => void;
   /** After a discard or unpublish: the editor reads the post again. */
   onReload: () => void;
 }) {

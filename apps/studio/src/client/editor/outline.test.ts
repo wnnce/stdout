@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Schema } from "@tiptap/pm/model";
+import { Schema } from "prosemirror-model";
 import { collectHeadings, readingPosition, sameOutline } from "./outline";
 
 const schema = new Schema({

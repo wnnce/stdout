@@ -7,6 +7,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { AppError, ErrorCode } from "../domain/errors";
 import type { Logger } from "../platform/logger";
+import { docNodeSchema } from "./contracts/common";
 import * as contracts from "./contracts/index";
 
 /** Every API route is served under this prefix; contracts declare paths without it. */
@@ -56,6 +57,8 @@ const documented = new WeakSet<OpenAPIHono>();
 /** The OpenAPI document of an app whose routes and shared components are registered. */
 export function openAPIDocument(app: OpenAPIHono): OpenAPIDocument {
   if (!documented.has(app)) {
+    // `Doc` is validated by `isDoc` and describes its nodes by reference (see `docContract`).
+    app.openAPIRegistry.register("DocNode", docNodeSchema);
     app.openAPIRegistry.registerComponent("securitySchemes", "apiKey", {
       type: "http",
       scheme: "bearer",

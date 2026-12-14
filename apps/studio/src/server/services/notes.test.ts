@@ -2,7 +2,28 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { ErrorCode } from "../domain/errors";
-import { createStudio, doc, tempRepo } from "../testing";
+import { openDb } from "../platform/db/sqlite";
+import { ContentIndex } from "../platform/content/content-index";
+import type { ContentStore } from "../platform/content/types";
+import { createStudio, doc, silentLogger, steppingClock, tempRepo } from "../testing";
+import { ContentCatalog } from "./catalog";
+import { NoteService, type NoteServiceDeps } from "./notes";
+
+/** A note service's dependencies over `store`, with its own index. */
+function noteDeps(
+  root: string,
+  store: ContentStore,
+): NoteServiceDeps & { catalog: ContentCatalog } {
+  const studio = createStudio(root);
+  const index = new ContentIndex({ db: openDb(":memory:"), store, logger: silentLogger() });
+  return {
+    store,
+    catalog: new ContentCatalog({ store, index }),
+    references: studio.references,
+    settings: studio.settings,
+    now: steppingClock(),
+  };
+}
 
 let root = "";
 afterEach(async () => {
@@ -85,6 +106,22 @@ describe("notes", () => {
     const second = await notes.list({ limit: 3, cursor: first.next ?? undefined });
     // Same timestamp: ordered by id, descending.
     expect(second.items.map((n) => n.id)).toEqual(["note0005", "note0004", "note0006"]);
+    // The third page starts in October: December and November are not read again.
+    const deps = noteDeps(root, store);
+    const months: string[] = [];
+    const paging = new NoteService({
+      ...deps,
+      catalog: {
+        noteFiles: () => deps.catalog.noteFiles(),
+        noteSummaries: (monthFiles) => {
+          months.push(monthFiles[0]?.path.split("/").slice(2, 4).join("/") ?? "");
+          return deps.catalog.noteSummaries(monthFiles);
+        },
+      },
+    });
+    const cursor = second.next ?? undefined;
+    expect((await paging.list({ limit: 3, cursor })).items.map((n) => n.id)).toEqual(["note0007"]);
+    expect(months).toEqual(["2026/10"]);
     const third = await notes.list({ limit: 3, cursor: second.next ?? undefined });
     expect(third.items.map((n) => n.id)).toEqual(["note0007"]);
     expect(third.next).toBeNull();

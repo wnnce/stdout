@@ -1,5 +1,5 @@
 /*
- * Styles for rendered documents (`@blog/document` render output) and the studio's Tiptap editor;
+ * Styles for rendered documents (`@blog/document` render output) and the studio's ProseMirror editor;
  * both wrap content in `.content`. Only tokens are referenced, and as `--tk-*` (not Tailwind's
  * `--color-*`, which resolve once at :root), so a theme scoped to an element, like the studio's
  * preview box, applies inside it. Code blocks follow the active light or dark theme via
@@ -12,7 +12,13 @@
     color: var(--tk-fg);
     overflow-wrap: break-word;
 
-    & > * + * {
+    /*
+     * Not `> * + *`: with that selector, adding or removing a block makes Chrome restyle every
+     * element of the document (a long post in the studio stalls on each Enter).
+     * `:first-child` only concerns the first child. `:where()` keeps the specificity of `* + *`,
+     * so headings' own margins still win.
+     */
+    & > :where(:not(:first-child)) {
       margin-top: 1em;
     }
 
@@ -122,7 +128,7 @@
 }
 
 /*
- * Blocks. Selectors cover both the reader markup (`document/render.ts`) and the markup Tiptap
+ * Blocks. Selectors cover both the reader markup (`document/render.ts`) and the markup the editor
  * produces while editing (task lists, table wrapper, math nodes).
  */
 @layer components {
@@ -143,7 +149,7 @@
   .content .callout-body {
     min-width: 0;
     flex: 1;
-    & > * + * {
+    & > :where(:not(:first-child)) {
       margin-top: 0.6em;
     }
   }
@@ -226,11 +232,11 @@
   }
 
   /* Task lists */
-  .content :where(ul.task-list, ul[data-type="taskList"]) {
+  .content :where(ul.task-list) {
     list-style: none;
     padding-left: 0.25em;
   }
-  .content :where(li.task-item, ul[data-type="taskList"] > li) {
+  .content :where(li.task-item) {
     display: flex;
     align-items: flex-start;
     gap: 0.6em;
@@ -248,9 +254,7 @@
       accent-color: var(--tk-focus);
     }
   }
-  .content
-    :where(li.task-item[data-checked="true"], ul[data-type="taskList"] > li[data-checked="true"])
-    > div {
+  .content :where(li.task-item[data-checked="true"]) > div {
     color: var(--tk-fg-faint);
     text-decoration: line-through;
   }
@@ -271,7 +275,7 @@
     padding: 0.45em 0.75em;
     text-align: left;
     vertical-align: top;
-    & > * + * {
+    & > :where(:not(:first-child)) {
       margin-top: 0.4em;
     }
   }
@@ -280,7 +284,7 @@
     font-weight: 600;
   }
   .content .selectedCell {
-    background-color: var(--tk-blue-soft);
+    background-color: var(--tk-surface-active);
   }
 
   /* Images */
@@ -507,24 +511,19 @@
   }
 
   /* Math */
-  .content .math-block,
-  .content [data-type="block-math"] {
+  .content .math-block {
     overflow-x: auto;
     overflow-y: hidden;
     text-align: center;
   }
-  .content .tiptap-mathematics-render--editable {
+  .content .math-editable {
     cursor: pointer;
-    border-radius: var(--radius-sm);
-  }
-  .content .tiptap-mathematics-render--editable:hover {
-    background-color: var(--tk-surface-hover);
   }
 }
 
 /* Editor-only affordances. */
 @layer components {
-  /* ProseMirror's base styles (the studio turns off Tiptap's injected, unlayered copy). */
+  /* ProseMirror's base styles. */
   .doc-editor {
     position: relative;
     overflow-wrap: break-word;
@@ -583,6 +582,47 @@
     }
   }
 
+  /*
+   * Chunks (the editor's groups of top-level blocks, Design 08): the browser skips styling, layout
+   * and painting of chunks far from the viewport. They stay in the DOM, so the caret, selection,
+   * input methods and find in page work as before. A skipped chunk takes the height it had when
+   * last shown (`auto`), or the estimate until then. Containment clips what a chunk's blocks draw
+   * outside it (image handles, outlines), so chunks reach 1rem past the text on each side and
+   * 0.5rem above and below; the negative margins cancel that out between chunks.
+   */
+  /* A table column's border while it is hovered or dragged (table/resize.ts); lives in body. */
+  .table-resize-line {
+    position: fixed;
+    z-index: 30;
+    width: 2px;
+    background-color: var(--tk-fg-faint);
+    pointer-events: none;
+  }
+
+  .doc-editor > .pm-chunk {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 1200px;
+    margin: -1rem -1rem 0;
+    padding: 0.5rem 1rem;
+  }
+  .doc-editor > .pm-chunk:first-child {
+    margin-top: -0.5rem;
+  }
+  .doc-editor > .pm-chunk:last-child {
+    margin-bottom: -0.5rem;
+  }
+  /*
+   * Block spacing inside chunks, as `.content > *` spaces the site's blocks. `:where()` keeps it
+   * below headings' own margins; a chunk's first block is spaced from the previous chunk's last.
+   */
+  :where(.doc-editor > .pm-chunk > :not(:first-child)),
+  :where(.doc-editor > .pm-chunk + .pm-chunk > :first-child) {
+    margin-top: 1em;
+  }
+  .doc-editor > .pm-chunk:first-child > :first-child {
+    margin-top: 0;
+  }
+
   .doc-editor {
     & p.is-empty::before,
     & :where(h1, h2, h3).is-empty::before {
@@ -592,8 +632,9 @@
       color: var(--tk-fg-faint);
       pointer-events: none;
     }
-    & .ProseMirror-selectednode:not(.node-image, figure.image, .node-mermaid, figure.mermaid) {
-      outline: 1.5px solid var(--tk-focus);
+    /* Selected nodes: quiet, like the rest of the studio. An inline formula shows none. */
+    & .ProseMirror-selectednode:not(figure.image, figure.mermaid, .math-node, .math-inline) {
+      outline: 1.5px solid var(--tk-border-strong);
       outline-offset: 2px;
       border-radius: var(--radius-md);
     }
@@ -608,6 +649,239 @@
     }
     & a {
       cursor: text;
+    }
+
+    /* Task items: a checkbox drawn by CSS (no native input in the editor, see Design 08). */
+    & .task-check {
+      position: relative;
+      margin-top: 0.4em;
+      width: 1em;
+      height: 1em;
+      flex-shrink: 0;
+      cursor: pointer;
+      border: 1.5px solid var(--tk-border-strong);
+      border-radius: 0.25em;
+      background-color: var(--tk-canvas);
+    }
+    & li.task-item[data-checked="true"] > .task-check {
+      border-color: var(--tk-fg);
+      background-color: var(--tk-fg);
+      &::after {
+        content: "";
+        position: absolute;
+        left: 0.28em;
+        top: 0.08em;
+        width: 0.3em;
+        height: 0.55em;
+        border: solid var(--tk-canvas);
+        border-width: 0 0.12em 0.12em 0;
+        transform: rotate(45deg);
+      }
+    }
+
+    /* Image caption: text, or an input while it is edited. */
+    & figure.image .image-caption {
+      min-height: 1.5em;
+      cursor: text;
+      &[data-empty]::before {
+        content: attr(data-placeholder);
+        opacity: 0;
+      }
+    }
+    & figure.image:hover .image-caption[data-empty]::before,
+    & figure.image[data-selected] .image-caption[data-empty]::before {
+      opacity: 1;
+    }
+
+    /* Code block language button (the site shows plain text there). */
+    & .code-language-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.15em;
+      border-radius: var(--radius-sm);
+      padding: 0 0.25em;
+      margin-left: -0.25em;
+      cursor: pointer;
+      color: inherit;
+      &:hover {
+        color: var(--tk-fg);
+        background-color: var(--tk-surface-hover);
+      }
+    }
+    & button.callout-emoji {
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      &:hover {
+        background-color: var(--tk-surface-hover);
+      }
+    }
+
+    /* Mermaid: a header with the source/preview switch, then the drawing or the source. */
+    & .mermaid-header {
+      display: flex;
+      height: 2rem;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--tk-border-subtle);
+      /* As the code block's header: the button keeps a small margin on the right. */
+      padding: 0 0.25rem 0 0.75rem;
+      font-family: var(--tk-font-mono);
+      font-size: var(--text-caption);
+      line-height: var(--text-caption--line-height);
+      color: var(--tk-fg-faint);
+      user-select: none;
+    }
+    & .mermaid-toggle {
+      display: inline-flex;
+      height: 1.5rem;
+      align-items: center;
+      gap: 0.25rem;
+      border-radius: var(--radius-sm);
+      padding: 0 0.5rem;
+      font-family: var(--tk-font-sans);
+      color: var(--tk-fg-muted);
+      cursor: pointer;
+      &:hover {
+        color: var(--tk-fg);
+        background-color: var(--tk-surface-hover);
+      }
+      &:disabled {
+        opacity: 0.5;
+        pointer-events: none;
+      }
+    }
+    & .mermaid-preview {
+      padding: 1rem;
+    }
+    & .mermaid-note {
+      display: flex;
+      min-height: 8rem;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.375rem;
+      font-size: var(--text-caption);
+      color: var(--tk-fg-faint);
+      & pre {
+        max-width: 100%;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        color: var(--tk-red-text);
+      }
+    }
+    & .mermaid-editor {
+      background-color: var(--tk-surface);
+      text-align: left;
+    }
+    & .mermaid-source-input {
+      display: block;
+      width: 100%;
+      resize: vertical;
+      border: 0;
+      background: transparent;
+      padding: 0.75rem 0.875rem;
+      font-family: var(--tk-font-mono);
+      font-size: var(--text-small);
+      line-height: 1.6;
+      color: var(--tk-fg);
+      outline: none;
+    }
+    & .mermaid-error {
+      border-top: 1px solid var(--tk-red-line);
+      background-color: var(--tk-red-soft);
+      padding: 0.625rem 0.875rem;
+      font-size: var(--text-caption);
+      color: var(--tk-red-text);
+      & p {
+        font-weight: 500;
+      }
+      & pre {
+        overflow-x: auto;
+        white-space: pre-wrap;
+        opacity: 0.9;
+      }
+    }
+
+    /* Formulas: a block formula opens in place (preview above its source), see Design 08. */
+    & .math-block[data-empty]::before,
+    & .math-inline[data-empty]::before {
+      content: "空公式，点击编辑";
+      font-size: var(--text-caption);
+      color: var(--tk-fg-faint);
+    }
+    & .math-inline[data-empty]::before {
+      content: "公式";
+    }
+    /*
+     * A block formula keeps one box whether it is being edited or not, so the preview stays put:
+     * editing only shows the border and adds the source below.
+     */
+    & .math-node {
+      overflow: hidden;
+      border: 1px solid transparent;
+      border-radius: var(--radius-lg);
+      transition: border-color 150ms;
+      & > .math-block {
+        cursor: pointer;
+        padding: 0.25rem 0.75rem;
+        & > .katex-display {
+          margin: 0.5em 0;
+        }
+      }
+      &:hover > .math-block {
+        background-color: var(--tk-surface-hover);
+      }
+      &.ProseMirror-selectednode {
+        border-color: var(--tk-border-strong);
+      }
+      &[data-editing] {
+        border-color: var(--tk-border-strong);
+        & > .math-block {
+          cursor: default;
+          background-color: transparent;
+        }
+      }
+    }
+    & .math-editor {
+      /* Its height animates when it opens and closes (editor/motion.ts). */
+      overflow: hidden;
+      border-top: 1px solid var(--tk-border-subtle);
+      background-color: var(--tk-surface);
+    }
+    & .math-source-input {
+      display: block;
+      width: 100%;
+      resize: vertical;
+      border: 0;
+      background: transparent;
+      padding: 0.625rem 0.875rem;
+      font-family: var(--tk-font-mono);
+      font-size: var(--text-small);
+      line-height: 1.6;
+      color: var(--tk-fg);
+      outline: none;
+    }
+    & .math-error {
+      border-top: 1px solid var(--tk-red-line);
+      background-color: var(--tk-red-soft);
+      padding: 0.375rem 0.875rem;
+      font-size: var(--text-caption);
+      color: var(--tk-red-text);
+      &:empty {
+        display: none;
+      }
+    }
+
+    /* Table column resizing (prosemirror-tables). */
+    & .tableWrapper {
+      position: relative;
+      overflow-y: hidden;
+    }
+    & :where(th, td) {
+      position: relative;
+    }
+    &.resize-cursor {
+      cursor: col-resize;
     }
 
     /* Image resize frame and 8 handles (Feishu-style edge pills & corner dots, monochrome tokens). */
@@ -849,8 +1123,5 @@
     .doc-editor .image-uploading-spinner {
       animation: none;
     }
-  }
-  .drag-handle {
-    transition: opacity 150ms;
   }
 }

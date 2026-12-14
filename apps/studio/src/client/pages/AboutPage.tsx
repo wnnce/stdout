@@ -1,4 +1,3 @@
-import type { Doc } from "@blog/document";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
@@ -9,10 +8,11 @@ import { PageContainer, PageHeader } from "@/components/PageLayout";
 import { DocumentSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { notify } from "@/components/ui/Toast";
-import { DocEditor } from "@/editor/Editor";
+import { DocEditor, type EditorHandle } from "@/editor/Editor";
 import { cn } from "@/lib/cn";
 import { uploadImage } from "@/lib/upload";
-import { useDraft } from "@/lib/useDraft";
+import { withJsonField } from "@/lib/autosave";
+import { useAutosave } from "@/lib/useAutosave";
 
 export function AboutPage() {
   const query = useQuery(aboutQuery);
@@ -42,11 +42,21 @@ function AboutEditor({ about }: { about: About }) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(about.draftUpdatedAt !== null);
   const [uploading, setUploading] = useState(false);
-  const draft = useDraft<Doc>(about.doc, about.draftUpdatedAt, async (doc, expected) => {
-    const { updatedAt } = await unwrap(
-      api.PUT("/api/about/draft", { body: { doc, expectedUpdatedAt: expected } }),
-    );
-    return updatedAt;
+  const [editor, setEditor] = useState<EditorHandle | null>(null);
+  const draft = useAutosave({
+    updatedAt: about.draftUpdatedAt,
+    content: () => (editor ? editor.json() : JSON.stringify(about.doc)),
+    send: async (content, expected) => {
+      const { updatedAt } = await unwrap(
+        api.PUT("/api/about/draft", {
+          // The body is built from `content` (see `useAutosave`); this value only satisfies the types.
+          body: { doc: about.doc, expectedUpdatedAt: expected },
+          bodySerializer: () =>
+            withJsonField(`{"doc":${content}}`, "expectedUpdatedAt", String(expected)),
+        }),
+      );
+      return updatedAt;
+    },
   });
   const publish = useMutation({
     mutationFn: () => unwrap(api.POST("/api/about/publish")),
@@ -64,7 +74,7 @@ function AboutEditor({ about }: { about: About }) {
         title="关于页"
         description={
           <span className={cn(draft.problem ? "text-danger-text" : "text-fg-muted")}>
-            {draft.status || "展示在站点 /about 页面，修改会自动保存草稿。"}
+            {draft.problem?.message ?? "展示在站点 /about 页面，修改会自动保存草稿。"}
           </span>
         }
         actions={
@@ -72,8 +82,10 @@ function AboutEditor({ about }: { about: About }) {
             variant="primary"
             size="sm"
             loading={publish.isPending}
-            disabled={!draft.settled || uploading || !(pending || draft.edited)}
-            onClick={() => publish.mutate()}
+            disabled={uploading || draft.problem?.conflict || !pending}
+            onClick={async () => {
+              if (await draft.flush()) publish.mutate();
+            }}
           >
             发布
           </Button>
@@ -82,10 +94,11 @@ function AboutEditor({ about }: { about: About }) {
       <div className="max-w-reading pl-10 sm:pl-12">
         <DocEditor
           initialContent={about.doc}
-          onChange={(doc) => {
-            draft.update(doc);
-            setPending(true);
+          onChange={() => {
+            draft.edit();
+            if (!pending) setPending(true);
           }}
+          onReady={setEditor}
           upload={(file) => uploadImage(file)}
           onError={(msg) => notify.error(msg)}
           onUploadingChange={setUploading}

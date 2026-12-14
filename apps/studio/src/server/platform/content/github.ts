@@ -36,7 +36,8 @@ interface ContentsFile {
  *
  * - Reads are one request each, always conditional: every GET carries the ETag of the last
  *   response for that URL, and a 304 (which does not count against the rate limit) returns the
- *   cached body. Nothing is served without asking, so reads are never stale.
+ *   cached body. Nothing is served without asking, so reads are never stale. Reads of a URL
+ *   made while it is being fetched share that request.
  * - Writes go through the Contents API: one PUT or DELETE makes one commit, and GitHub refuses it
  *   when the file's blob sha is not the one the caller read. That is reported as a conflict, not
  *   retried. A branch that moved for other reasons (a code push) is fine.
@@ -46,6 +47,7 @@ interface ContentsFile {
 export class GitHubStore implements ContentStore {
   private readonly api: string;
   private readonly cache = new Map<string, CachedResponse>();
+  private readonly inflight = new Map<string, Promise<unknown>>();
 
   constructor(
     private readonly token: string,
@@ -230,8 +232,21 @@ export class GitHubStore implements ContentStore {
     return decode(blob.content);
   }
 
-  /** A conditional GET through the cache; null for 404. */
+  /**
+   * A conditional GET through the cache; null for 404. Calls for a URL already being fetched
+   * share that request (a listing and a reference check in one API call both list the tree):
+   * still one round trip to GitHub, started after they asked.
+   */
   private async get<T>(path: string): Promise<T | null> {
+    let request = this.inflight.get(path) as Promise<T | null> | undefined;
+    if (!request) {
+      request = this.conditionalGet<T>(path).finally(() => this.inflight.delete(path));
+      this.inflight.set(path, request);
+    }
+    return request;
+  }
+
+  private async conditionalGet<T>(path: string): Promise<T | null> {
     const cached = this.cache.get(path);
     const response = await this.fetcher(`${this.api}${path}`, {
       headers: this.headers(cached ? { "If-None-Match": cached.etag } : {}),

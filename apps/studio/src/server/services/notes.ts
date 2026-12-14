@@ -54,10 +54,15 @@ export class NoteService {
     const limit = Math.min(NOTE_PAGE_MAX, Math.max(1, query.limit ?? NOTE_PAGE_DEFAULT));
     const files = await this.deps.catalog.noteFiles();
     const after = parseCursor(query.cursor);
+    // Months newer than the cursor's note were on earlier pages: not read again.
+    const cursorMonth = after
+      ? monthOf(files.find((f) => f.path.endsWith(`/${after.id}.json`)))
+      : null;
     const items: NoteSummary[] = [];
     let more = false;
-    for (const month of byMonth(files)) {
-      const notes = (await this.deps.catalog.noteSummaries(month))
+    for (const { month, files: monthFiles } of byMonth(files)) {
+      if (cursorMonth && month > cursorMonth) continue;
+      const notes = (await this.deps.catalog.noteSummaries(monthFiles))
         .filter((note) => !after || isBefore(note, after))
         .sort(newestFirst);
       for (const note of notes) {
@@ -79,8 +84,10 @@ export class NoteService {
   }
 
   async create(input: NoteInput): Promise<Note> {
-    await this.deps.references.assertReferable(input.doc);
-    const { data: site } = await this.deps.settings.site();
+    const [, { data: site }] = await Promise.all([
+      this.deps.references.assertReferable(input.doc),
+      this.deps.settings.site(),
+    ]);
     const note = this.parse({
       id: newId(),
       createdAt: this.deps.now().toISOString(),
@@ -94,8 +101,10 @@ export class NoteService {
   }
 
   async update(id: string, input: NoteInput): Promise<void> {
-    await this.deps.references.assertReferable(input.doc);
-    const { path, sha, note } = await this.find(id);
+    const [, { path, sha, note }] = await Promise.all([
+      this.deps.references.assertReferable(input.doc),
+      this.find(id),
+    ]);
     const next = this.parse({
       ...note,
       doc: input.doc,
@@ -129,17 +138,24 @@ export class NoteService {
   }
 }
 
+/** The `<yyyy>/<mm>` directory of a note file. */
+function monthOf(file: StoredFile | undefined): string | null {
+  return file ? (/\/(\d{4}\/\d{2})\/[^/]+\.json$/.exec(file.path)?.[1] ?? null) : null;
+}
+
 /** Note files grouped by their `<yyyy>/<mm>` directory, newest month first. */
-function byMonth(files: readonly StoredFile[]): StoredFile[][] {
+function byMonth(files: readonly StoredFile[]): { month: string; files: StoredFile[] }[] {
   const months = new Map<string, StoredFile[]>();
   for (const file of files) {
-    const month = /\/(\d{4}\/\d{2})\/[^/]+\.json$/.exec(file.path)?.[1];
+    const month = monthOf(file);
     if (!month) continue;
-    months.set(month, [...(months.get(month) ?? []), file]);
+    const monthFiles = months.get(month);
+    if (monthFiles) monthFiles.push(file);
+    else months.set(month, [file]);
   }
   return [...months.entries()]
     .sort(([a], [b]) => b.localeCompare(a))
-    .map(([, monthFiles]) => monthFiles);
+    .map(([month, monthFiles]) => ({ month, files: monthFiles }));
 }
 
 interface Cursor {

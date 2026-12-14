@@ -30,9 +30,18 @@ interface Area {
   within?: string[];
 }
 
+/** The editor's packages: only the studio client uses them. */
+const ONLY_IN_EDITOR = [
+  "react",
+  "prosemirror-model",
+  "prosemirror-state",
+  "prosemirror-view",
+  "prosemirror-tables",
+];
+
 const AREAS: Area[] = [
   { name: "crypto", prefix: "packages/crypto/", packages: [], browser: true },
-  { name: "document", prefix: "packages/document/", packages: [], forbidden: ["react", "@tiptap"] },
+  { name: "document", prefix: "packages/document/", packages: [], forbidden: ONLY_IN_EDITOR },
   {
     name: "content",
     prefix: "packages/content/",
@@ -50,7 +59,7 @@ const AREAS: Area[] = [
     name: "site",
     prefix: "apps/site/",
     packages: ["@blog/document", "@blog/content", "@blog/crypto", "@blog/styles"],
-    forbidden: ["react", "@tiptap"],
+    forbidden: ONLY_IN_EDITOR,
   },
   {
     name: "studio client",
@@ -63,7 +72,7 @@ const AREAS: Area[] = [
     name: "studio server",
     prefix: "apps/studio/src/server/",
     packages: ["@blog/document", "@blog/content", "@blog/crypto"],
-    forbidden: ["react", "@tiptap"],
+    forbidden: ONLY_IN_EDITOR,
     within: ["apps/studio/src/server/"],
   },
   {

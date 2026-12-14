@@ -68,7 +68,6 @@ export function createServices(parts: StudioParts) {
     store,
     drafts,
     catalog,
-    references,
     settings,
     series,
     categories,

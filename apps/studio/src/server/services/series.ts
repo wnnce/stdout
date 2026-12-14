@@ -28,8 +28,7 @@ export class SeriesService {
     const parsed = seriesListSchema.safeParse(value);
     if (!parsed.success) throw new ValidationError(describeIssues(parsed.error));
     const kept = new Set(parsed.data.map((series) => series.id));
-    const { data: before } = await this.list();
-    const posts = await this.deps.catalog.posts();
+    const [{ data: before }, posts] = await Promise.all([this.list(), this.deps.catalog.posts()]);
     for (const removed of before.filter((series) => !kept.has(series.id))) {
       const members = posts.filter((post) => post.series === removed.id);
       if (members.length > 0) {

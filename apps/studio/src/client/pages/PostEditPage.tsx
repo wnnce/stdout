@@ -1,7 +1,6 @@
 import { categoryPath, isPrivateCategory } from "@blog/content/categories";
 import type { Doc } from "@blog/document";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Editor as TiptapEditor } from "@tiptap/core";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -18,7 +17,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
 import { categoriesQuery, keys, postQuery } from "@/api/queries";
-import type { PostDetail, PostDraft, PostStatus } from "@/api/types";
+import type { PostDetail, PostDraft, PostFields, PostStatus } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { PostStatusBadge } from "@/components/PostStatusBadge";
 import { DocumentSkeleton } from "@/components/Skeleton";
@@ -27,12 +26,13 @@ import { Input } from "@/components/ui/Input";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { notify } from "@/components/ui/Toast";
-import { DocEditor } from "@/editor/Editor";
+import { DocEditor, type EditorHandle } from "@/editor/Editor";
 import { cn } from "@/lib/cn";
 import { organizer } from "@/lib/organizer";
 import { forgetReferences } from "@/lib/references";
 import { uploadImage } from "@/lib/upload";
-import { useDraft } from "@/lib/useDraft";
+import { withJsonField } from "@/lib/autosave";
+import { useAutosave } from "@/lib/useAutosave";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { HistoryPanel } from "./post/HistoryPanel";
 import { PostOutline } from "./post/Outline";
@@ -94,6 +94,10 @@ function PostLoader({ id, onReload }: { id: string; onReload: () => void }) {
   return <Editor detail={query.data} onReload={onReload} />;
 }
 
+function withoutDoc({ doc: _doc, ...fields }: PostDraft): PostFields {
+  return fields;
+}
+
 function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void }) {
   const id = detail.post.id;
   const queryClient = useQueryClient();
@@ -106,29 +110,45 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   const [panel, setPanel] = useState<Panel | null>(() =>
     window.matchMedia(WIDE_QUERY).matches ? "settings" : null,
   );
-  const [previewing, setPreviewing] = useState(false);
+  // The document shown while previewing, read from the editor when the preview opens.
+  const [preview, setPreview] = useState<Doc | null>(null);
+  const previewing = preview !== null;
   const [message, setMessage] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [editor, setEditor] = useState<TiptapEditor | null>(null);
+  const [editor, setEditor] = useState<EditorHandle | null>(null);
   const wide = useMediaQuery(WIDE_QUERY);
   // Wide screens remember whether the column is shown; narrow ones open the drawer when asked.
   const [outlineDocked, setOutlineDocked] = useState(readOutlineDocked);
   const [outlineDrawer, setOutlineDrawer] = useState(false);
   const outlineOpen = wide ? outlineDocked : outlineDrawer;
-  const draft = useDraft<PostDraft>(detail.post, detail.draftUpdatedAt, async (post, expected) => {
-    const { updatedAt } = await unwrap(
-      api.PUT("/api/posts/{id}/draft", {
-        params: { path: { id } },
-        body: { post, expectedUpdatedAt: expected },
-      }),
-    );
-    void queryClient.invalidateQueries({ queryKey: keys.postLists });
-    // Marked stale, not refetched: the open settings panel would refetch on every autosave,
-    // and this post's own tags are already in its input.
-    void queryClient.invalidateQueries({ queryKey: keys.tags, refetchType: "none" });
-    return updatedAt;
+  // The fields render (inputs, settings); the document lives in the editor and is read to save.
+  const [post, setPost] = useState<PostFields>(() => withoutDoc(detail.post));
+  const draft = useAutosave({
+    updatedAt: detail.draftUpdatedAt,
+    content: () =>
+      withJsonField(
+        JSON.stringify(post),
+        "doc",
+        editor ? editor.json() : JSON.stringify(detail.post.doc),
+      ),
+    send: async (content, expected) => {
+      const { updatedAt } = await unwrap(
+        api.PUT("/api/posts/{id}/draft", {
+          params: { path: { id } },
+          // The body is built from `content`, the document's JSON text reused block by block;
+          // this value only satisfies the types.
+          body: { post: { ...post, doc: detail.post.doc }, expectedUpdatedAt: expected },
+          bodySerializer: () =>
+            withJsonField(`{"post":${content}}`, "expectedUpdatedAt", String(expected)),
+        }),
+      );
+      void queryClient.invalidateQueries({ queryKey: keys.postLists });
+      // Marked stale, not refetched: the open settings panel would refetch on every autosave,
+      // and this post's own tags are already in its input.
+      void queryClient.invalidateQueries({ queryKey: keys.tags, refetchType: "none" });
+      return updatedAt;
+    },
   });
-  const post = draft.value;
   // Uploads of locked posts get unguessable names; the editor reads the flag at upload time.
   const locked = post.encryption !== null;
   const secret = useRef(locked);
@@ -150,9 +170,21 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
     onError: (error) => notify.error(errorMessage(error)),
   });
 
-  function edit(patch: Partial<PostDraft>) {
-    draft.update((current) => ({ ...current, ...patch }));
+  function edit(patch: Partial<PostFields>) {
+    setPost((current) => ({ ...current, ...patch }));
+    draft.edit();
     if (status === "published") setStatus("changed");
+  }
+
+  /** The editor changed the document: recorded, read only when saving or previewing. */
+  function editDoc() {
+    draft.edit();
+    if (status === "published") setStatus("changed");
+  }
+
+  /** Publishes once everything is saved: the server publishes the saved draft. */
+  async function publishSaved() {
+    if (await draft.flush()) publish.mutate();
   }
 
   function move(next: string | null) {
@@ -174,8 +206,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
     writeOutlineDocked(open);
   }
   // Images still uploading are not in the draft yet.
-  const settled = draft.settled && !uploading;
-  const canPublish = settled && status !== "published";
+  const canPublish = !uploading && !draft.problem?.conflict && status !== "published";
 
   return (
     <div className={cn("transition-[padding] duration-200", panel && "xl:pr-84")}>
@@ -189,14 +220,9 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
         </Link>
         <span aria-hidden className="h-4 w-px shrink-0 bg-border-subtle" />
         <PostStatusBadge status={status} />
-        <span
-          aria-live="polite"
-          className={cn(
-            "min-w-0 truncate text-caption",
-            draft.problem ? "text-danger-text" : "text-fg-faint",
-          )}
-        >
-          {draft.status}
+        {/* Saving is silent; only a failed save shows here (and as a notice). */}
+        <span aria-live="polite" className="min-w-0 truncate text-caption text-danger-text">
+          {draft.problem?.message}
         </span>
 
         <div className="ml-auto flex items-center gap-1">
@@ -204,7 +230,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
             icon={previewing ? <PenLine /> : <Eye />}
             label={previewing ? "编辑" : "预览"}
             pressed={previewing}
-            onClick={() => setPreviewing((p) => !p)}
+            onClick={() => setPreview(previewing || !editor ? null : editor.read())}
           />
           <HeaderButton
             icon={<History />}
@@ -255,7 +281,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
                   </Button>
                 </PopoverClose>
                 <PopoverClose asChild>
-                  <Button variant="primary" size="sm" onClick={() => publish.mutate()}>
+                  <Button variant="primary" size="sm" onClick={() => void publishSaved()}>
                     {isPrivate ? "保存" : "确认发布"}
                   </Button>
                 </PopoverClose>
@@ -324,7 +350,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
 
             <DocEditor
               initialContent={detail.post.doc}
-              onChange={(doc: Doc) => edit({ doc })}
+              onChange={editDoc}
               upload={(file) => uploadImage(file, secret.current)}
               onError={(msg) => notify.error(msg)}
               onUploadingChange={setUploading}
@@ -333,7 +359,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
           </div>
 
           <AnimatePresence>
-            {previewing && (
+            {preview !== null && (
               <motion.div
                 key="preview"
                 initial={{ opacity: 0 }}
@@ -341,7 +367,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
                 exit={{ opacity: 0, transition: { duration: 0.1 } }}
                 transition={{ duration: 0.16 }}
               >
-                <Preview title={post.title} doc={post.doc} />
+                <Preview title={post.title} doc={preview} />
               </motion.div>
             )}
           </AnimatePresence>
@@ -364,7 +390,12 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
             onReload={onReload}
           />
         ) : panel === "history" ? (
-          <HistoryPanel id={id} canRestore={settled} onRestored={onReload} />
+          <HistoryPanel
+            id={id}
+            canRestore={!uploading}
+            beforeRestore={draft.flush}
+            onRestored={onReload}
+          />
         ) : null}
       </SidePanel>
     </div>

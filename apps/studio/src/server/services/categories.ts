@@ -2,7 +2,7 @@
  * `categories.json` (Design 07), read by everything that needs to know which posts are private.
  * It is written only by `OrganizeService`, together with the posts it moves.
  */
-import { CATEGORIES_FILE, type Category, categoriesSchema, isPrivateCategory } from "@blog/content";
+import { CATEGORIES_FILE, type Category, categoriesSchema } from "@blog/content";
 import { readJson } from "../platform/content/files";
 import type { ContentStore } from "../platform/content/types";
 import type { SettingsFile } from "./settings";
@@ -22,11 +22,5 @@ export class CategoryService {
         sha: null,
       }
     );
-  }
-
-  /** Tells whether a category keeps its posts off the site; reads the file once. */
-  async privacy(): Promise<(categoryId: string | null) => boolean> {
-    const { data } = await this.list();
-    return (categoryId) => isPrivateCategory(data, categoryId);
   }
 }

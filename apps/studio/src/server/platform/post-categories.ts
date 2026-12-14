@@ -1,5 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
-import { type Db, MAX_BOUND_PARAMS } from "./db/db";
+import { type Db, MAX_BOUND_PARAMS, slices } from "./db/db";
 import { postCategories } from "./db/schema";
 
 /** Two parameters per inserted row: well within `MAX_BOUND_PARAMS`. */
@@ -27,14 +27,18 @@ export class PostCategories {
     return new Map(rows.map((row) => [row.postId, row.categoryId]));
   }
 
-  /** Puts posts in a category; null takes them out of every category. */
+  /** Puts posts in a category; null takes them out of every category. One statement per slice. */
   async set(postIds: readonly string[], categoryId: string | null): Promise<void> {
-    for (let i = 0; i < postIds.length; i += IDS_PER_STATEMENT) {
-      const ids = postIds.slice(i, i + IDS_PER_STATEMENT);
-      await this.db.delete(postCategories).where(inArray(postCategories.postId, ids)).run();
-      if (categoryId === null) continue;
-      const rows = ids.map((postId) => ({ postId, categoryId }));
-      await this.db.insert(postCategories).values(rows).run();
+    for (const ids of slices(postIds, IDS_PER_STATEMENT)) {
+      if (categoryId === null) {
+        await this.db.delete(postCategories).where(inArray(postCategories.postId, ids)).run();
+      } else {
+        await this.db
+          .insert(postCategories)
+          .values(ids.map((postId) => ({ postId, categoryId })))
+          .onConflictDoUpdate({ target: postCategories.postId, set: { categoryId } })
+          .run();
+      }
     }
   }
 }

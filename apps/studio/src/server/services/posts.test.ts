@@ -171,7 +171,8 @@ describe("post drafts and publishing", () => {
     const { id } = await posts.create({ title: "Old" });
     const { post: draft } = await posts.get(id);
     const { series: _series, staleNotice: _stale, ...older } = draft;
-    await drafts.put(`post:${id}`, older);
+    const [listed] = await drafts.summaries("post:");
+    await drafts.put(`post:${id}`, { data: older, summary: listed?.summary ?? null });
     expect((await posts.get(id)).post).toMatchObject({
       title: "Old",
       series: null,
@@ -324,5 +325,55 @@ describe("creating and editing posts by field", () => {
     await expect(posts.update("nopepost", { title: "x" }, null)).rejects.toMatchObject({
       code: ErrorCode.POST_NOT_FOUND,
     });
+  });
+});
+
+describe("post drafts read only what they need", () => {
+  test("saving a draft the editor already has is one guarded write, reading nothing first", async () => {
+    const studio = await setup();
+    const { posts, drafts } = studio;
+    const { id } = await posts.create();
+    const { post, draftUpdatedAt } = await posts.get(id);
+    const reads: string[] = [];
+    const get = drafts.get.bind(drafts);
+    const exists = drafts.exists.bind(drafts);
+    drafts.get = (key) => {
+      reads.push(`get ${key}`);
+      return get(key);
+    };
+    drafts.exists = (key) => {
+      reads.push(`exists ${key}`);
+      return exists(key);
+    };
+    const saved = await posts.saveDraft(id, { ...post, title: "Again" }, draftUpdatedAt);
+    expect(reads).toEqual([]);
+    expect(saved).toBeGreaterThan(draftUpdatedAt ?? 0);
+    expect((await posts.get(id)).post.title).toBe("Again");
+  });
+
+  test("a stale editor that never saw the draft gets a conflict, not a second draft", async () => {
+    const { posts } = await setup();
+    const { id } = await posts.create();
+    const { post } = await posts.get(id);
+    await expect(posts.saveDraft(id, post, null)).rejects.toMatchObject({
+      code: ErrorCode.DRAFT_CONFLICT,
+    });
+    await expect(posts.saveDraft("nope", { ...post, id: "nope" }, null)).rejects.toMatchObject({
+      code: ErrorCode.POST_NOT_FOUND,
+    });
+  });
+
+  test("listings read drafts without their documents", async () => {
+    const { posts, drafts } = await setup();
+    const { id } = await posts.create({ title: "Draft" });
+    const record = await drafts.get(`post:${id}`);
+    const [listed] = await drafts.summaries("post:");
+    // A document no editor saves: a listing does not even look at it.
+    await drafts.put(`post:${id}`, {
+      data: { ...(record?.data as object), doc: "not a document" },
+      summary: listed?.summary ?? null,
+    });
+    expect((await posts.list()).items.map((item) => item.title)).toEqual(["Draft"]);
+    expect(await posts.categoryCounts()).toMatchObject({ uncategorized: 1, total: 1 });
   });
 });

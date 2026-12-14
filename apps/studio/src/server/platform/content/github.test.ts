@@ -25,6 +25,16 @@ describe("GitHubStore", () => {
     expect(gh.requests).toHaveLength(5);
   });
 
+  test("reads of a URL while it is being fetched share that request", async () => {
+    const { gh, store } = setup();
+    const [posts, all] = await Promise.all([store.list("content/posts"), store.list("content")]);
+    expect(posts).toEqual(all);
+    expect(gh.requests).toHaveLength(1);
+    // Once it is done, the next read asks again.
+    await store.list("content/posts");
+    expect(gh.requests).toHaveLength(2);
+  });
+
   test("repeated reads are conditional and served from the cache on 304", async () => {
     const { gh, store, since } = setup();
     await store.list("content/posts");

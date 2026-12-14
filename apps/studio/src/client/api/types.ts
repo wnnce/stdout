@@ -4,6 +4,8 @@ import type { components } from "./schema.gen";
 type Schemas = components["schemas"];
 
 export type PostDraft = Schemas["PostDraft"];
+/** A draft's fields beside its document: the document lives in the editor while editing. */
+export type PostFields = Omit<PostDraft, "doc">;
 export type PostDetail = Schemas["PostDetail"];
 export type PostSummary = Schemas["PostSummary"];
 export type PostStatus = PostSummary["status"];

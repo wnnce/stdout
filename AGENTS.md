@@ -58,7 +58,7 @@ implementation notes.
 | `apps/site/src/lib/` | Build-time code: `env` (the only reader of `process.env`), content loading, rendering per locale (resolving post references), backlinks, encryption, TOC, SEO, OG cards |
 | `apps/site/src/i18n/` | Messages (`zh.ts` is the reference, `en.ts` must match) and routing helpers |
 | `apps/studio/src/server/` | The studio API, in layers (below) |
-| `apps/studio/src/client/` | The SPA: `router.tsx` (TanStack Router), `api/` (typed client, generated types, `queries.ts`: every read as a TanStack Query option), `editor/` (Tiptap), `components/` (`AppShell`, `ui/`), `pages/`, `lib/` |
+| `apps/studio/src/client/` | The SPA: `router.tsx` (TanStack Router), `api/` (typed client, generated types, `queries.ts`: every read as a TanStack Query option), `editor/` (ProseMirror, Design 08: chunks, plain DOM node views, React only for the menus), `components/` (`AppShell`, `ui/`), `pages/`, `lib/` |
 | `apps/studio/scripts/` | `generate-api.ts`: writes `openapi.json` and the client's `schema.gen.ts` |
 | `apps/studio/drizzle/` | SQLite migrations (generated) |
 | `packages/document` | Document model, validation, renderer (speed-highlight, KaTeX, beautiful-mermaid), the two terminal themes (fixed token values) |
@@ -147,6 +147,9 @@ Yarn lockfiles. TypeScript stays on 6.x (Astro 7 requires it).
    statement (the SQLite driver refuses more, as D1 does), so batch long `IN (…)` lists; use no
    interactive transactions; and make a write check its own precondition (`UPDATE … WHERE …
    RETURNING`, `INSERT … ON CONFLICT DO NOTHING RETURNING`) instead of reading first.
+5. Read only what is needed: a key prefix is a range (`startsWith` in `db.ts`, not `LIKE`, which
+   scans the table), existence and keys never read a draft's data, and listings read the summary
+   stored with each draft (`Drafts.summaries`), never the documents.
 
 ### Live verification
 
@@ -207,7 +210,17 @@ Report which checks were done live and which were only covered by tests.
   `--env-file=.env` so the filtered app scripts see the root `.env`.
 - Shared content styles reference `--tk-*` tokens, not Tailwind's `--color-*`: the latter resolve
   once at `:root`, so a theme scoped to an element (the studio preview) would not apply.
-- Documents sent to the studio API must be plain JSON: the editor emits `toPlainDoc(...)`.
+- A React render while the editor has focus makes React walk the whole editor's DOM (it saves and
+  restores the selection), several milliseconds in a long post. Typing and saving must not render
+  the page: `DocEditor`'s `onChange` only signals a change (read the document through its handle
+  when needed), and drafts save through `useAutosave`, which renders only when a save fails.
+- Long posts in the editor (Design 08): the document is grouped into chunks with
+  `content-visibility`, and adding or removing a block must not restyle the whole document. No
+  `> * + *` in content styles (use `> :where(:not(:first-child))`), no persistent native form
+  controls or mounted Radix menus in node views, KaTeX without MathML, and never read the layout of
+  an element inside an off-screen chunk. Details in `docs/references/frontend.md`.
+- beautiful-mermaid sets ELK up by deleting `self`, which only works in Bun: in browser workers
+  `self` is an accessor on the prototype. `lib/mermaid-worker.ts` handles it.
 - zod 4 attaches methods to each schema when it is created: `.openapi()` exists only on schemas
   created after `@hono/zod-openapi` was imported. Contracts use `.meta({ id })` instead.
 - Generated files (`openapi.json`, `schema.gen.ts`) are excluded from Prettier and Biome;
