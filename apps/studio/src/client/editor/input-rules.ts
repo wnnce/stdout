@@ -11,6 +11,28 @@ import type { Plugin } from "prosemirror-state";
 import { findWrapping } from "prosemirror-transform";
 import { markTypes, nodeTypes, schema } from "./schema";
 
+/** Short names typed after ``` for the languages the picker offers. */
+const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
+  ts: "typescript",
+  js: "javascript",
+  py: "python",
+  sh: "bash",
+  shell: "bash",
+  zsh: "bash",
+  yml: "yaml",
+  md: "markdown",
+  rs: "rust",
+  kt: "kotlin",
+  "c++": "cpp",
+  text: "plaintext",
+  txt: "plaintext",
+};
+
+function codeLanguage(typed: string | undefined): string | null {
+  const name = typed ? (LANGUAGE_ALIASES[typed] ?? typed) : "";
+  return isCodeLanguage(name) ? name : null;
+}
+
 /** `[ ] ` or `[x] ` starts a task list (checked for `x`). */
 function taskListRule(): InputRule {
   return new InputRule(/^\s*\[([ xX]?)\]\s$/, (state, match, start, end) => {
@@ -107,7 +129,7 @@ export function inputRulesPlugin(): Plugin {
         (match, node) => node.childCount + Number(node.attrs.start) === Number(match[1]),
       ),
       textblockTypeInputRule(/^```([a-z0-9+#-]*)\s$/, nodeTypes.codeBlock, (match) => ({
-        language: isCodeLanguage(match[1]) ? match[1] : null,
+        language: codeLanguage(match[1]),
       })),
       ruleRule(),
       blockMathRule(),

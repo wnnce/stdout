@@ -4,8 +4,9 @@ import { Decoration, DecorationSet } from "prosemirror-view";
 import { nodeTypes } from "../schema";
 
 /**
- * Shows `text` in the empty textblock the cursor is in ("标题" in an empty heading), and in the
- * first block of an empty document.
+ * Shows `text` in the empty top-level textblock the cursor is in ("标题" in an empty heading), and
+ * in the first block of an empty document. Not inside tables, lists or callouts: the hint is long,
+ * and in a narrow cell it overflows onto the next cells (and takes their clicks).
  */
 export function placeholderPlugin(text: string): Plugin {
   return new Plugin({
@@ -20,7 +21,7 @@ export function placeholderPlugin(text: string): Plugin {
         const parent = $from.parent;
         const at = docEmpty
           ? 1
-          : empty && parent.isTextblock && parent.content.size === 0
+          : empty && parent.isTextblock && parent.content.size === 0 && $from.depth === 2
             ? $from.before()
             : null;
         if (at === null) return null;

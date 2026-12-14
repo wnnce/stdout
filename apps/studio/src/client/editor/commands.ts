@@ -82,16 +82,17 @@ function toggleList(type: NodeType): Command {
     if (list?.node.type === type) return unwrapLists(state, dispatch);
     if (list) {
       if (!dispatch) return true;
+      // The list and its items change type together (each alone would be invalid content).
       const item = type === nodeTypes.taskList ? nodeTypes.taskItem : nodeTypes.listItem;
-      const tr = state.tr.setNodeMarkup(list.pos, type);
-      list.node.forEach((child, offset) => {
-        tr.setNodeMarkup(
-          list.pos + 1 + offset,
-          item,
-          item === nodeTypes.taskItem ? { checked: false } : null,
+      const items: PmNode[] = [];
+      list.node.forEach((child) => {
+        items.push(
+          item.create(item === nodeTypes.taskItem ? { checked: false } : null, child.content),
         );
       });
-      dispatch(tr);
+      const converted = type.create(type === nodeTypes.orderedList ? { start: 1 } : null, items);
+      const tr = state.tr.replaceWith(list.pos, list.pos + list.node.nodeSize, converted);
+      dispatch(tr.setSelection(state.selection.map(tr.doc, tr.mapping)));
       return true;
     }
     return wrapInList(type)(state, dispatch);
