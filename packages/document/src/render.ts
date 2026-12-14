@@ -255,7 +255,7 @@ function renderNode(node: DocNode, ctx: Context): string {
     case POST_REF:
       return renderPostRef(attrs.id, ctx);
     case "table":
-      return `<div class="table-wrap"><table><tbody>${renderChildren(node, ctx)}</tbody></table></div>`;
+      return `<div class="table-wrap"><table>${renderColumns(node)}<tbody>${renderChildren(node, ctx)}</tbody></table></div>`;
     case "tableRow":
       return `<tr>${renderChildren(node, ctx)}</tr>`;
     case "tableHeader":
@@ -263,11 +263,35 @@ function renderNode(node: DocNode, ctx: Context): string {
       const tag = node.type === "tableHeader" ? "th" : "td";
       const colspan = positiveInt(attrs.colspan);
       const rowspan = positiveInt(attrs.rowspan);
-      return `<${tag}${colspan && colspan > 1 ? attr("colspan", colspan) : ""}${rowspan && rowspan > 1 ? attr("rowspan", rowspan) : ""}>${renderChildren(node, ctx)}</${tag}>`;
+      const align = CELL_ALIGNS.has(String(attrs.align))
+        ? attr("style", `text-align: ${attrs.align}`)
+        : "";
+      return `<${tag}${colspan && colspan > 1 ? attr("colspan", colspan) : ""}${rowspan && rowspan > 1 ? attr("rowspan", rowspan) : ""}${align}>${renderChildren(node, ctx)}</${tag}>`;
     }
     default:
       return renderChildren(node, ctx);
   }
+}
+
+/** Cell alignments a table cell may set (`align`); anything else is the default, left. */
+const CELL_ALIGNS = new Set(["left", "center", "right"]);
+
+/**
+ * The column widths the editor stored (`colwidth` on the first row's cells, one entry per spanned
+ * column), as a `<colgroup>`; nothing when no column was resized.
+ */
+function renderColumns(table: DocNode): string {
+  const widths: (number | null)[] = [];
+  for (const cell of table.content?.[0]?.content ?? []) {
+    const span = positiveInt(cell.attrs?.colspan) ?? 1;
+    const stored = Array.isArray(cell.attrs?.colwidth) ? cell.attrs.colwidth : [];
+    for (let i = 0; i < span; i++) widths.push(positiveInt(stored[i]));
+  }
+  if (!widths.some((width) => width !== null)) return "";
+  const cols = widths.map((width) =>
+    width ? `<col${attr("style", `width: ${width}px`)}>` : "<col>",
+  );
+  return `<colgroup>${cols.join("")}</colgroup>`;
 }
 
 /** A referenced post with a safe link, or null: then it renders and reads as unavailable. */

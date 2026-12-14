@@ -14,8 +14,9 @@ import { z } from "zod";
  * 1: posts and notes gained `editHistory`.
  * 2: posts gained `aliases`, `category`, `series` and `staleNotice`; `categories.json` and
  * `series.json` were added.
+ * 3: table cells in documents gained `align`, and readers see stored column widths (Design 08).
  */
-export const CONTENT_FORMAT = 2;
+export const CONTENT_FORMAT = 3;
 
 export const formatSchema = z.object({ format: z.number().int().nonnegative() });
 

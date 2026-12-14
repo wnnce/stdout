@@ -208,6 +208,34 @@ describe("renderDocument", () => {
     );
   });
 
+  test("tables keep resized column widths and cell alignment", async () => {
+    expect(
+      await html({
+        type: "table",
+        content: [
+          {
+            type: "tableRow",
+            content: [
+              {
+                type: "tableHeader",
+                attrs: { colspan: 2, colwidth: [120, null] },
+                content: [p(text("h"))],
+              },
+              {
+                type: "tableCell",
+                attrs: { colwidth: [80], align: "center" },
+                content: [p(text("c"))],
+              },
+              { type: "tableCell", attrs: { align: "justify" }, content: [p(text("d"))] },
+            ],
+          },
+        ],
+      }),
+    ).toBe(
+      '<div class="table-wrap"><table><colgroup><col style="width: 120px"><col><col style="width: 80px"><col></colgroup><tbody><tr><th colspan="2"><p>h</p></th><td style="text-align: center"><p>c</p></td><td><p>d</p></td></tr></tbody></table></div>',
+    );
+  });
+
   test("math renders with KaTeX", async () => {
     expect(await html({ type: "blockMath", attrs: { latex: "x^2" } })).toStartWith(
       '<div class="math-block"><span class="katex-display">',
