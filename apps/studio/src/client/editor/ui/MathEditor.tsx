@@ -1,6 +1,6 @@
 import type { Node as PmNode } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { EditorController } from "../controller";
 import { saveLatex, typeset } from "../nodes/math";
 import { Floating } from "./Floating";
@@ -27,12 +27,6 @@ export function MathEditor({
   const original = String(node.attrs.latex ?? "");
   const [latex, setLatex] = useState(original);
   const { html, error } = typeset(latex, false);
-
-  // The formula stays tinted while its editor is open.
-  useEffect(() => {
-    anchor.toggleAttribute("data-active", true);
-    return () => anchor.removeAttribute("data-active");
-  }, [anchor]);
 
   function close(save: boolean, moveCursor: boolean) {
     controller.openNodeMenu(null);

@@ -518,10 +518,6 @@
   }
   .content .math-editable {
     cursor: pointer;
-    border-radius: var(--radius-sm);
-  }
-  .content .math-editable:hover {
-    background-color: var(--tk-surface-hover);
   }
 }
 
@@ -636,14 +632,11 @@
       color: var(--tk-fg-faint);
       pointer-events: none;
     }
-    /* Selected nodes: quiet, like the rest of the studio. Inline ones are tinted like text. */
+    /* Selected nodes: quiet, like the rest of the studio. An inline formula shows none. */
     & .ProseMirror-selectednode:not(figure.image, figure.mermaid, .math-node, .math-inline) {
       outline: 1.5px solid var(--tk-border-strong);
       outline-offset: 2px;
       border-radius: var(--radius-md);
-    }
-    & .math-inline:is(.ProseMirror-selectednode, [data-active]) {
-      background-color: var(--tk-surface-active);
     }
     & figure.mermaid {
       overflow: hidden;
