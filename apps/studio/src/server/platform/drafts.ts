@@ -1,7 +1,7 @@
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Clock } from "../domain/clock";
 import { ConflictError, ErrorCode } from "../domain/errors";
-import type { Db } from "./db/db";
+import { type Db, startsWith } from "./db/db";
 import { drafts } from "./db/schema";
 
 /** Unpublished work: the editor's copy of one content file. */
@@ -12,6 +12,19 @@ export interface DraftRecord {
   /** Blob sha of the file the draft started from; null for something never published. */
   readonly baseSha: string | null;
   readonly updatedAt: number;
+}
+
+/** A draft's summary (`Drafts.summaries`), not yet validated; null when none was stored. */
+export interface DraftSummary {
+  readonly key: string;
+  readonly updatedAt: number;
+  readonly summary: unknown;
+}
+
+/** What a write stores besides the draft: its summary for listings (null: not listed). */
+export interface DraftContent {
+  readonly data: unknown;
+  readonly summary: unknown;
 }
 
 const conflict = () =>
@@ -34,14 +47,41 @@ export class Drafts {
     return row ? toRecord(row) : null;
   }
 
-  /** Drafts whose key starts with `prefix`. */
-  async list(prefix: string): Promise<DraftRecord[]> {
-    const rows = await this.db
-      .select()
+  /** Whether there is a draft under `key`, without reading it. */
+  async exists(key: string): Promise<boolean> {
+    const row = await this.db
+      .select({ key: drafts.key })
       .from(drafts)
-      .where(like(drafts.key, `${prefix}%`))
+      .where(eq(drafts.key, key))
+      .get();
+    return row !== undefined;
+  }
+
+  /** The keys of the drafts whose key starts with `prefix`. */
+  async keys(prefix: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ key: drafts.key })
+      .from(drafts)
+      .where(startsWith(drafts.key, prefix))
       .all();
-    return rows.map(toRecord);
+    return rows.map((row) => row.key);
+  }
+
+  /**
+   * The summary of each draft whose key starts with `prefix` (what `save` and `put` stored with
+   * it), without the drafts themselves. The caller validates it.
+   */
+  async summaries(prefix: string): Promise<DraftSummary[]> {
+    const rows = await this.db
+      .select({ key: drafts.key, updatedAt: drafts.updatedAt, summary: drafts.summary })
+      .from(drafts)
+      .where(startsWith(drafts.key, prefix))
+      .all();
+    return rows.map((row) => ({
+      key: row.key,
+      updatedAt: row.updatedAt,
+      summary: row.summary === null ? null : (JSON.parse(row.summary) as unknown),
+    }));
   }
 
   /**
@@ -50,15 +90,15 @@ export class Drafts {
    */
   async save(
     key: string,
-    data: unknown,
+    content: DraftContent,
     options: { expectedUpdatedAt: number | null; baseSha: string | null },
   ): Promise<number> {
-    const json = JSON.stringify(data);
+    const { data, summary } = serialize(content);
     if (options.expectedUpdatedAt === null) {
       const updatedAt = this.now().getTime();
       const inserted = await this.db
         .insert(drafts)
-        .values({ key, data: json, baseSha: options.baseSha, createdAt: updatedAt, updatedAt })
+        .values({ key, data, summary, baseSha: options.baseSha, createdAt: updatedAt, updatedAt })
         .onConflictDoNothing()
         .returning({ updatedAt: drafts.updatedAt });
       if (inserted.length === 0) throw conflict();
@@ -67,7 +107,7 @@ export class Drafts {
     const updatedAt = Math.max(this.now().getTime(), options.expectedUpdatedAt + 1);
     const updated = await this.db
       .update(drafts)
-      .set({ data: json, updatedAt })
+      .set({ data, summary, updatedAt })
       .where(and(eq(drafts.key, key), eq(drafts.updatedAt, options.expectedUpdatedAt)))
       .returning({ updatedAt: drafts.updatedAt });
     if (updated.length === 0) throw conflict();
@@ -80,18 +120,26 @@ export class Drafts {
    */
   async put(
     key: string,
-    data: unknown,
+    content: DraftContent,
     options: { baseSha?: string | null } = {},
   ): Promise<number> {
-    const json = JSON.stringify(data);
+    const { data, summary } = serialize(content);
     const now = this.now().getTime();
     const [row] = await this.db
       .insert(drafts)
-      .values({ key, data: json, baseSha: options.baseSha ?? null, createdAt: now, updatedAt: now })
+      .values({
+        key,
+        data,
+        summary,
+        baseSha: options.baseSha ?? null,
+        createdAt: now,
+        updatedAt: now,
+      })
       .onConflictDoUpdate({
         target: drafts.key,
         set: {
-          data: json,
+          data,
+          summary,
           // Still strictly increasing when the clock has not moved since the last write.
           updatedAt: sql`max(${now}, ${drafts.updatedAt} + 1)`,
           ...(options.baseSha !== undefined ? { baseSha: options.baseSha } : {}),
@@ -113,5 +161,12 @@ function toRecord(row: typeof drafts.$inferSelect): DraftRecord {
     data: JSON.parse(row.data) as unknown,
     baseSha: row.baseSha,
     updatedAt: row.updatedAt,
+  };
+}
+
+function serialize(content: DraftContent): { data: string; summary: string | null } {
+  return {
+    data: JSON.stringify(content.data),
+    summary: content.summary === null ? null : JSON.stringify(content.summary),
   };
 }

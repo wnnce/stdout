@@ -6,6 +6,7 @@
  */
 import type { Doc } from "@blog/document";
 import { postRefs } from "@blog/document/refs";
+import { type Category, isPrivateCategory } from "@blog/content";
 import { ErrorCode, ValidationError } from "../domain/errors";
 import type { CategoryService } from "./categories";
 import type { ContentCatalog, PublishedPost } from "./catalog";
@@ -44,7 +45,7 @@ const NOTE_TITLE_LENGTH = 40;
 
 export interface ReferenceServiceDeps {
   readonly catalog: Pick<ContentCatalog, "posts" | "notes">;
-  readonly categories: Pick<CategoryService, "privacy">;
+  readonly categories: Pick<CategoryService, "list">;
 }
 
 export class ReferenceService {
@@ -54,8 +55,11 @@ export class ReferenceService {
   async search(q = "", limit = REFERENCE_SEARCH_DEFAULT): Promise<ReferableItem[]> {
     const query = q.trim().toLowerCase();
     const max = Math.min(REFERENCE_SEARCH_MAX, Math.max(1, limit));
-    const isPrivate = await this.deps.categories.privacy();
-    return (await this.deps.catalog.posts())
+    const [posts, { data: categories }] = await Promise.all([
+      this.deps.catalog.posts(),
+      this.deps.categories.list(),
+    ]);
+    return posts
       .filter(
         (post) =>
           !query ||
@@ -70,7 +74,7 @@ export class ReferenceService {
         slug,
         title,
         publishedAt,
-        private: isPrivate(category),
+        private: isPrivateCategory(categories, category),
       }));
   }
 
@@ -111,37 +115,16 @@ export class ReferenceService {
   }
 
   /**
-   * Refuses a document that references a post that is not published (a draft, or an id that
-   * does not exist), or, unless the document itself is private, a private post: the site would
-   * show "unavailable" where the reference is. `selfId` is the post being published, which may
-   * reference itself.
+   * Refuses a document that references a post it may not (see `checkReferences`), reading the
+   * published posts and the categories it needs.
    */
-  async assertReferable(
-    doc: Doc,
-    options: { readonly selfId?: string; readonly fromPrivate?: boolean } = {},
-  ): Promise<void> {
-    const ids = postRefs(doc).filter((id) => id !== options.selfId);
-    if (ids.length === 0) return;
-    const posts = await this.publishedById();
-    const missing = ids.filter((id) => !posts.has(id));
-    if (missing.length > 0) {
-      throw new ValidationError(
-        `引用的文章还没有发布：${missing.join("、")}。请先发布它们，或者删掉这些引用`,
-        ErrorCode.UNPUBLISHED_REFERENCE,
-      );
-    }
-    if (options.fromPrivate) return;
-    const isPrivate = await this.deps.categories.privacy();
-    const hidden = ids.flatMap((id) => {
-      const post = posts.get(id);
-      return post && isPrivate(post.category) ? [`《${post.title}》`] : [];
-    });
-    if (hidden.length > 0) {
-      throw new ValidationError(
-        `引用的文章在私密分类里：${hidden.join("")}。公开的内容不能引用私密文章`,
-        ErrorCode.UNPUBLISHED_REFERENCE,
-      );
-    }
+  async assertReferable(doc: Doc, options: ReferenceOptions = {}): Promise<void> {
+    if (postRefs(doc).length === 0) return;
+    const [posts, { data: categories }] = await Promise.all([
+      this.deps.catalog.posts(),
+      this.deps.categories.list(),
+    ]);
+    checkReferences(doc, posts, categories, options);
   }
 
   private async publishedById(): Promise<Map<string, PublishedPost>> {
@@ -157,4 +140,45 @@ function newestFirst(a: PublishedPost, b: PublishedPost): number {
 function noteTitle(excerpt: string): string {
   const line = excerpt.split("\n")[0] ?? "";
   return line.length > NOTE_TITLE_LENGTH ? `${line.slice(0, NOTE_TITLE_LENGTH)}…` : line;
+}
+
+export interface ReferenceOptions {
+  /** The post being published, which may reference itself. */
+  readonly selfId?: string;
+  /** The document is private itself: it may reference private posts. */
+  readonly fromPrivate?: boolean;
+}
+
+/**
+ * Refuses a document that references a post that is not published (a draft, or an id that does
+ * not exist), or, unless the document itself is private, a private post: the site would show
+ * "unavailable" where the reference is. For callers that read `posts` and `categories` anyway.
+ */
+export function checkReferences(
+  doc: Doc,
+  posts: readonly PublishedPost[],
+  categories: readonly Category[],
+  options: ReferenceOptions = {},
+): void {
+  const ids = postRefs(doc).filter((id) => id !== options.selfId);
+  if (ids.length === 0) return;
+  const byId = new Map(posts.map((post) => [post.id, post]));
+  const missing = ids.filter((id) => !byId.has(id));
+  if (missing.length > 0) {
+    throw new ValidationError(
+      `引用的文章还没有发布：${missing.join("、")}。请先发布它们，或者删掉这些引用`,
+      ErrorCode.UNPUBLISHED_REFERENCE,
+    );
+  }
+  if (options.fromPrivate) return;
+  const hidden = ids.flatMap((id) => {
+    const post = byId.get(id);
+    return post && isPrivateCategory(categories, post.category) ? [`《${post.title}》`] : [];
+  });
+  if (hidden.length > 0) {
+    throw new ValidationError(
+      `引用的文章在私密分类里：${hidden.join("")}。公开的内容不能引用私密文章`,
+      ErrorCode.UNPUBLISHED_REFERENCE,
+    );
+  }
 }

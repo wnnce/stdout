@@ -147,6 +147,9 @@ Yarn lockfiles. TypeScript stays on 6.x (Astro 7 requires it).
    statement (the SQLite driver refuses more, as D1 does), so batch long `IN (…)` lists; use no
    interactive transactions; and make a write check its own precondition (`UPDATE … WHERE …
    RETURNING`, `INSERT … ON CONFLICT DO NOTHING RETURNING`) instead of reading first.
+5. Read only what is needed: a key prefix is a range (`startsWith` in `db.ts`, not `LIKE`, which
+   scans the table), existence and keys never read a draft's data, and listings read the summary
+   stored with each draft (`Drafts.summaries`), never the documents.
 
 ### Live verification
 

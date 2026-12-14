@@ -1,5 +1,6 @@
-import { inArray, like } from "drizzle-orm";
-import { type Db, MAX_BOUND_PARAMS } from "../db/db";
+import { inArray, sql } from "drizzle-orm";
+import { mapLimited } from "../../domain/async";
+import { type Db, MAX_BOUND_PARAMS, slices, startsWith } from "../db/db";
 import { contentIndex } from "../db/schema";
 import type { Logger } from "../logger";
 import type { ContentStore, StoredFile } from "./types";
@@ -10,6 +11,15 @@ export interface ContentIndexDeps {
   readonly logger: Logger;
 }
 
+type IndexRow = typeof contentIndex.$inferSelect;
+
+/** Store reads in flight at once while filling the index (GitHub allows some parallelism). */
+const LOAD_CONCURRENCY = 8;
+/** Paths bound in one `IN (…)` list. */
+const PATHS_PER_STATEMENT = MAX_BOUND_PARAMS - 10;
+/** Rows in one insert: each binds its path, sha and data. */
+const ROWS_PER_INSERT = Math.floor(MAX_BOUND_PARAMS / 3);
+
 /**
  * Summaries of content files, cached in SQLite by blob sha: each file version is read from the
  * store once (one GitHub API call), later listings only compare shas. A pure cache: dropping the
@@ -19,20 +29,79 @@ export class ContentIndex {
   constructor(private readonly deps: ContentIndexDeps) {}
 
   /**
-   * The summary of each file, in the order given. Files whose summary is null (they do not
-   * parse) are left out and logged; the site build reports them properly.
+   * The summary of every file of `dir`, given its full listing, in that order. One query reads
+   * the directory's rows; rows of files no longer listed are dropped.
+   */
+  async directory<T>(
+    dir: string,
+    files: readonly StoredFile[],
+    summarize: (raw: unknown) => T | null,
+  ): Promise<T[]> {
+    const rows = await this.deps.db
+      .select()
+      .from(contentIndex)
+      .where(startsWith(contentIndex.path, `${dir}/`))
+      .all();
+    await this.dropStale(
+      rows.map((row) => row.path),
+      files,
+    );
+    return this.complete(files, rows, summarize);
+  }
+
+  /**
+   * The summary of each of some files (a month of notes), in the order given. Files whose
+   * summary is null (they do not parse) are left out and logged; the site build reports them.
    */
   async summaries<T>(
     files: readonly StoredFile[],
     summarize: (raw: unknown) => T | null,
   ): Promise<T[]> {
-    const { db, store, logger } = this.deps;
-    const rows = [];
-    for (const paths of chunks(files.map((f) => f.path))) {
+    const rows: IndexRow[] = [];
+    for (const paths of slices(
+      files.map((f) => f.path),
+      PATHS_PER_STATEMENT,
+    )) {
       rows.push(
-        ...(await db.select().from(contentIndex).where(inArray(contentIndex.path, paths)).all()),
+        ...(await this.deps.db
+          .select()
+          .from(contentIndex)
+          .where(inArray(contentIndex.path, paths))
+          .all()),
       );
     }
+    return this.complete(files, rows, summarize);
+  }
+
+  /** Drops the rows of `dir` whose file is not in `present` (its full listing). */
+  async prune(dir: string, present: readonly StoredFile[]): Promise<void> {
+    const rows = await this.deps.db
+      .select({ path: contentIndex.path })
+      .from(contentIndex)
+      .where(startsWith(contentIndex.path, `${dir}/`))
+      .all();
+    await this.dropStale(
+      rows.map((row) => row.path),
+      present,
+    );
+  }
+
+  /** Deletes the rows among `cached` (paths) whose file is not in `present`. */
+  private async dropStale(cached: readonly string[], present: readonly StoredFile[]) {
+    const keep = new Set(present.map((f) => f.path));
+    const stale = cached.filter((path) => !keep.has(path));
+    for (const paths of slices(stale, PATHS_PER_STATEMENT)) {
+      await this.deps.db.delete(contentIndex).where(inArray(contentIndex.path, paths)).run();
+    }
+  }
+
+  /** Summaries for `files` from the cached `rows`, loading and storing the ones missing. */
+  private async complete<T>(
+    files: readonly StoredFile[],
+    rows: readonly IndexRow[],
+    summarize: (raw: unknown) => T | null,
+  ): Promise<T[]> {
+    const { db, store, logger } = this.deps;
     const cached = new Map(rows.map((row) => [row.path, row]));
     const missing = files.filter((file) => cached.get(file.path)?.sha !== file.sha);
     const loaded = await mapLimited(missing, LOAD_CONCURRENCY, async (file) => {
@@ -43,18 +112,25 @@ export class ContentIndex {
         return { file, entry: null };
       }
     });
+    const fresh: IndexRow[] = [];
     for (const { file, entry } of loaded) {
       if (entry === null) {
         logger.warn("content file skipped", { path: file.path });
         continue;
       }
-      const data = JSON.stringify(entry);
+      const row = { path: file.path, sha: file.sha, data: JSON.stringify(entry) };
+      fresh.push(row);
+      cached.set(file.path, row);
+    }
+    for (const batch of slices(fresh, ROWS_PER_INSERT)) {
       await db
         .insert(contentIndex)
-        .values({ path: file.path, sha: file.sha, data })
-        .onConflictDoUpdate({ target: contentIndex.path, set: { sha: file.sha, data } })
+        .values(batch)
+        .onConflictDoUpdate({
+          target: contentIndex.path,
+          set: { sha: sql`excluded.sha`, data: sql`excluded.data` },
+        })
         .run();
-      cached.set(file.path, { path: file.path, sha: file.sha, data });
     }
     const out: T[] = [];
     for (const file of files) {
@@ -63,51 +139,4 @@ export class ContentIndex {
     }
     return out;
   }
-
-  /**
-   * Drops the rows under `dir` whose file is no longer in `present`. Reads the cached paths and
-   * deletes the stale ones in batches: `NOT IN (every path)` would exceed the parameter limit.
-   */
-  async prune(dir: string, present: readonly StoredFile[]): Promise<void> {
-    const { db } = this.deps;
-    const keep = new Set(present.map((f) => f.path));
-    const cached = await db
-      .select({ path: contentIndex.path })
-      .from(contentIndex)
-      .where(like(contentIndex.path, `${dir}/%`))
-      .all();
-    const stale = cached.map((row) => row.path).filter((path) => !keep.has(path));
-    for (const paths of chunks(stale)) {
-      await db.delete(contentIndex).where(inArray(contentIndex.path, paths)).run();
-    }
-  }
-}
-
-/** `items` in slices small enough to bind each slice as one statement's parameters. */
-function chunks<T>(items: readonly T[]): T[][] {
-  const size = MAX_BOUND_PARAMS - 10;
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
-}
-
-/** Store reads in flight at once while filling the index (GitHub allows some parallelism). */
-const LOAD_CONCURRENCY = 8;
-
-/** Runs `fn` over `items` with at most `limit` calls in flight. */
-async function mapLimited<T, R>(
-  items: readonly T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await fn(items[index] as T);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
 }

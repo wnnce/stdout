@@ -11,6 +11,11 @@ export const drafts = sqliteTable("drafts", {
   key: text("key").primaryKey(),
   /** JSON: the full post (or page) as it would be written. */
   data: text("data").notNull(),
+  /**
+   * JSON: what listings show of the draft (a post's title, slug, tags…), written with `data` so
+   * a listing never reads the documents. Null for drafts that are not listed (the about page).
+   */
+  summary: text("summary"),
   /** Blob sha of the file the draft started from; null for something never published. */
   baseSha: text("base_sha"),
   createdAt: integer("created_at").notNull(),

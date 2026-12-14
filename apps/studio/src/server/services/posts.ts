@@ -16,6 +16,7 @@ import {
   postSchema,
   tagSlug,
 } from "@blog/content";
+import { postRefs } from "@blog/document/refs";
 import type { Clock } from "../domain/clock";
 import {
   ContentConflictError,
@@ -28,11 +29,11 @@ import { emptyPostDraft, type PostDraft, postDraftSchema, type PostStatus } from
 import { jsonChange } from "../platform/content/files";
 import type { Revision } from "../domain/publishing";
 import type { ContentStore } from "../platform/content/types";
-import type { Drafts } from "../platform/drafts";
+import type { DraftContent, Drafts } from "../platform/drafts";
 import type { PostCategories } from "../platform/post-categories";
 import type { ContentCatalog, PublishedPost } from "./catalog";
 import type { CategoryService } from "./categories";
-import type { ReferenceService } from "./references";
+import { checkReferences } from "./references";
 import type { SeriesService } from "./series";
 import type { SettingsService } from "./settings";
 
@@ -120,7 +121,6 @@ export interface PostServiceDeps {
   readonly store: ContentStore;
   readonly drafts: Drafts;
   readonly catalog: Pick<ContentCatalog, "posts">;
-  readonly references: Pick<ReferenceService, "assertReferable">;
   readonly settings: Pick<SettingsService, "site">;
   readonly series: Pick<SeriesService, "list">;
   readonly categories: Pick<CategoryService, "list">;
@@ -128,7 +128,26 @@ export interface PostServiceDeps {
   readonly now: Clock;
 }
 
-const draftKey = (id: string) => `post:${id}`;
+/** Post drafts are keyed `post:<id>`. */
+export const DRAFT_PREFIX = "post:";
+const draftKey = (id: string) => `${DRAFT_PREFIX}${id}`;
+
+/** What a listing needs from a draft, stored with it so listings never read the documents. */
+const draftSummarySchema = postDraftSchema.pick({
+  id: true,
+  slug: true,
+  title: true,
+  tags: true,
+  publishedAt: true,
+  pinned: true,
+  encryption: true,
+});
+
+/** A post draft as the draft table stores it: with its summary. */
+function stored(post: PostDraft): DraftContent {
+  const { id, slug, title, tags, publishedAt, pinned, encryption } = post;
+  return { data: post, summary: { id, slug, title, tags, publishedAt, pinned, encryption } };
+}
 
 /** The draft of a published post: what publishing keeps or sets is not part of it. */
 function toDraft(post: Post): PostDraft {
@@ -155,13 +174,14 @@ export class PostService {
   async list(query: PostQuery = {}): Promise<PostPage> {
     const q = query.q?.trim().toLowerCase() ?? "";
     const status = query.status ?? "all";
-    const rows = await this.summaries();
-    // The categories file matters only once a post is in a category, or to filter by one.
+    // The categories file matters only to filter by a category, or once a post is in one.
     const filterById = query.category !== undefined && query.category !== UNCATEGORIZED;
+    const [rows, filterCategories] = await Promise.all([
+      this.summaries(),
+      filterById ? this.categories() : null,
+    ]);
     const categories =
-      filterById || rows.some((row) => row.category !== null)
-        ? (await this.deps.categories.list()).data
-        : [];
+      filterCategories ?? (await this.categories(rows.some((row) => row.category !== null)));
     const inCategory = categoryFilter(categories, query.category);
     const matches = rows
       .map((row) => ({ ...row, private: isPrivateCategory(categories, row.category) }))
@@ -219,7 +239,7 @@ export class PostService {
     }
     const id = newId();
     const draft = this.parseDraft({ ...emptyPostDraft(id), ...given(fields) });
-    const updatedAt = await this.deps.drafts.save(draftKey(id), draft, {
+    const updatedAt = await this.deps.drafts.save(draftKey(id), stored(draft), {
       expectedUpdatedAt: null,
       baseSha: null,
     });
@@ -228,15 +248,19 @@ export class PostService {
   }
 
   async get(id: string): Promise<PostDetail> {
-    const record = await this.deps.drafts.get(draftKey(id));
-    const file = await this.deps.store.read(postFile(id));
+    const [record, file, draftCategory] = await Promise.all([
+      this.deps.drafts.get(draftKey(id)),
+      this.deps.store.read(postFile(id)),
+      this.deps.postCategories.get(id),
+    ]);
     const live = file ? postSchema.parse(JSON.parse(file.content)) : null;
     if (!record && !live) throw new NotFoundError("文章不存在", ErrorCode.POST_NOT_FOUND);
-    const category = live ? live.category : await this.deps.postCategories.get(id);
+    const category = live ? live.category : draftCategory;
+    const categories = await this.categories(category !== null);
     const placed = {
       aliases: live?.aliases ?? [],
       category,
-      private: await this.isPrivate(category),
+      private: isPrivateCategory(categories, category),
     };
     if (record) {
       return {
@@ -250,22 +274,28 @@ export class PostService {
     return { post: toDraft(live as Post), status: "published", draftUpdatedAt: null, ...placed };
   }
 
-  /** Saves the editor's copy; `expectedUpdatedAt` is the draft timestamp the editor last saw. */
+  /**
+   * Saves the editor's copy; `expectedUpdatedAt` is the draft timestamp the editor last saw. With
+   * one, the draft exists and the save is a single guarded update. Without one, this is the first
+   * edit of a published post, and the draft remembers which version of the file it started from.
+   */
   async saveDraft(id: string, post: PostDraft, expectedUpdatedAt: number | null): Promise<number> {
     if (post.id !== id) throw new ValidationError("文章 id 不一致");
     const key = draftKey(id);
-    let baseSha: string | null = null;
-    if (!(await this.deps.drafts.get(key))) {
-      // The first edit of a published post: remember which version it started from.
-      const file = await this.deps.store.read(postFile(id));
-      if (!file) throw new NotFoundError("文章不存在", ErrorCode.POST_NOT_FOUND);
-      baseSha = file.sha;
+    const data = stored({ ...post, tags: normalizeTags(post.tags) });
+    if (expectedUpdatedAt !== null) {
+      return this.deps.drafts.save(key, data, { expectedUpdatedAt, baseSha: null });
     }
-    return this.deps.drafts.save(
-      key,
-      { ...post, tags: normalizeTags(post.tags) },
-      { expectedUpdatedAt, baseSha },
-    );
+    const file = await this.deps.store.read(postFile(id));
+    // Never published and no draft: no such post. With a draft (made by `create`), the insert
+    // below reports the conflict.
+    if (!file && !(await this.deps.drafts.exists(key))) {
+      throw new NotFoundError("文章不存在", ErrorCode.POST_NOT_FOUND);
+    }
+    return this.deps.drafts.save(key, data, {
+      expectedUpdatedAt: null,
+      baseSha: file?.sha ?? null,
+    });
   }
 
   /**
@@ -300,13 +330,23 @@ export class PostService {
       updatedAt: now,
     });
     if (!parsed.success) throw new ValidationError(describeIssues(parsed.error));
-    const published = await this.deps.catalog.posts();
+    const path = postFile(id);
+    // Everything publishing checks against, read at once.
+    const [published, draftCategory, series, site, current] = await Promise.all([
+      this.deps.catalog.posts(),
+      this.deps.postCategories.get(id),
+      parsed.data.series ? this.deps.series.list() : null,
+      parsed.data.encryption ? this.deps.settings.site() : null,
+      record.baseSha !== null ? this.deps.store.read(path) : null,
+    ]);
     const live = published.find((p) => p.id === id);
-    const category = live ? live.category : await this.deps.postCategories.get(id);
-    const isPrivate = await this.isPrivate(category);
-    await this.deps.references.assertReferable(parsed.data.doc, {
+    const category = live ? live.category : draftCategory;
+    // Needed to know whether the post is private, or which posts it references are.
+    const references = postRefs(parsed.data.doc).some((ref) => ref !== id);
+    const categories = await this.categories(category !== null || references);
+    checkReferences(parsed.data.doc, published, categories, {
       selfId: id,
-      fromPrivate: isPrivate,
+      fromPrivate: isPrivateCategory(categories, category),
     });
     const post = { ...parsed.data, aliases: aliasesFor(live, parsed.data.slug), category };
     for (const other of published.filter((p) => p.id !== id)) {
@@ -319,23 +359,17 @@ export class PostService {
         );
       }
     }
-    if (post.series) {
-      const { data: series } = await this.deps.series.list();
-      if (!series.some((s) => s.id === post.series)) {
-        throw new ValidationError("文章所属的系列不存在，请重新选择");
-      }
+    if (series && !series.data.some((s) => s.id === post.series)) {
+      throw new ValidationError("文章所属的系列不存在，请重新选择");
     }
-    if (post.encryption) {
-      const { data: site } = await this.deps.settings.site();
+    if (site && post.encryption) {
       const group = post.encryption.group;
-      if (!site.encryptionGroups.some((g) => g.id === group)) {
+      if (!site.data.encryptionGroups.some((g) => g.id === group)) {
         throw new ValidationError(`加密分组“${group}”不存在，请先在设置里添加`);
       }
     }
-    const path = postFile(id);
     let editHistory: readonly string[] = [];
     if (record.baseSha !== null) {
-      const current = await this.deps.store.read(path);
       if (current?.sha !== record.baseSha) throw new ContentConflictError([path]);
       editHistory = [...postEditHistory(postSchema.parse(JSON.parse(current.content))), now];
     }
@@ -353,9 +387,11 @@ export class PostService {
   /** Removes the published file but keeps the post as a draft. */
   async unpublish(id: string): Promise<void> {
     const path = postFile(id);
-    const file = await this.deps.store.read(path);
+    const [file, record] = await Promise.all([
+      this.deps.store.read(path),
+      this.deps.drafts.get(draftKey(id)),
+    ]);
     if (!file) throw new ValidationError("文章还没有发布");
-    const record = await this.deps.drafts.get(draftKey(id));
     const live = postSchema.parse(JSON.parse(file.content));
     const post = record ? postDraftSchema.parse(record.data) : toDraft(live);
     await this.deps.store.commit(
@@ -363,7 +399,7 @@ export class PostService {
       { path, content: null },
       file.sha,
     );
-    await this.deps.drafts.put(draftKey(id), post, { baseSha: null });
+    await this.deps.drafts.put(draftKey(id), stored(post), { baseSha: null });
     // Without the file, the post's category is kept with its draft.
     await this.deps.postCategories.set([id], live.category);
   }
@@ -386,16 +422,22 @@ export class PostService {
   /** Puts an old published version into the draft; history itself is never rewritten. */
   async restore(id: string, commit: string): Promise<void> {
     const path = postFile(id);
-    const content = await this.deps.store.readAt(path, commit);
+    const key = draftKey(id);
+    const [content, hasDraft, file] = await Promise.all([
+      this.deps.store.readAt(path, commit),
+      this.deps.drafts.exists(key),
+      this.deps.store.read(path),
+    ]);
     if (!content) throw new NotFoundError("找不到这个版本", ErrorCode.REVISION_NOT_FOUND);
     const post = toDraft(postSchema.parse(JSON.parse(content)));
-    const key = draftKey(id);
-    if (await this.deps.drafts.get(key)) {
-      await this.deps.drafts.put(key, post);
-    } else {
-      const file = await this.deps.store.read(path);
-      await this.deps.drafts.put(key, post, { baseSha: file?.sha ?? null });
-    }
+    // A new draft starts from the current file; an existing one keeps the version it started from.
+    if (hasDraft) await this.deps.drafts.put(key, stored(post));
+    else await this.deps.drafts.put(key, stored(post), { baseSha: file?.sha ?? null });
+  }
+
+  /** The categories, read only when `needed` (one GitHub request less otherwise). */
+  private async categories(needed = true): Promise<Category[]> {
+    return needed ? (await this.deps.categories.list()).data : [];
   }
 
   private parseDraft(value: unknown): PostDraft {
@@ -404,33 +446,32 @@ export class PostService {
     return parsed.data;
   }
 
-  /** Whether a category keeps its posts off the site; reads the categories only for one. */
-  private async isPrivate(category: string | null): Promise<boolean> {
-    if (category === null) return false;
-    const { data: categories } = await this.deps.categories.list();
-    return isPrivateCategory(categories, category);
-  }
-
-  /** Published posts, each replaced by its draft when it has one, most recently edited first. */
+  /**
+   * Published posts, each replaced by its draft when it has one, most recently edited first.
+   * Drafts are read by their stored summaries, without their documents.
+   */
   private async summaries(): Promise<SummaryRow[]> {
-    const published = new Map((await this.published()).map((p) => [p.id, p]));
-    const summaries = new Map(published);
-    const unpublished = await this.deps.postCategories.all();
-    for (const record of await this.deps.drafts.list("post:")) {
-      const draft = postDraftSchema.parse(record.data);
-      const live = published.get(draft.id);
-      const category = live ? live.category : (unpublished.get(draft.id) ?? null);
+    const [published, drafts, unpublished] = await Promise.all([
+      this.published(),
+      this.deps.drafts.summaries(DRAFT_PREFIX),
+      this.deps.postCategories.all(),
+    ]);
+    const live = new Map(published.map((p) => [p.id, p]));
+    const summaries = new Map(live);
+    for (const row of drafts) {
+      const draft = draftSummarySchema.parse(row.summary);
+      const post = live.get(draft.id);
       summaries.set(draft.id, {
         id: draft.id,
         slug: draft.slug,
         title: draft.title,
-        status: live ? "changed" : "draft",
-        publishedAt: live?.publishedAt ?? draft.publishedAt,
-        editedAt: new Date(record.updatedAt).toISOString(),
+        status: post ? "changed" : "draft",
+        publishedAt: post?.publishedAt ?? draft.publishedAt,
+        editedAt: new Date(row.updatedAt).toISOString(),
         pinned: draft.pinned,
         encrypted: draft.encryption !== null,
         tags: draft.tags,
-        category,
+        category: post ? post.category : (unpublished.get(draft.id) ?? null),
       });
     }
     return [...summaries.values()].sort((a, b) => Date.parse(b.editedAt) - Date.parse(a.editedAt));

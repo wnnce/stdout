@@ -15,16 +15,19 @@ import {
   postSchema,
   serialize,
 } from "@blog/content";
+import { mapLimited } from "../domain/async";
 import { describeIssues, ValidationError } from "../domain/errors";
 import type { ContentStore, GuardedChange } from "../platform/content/types";
 import type { Drafts } from "../platform/drafts";
 import type { PostCategories } from "../platform/post-categories";
 import type { ContentCatalog } from "./catalog";
 import type { CategoryService } from "./categories";
-import { type CategoryCounts, POST_PAGE_MAX, type PostService } from "./posts";
+import { type CategoryCounts, DRAFT_PREFIX, POST_PAGE_MAX, type PostService } from "./posts";
 
 /** Posts one operation may move at most. */
 export const MAX_MOVED_POSTS = POST_PAGE_MAX;
+/** Post files read at once when moving them (GitHub allows some parallelism). */
+const READ_CONCURRENCY = 8;
 
 /** A category operation, or posts moved into a category (null: out of every category). */
 export type OrganizeOperation =
@@ -62,7 +65,7 @@ export interface OrganizeServiceDeps {
   readonly store: Pick<ContentStore, "read" | "commitMany">;
   readonly catalog: Pick<ContentCatalog, "posts" | "notes">;
   readonly categories: Pick<CategoryService, "list">;
-  readonly drafts: Pick<Drafts, "list">;
+  readonly drafts: Pick<Drafts, "keys">;
   readonly postCategories: PostCategories;
   readonly posts: Pick<PostService, "categoryCounts">;
 }
@@ -90,9 +93,13 @@ export class OrganizeService {
     options: { readonly confirmVisibility: boolean },
   ): Promise<OrganizeResult> {
     if (operations.length === 0) throw new ValidationError("没有要执行的操作");
-    const file = await this.deps.categories.list();
-    const published = await this.deps.catalog.posts();
-    const placed = await this.placement(published);
+    const [file, published, unpublished, draftKeys] = await Promise.all([
+      this.deps.categories.list(),
+      this.deps.catalog.posts(),
+      this.deps.postCategories.all(),
+      this.deps.drafts.keys(DRAFT_PREFIX),
+    ]);
+    const placed = placement(published, unpublished, draftKeys);
 
     let list: Category[] = [...file.data];
     const moved = new Map<string, string | null>();
@@ -153,18 +160,26 @@ export class OrganizeService {
     }
     const isPublished = new Set(published.map((p) => p.id));
     const draftMoves = new Map<string | null, string[]>();
+    const filesToMove: { id: string; category: string | null }[] = [];
     for (const [id, category] of moved) {
       if (category === placed.get(id)) continue;
-      if (!isPublished.has(id)) {
-        draftMoves.set(category, [...(draftMoves.get(category) ?? []), id]);
+      if (isPublished.has(id)) {
+        filesToMove.push({ id, category });
         continue;
       }
+      const ids = draftMoves.get(category);
+      if (ids) ids.push(id);
+      else draftMoves.set(category, [id]);
+    }
+    // Each moved file is read for its blob sha and content: a few at a time, not one by one.
+    const read = await mapLimited(filesToMove, READ_CONCURRENCY, async ({ id, category }) => {
       const path = postFile(id);
       const current = await this.deps.store.read(path);
       if (!current) throw new ValidationError("文章不存在，可能已经被删除了");
       const post = postSchema.parse(JSON.parse(current.content));
-      changes.push({ path, content: serialize({ ...post, category }), expectedSha: current.sha });
-    }
+      return { path, content: serialize({ ...post, category }), expectedSha: current.sha };
+    });
+    changes.push(...read);
 
     const commit =
       changes.length > 0
@@ -172,19 +187,6 @@ export class OrganizeService {
         : null;
     for (const [category, ids] of draftMoves) await this.deps.postCategories.set(ids, category);
     return { status: "applied", commit, categories: list };
-  }
-
-  /** The category of every post, published or draft. */
-  private async placement(
-    published: readonly { id: string; category: string | null }[],
-  ): Promise<Map<string, string | null>> {
-    const placed = new Map<string, string | null>(published.map((p) => [p.id, p.category]));
-    const unpublished = await this.deps.postCategories.all();
-    for (const record of await this.deps.drafts.list("post:")) {
-      const id = record.key.slice("post:".length);
-      if (!placed.has(id)) placed.set(id, unpublished.get(id) ?? null);
-    }
-    return placed;
   }
 
   private async impact(
@@ -232,4 +234,18 @@ function commitMessage(
     }
   }
   return "content: organize categories";
+}
+
+/** The category of every post: a published one's from its file, a draft's from `unpublished`. */
+function placement(
+  published: readonly { id: string; category: string | null }[],
+  unpublished: ReadonlyMap<string, string>,
+  draftKeys: readonly string[],
+): Map<string, string | null> {
+  const placed = new Map<string, string | null>(published.map((p) => [p.id, p.category]));
+  for (const key of draftKeys) {
+    const id = key.slice(DRAFT_PREFIX.length);
+    if (!placed.has(id)) placed.set(id, unpublished.get(id) ?? null);
+  }
+  return placed;
 }
