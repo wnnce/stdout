@@ -820,6 +820,7 @@
       overflow: hidden;
       border: 1px solid transparent;
       border-radius: var(--radius-lg);
+      transition: border-color 150ms;
       & > .math-block {
         cursor: pointer;
         padding: 0.25rem 0.75rem;
@@ -842,6 +843,8 @@
       }
     }
     & .math-editor {
+      /* Its height animates when it opens and closes (editor/motion.ts). */
+      overflow: hidden;
       border-top: 1px solid var(--tk-border-subtle);
       background-color: var(--tk-surface);
     }

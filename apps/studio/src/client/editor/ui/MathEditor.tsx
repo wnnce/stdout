@@ -1,8 +1,9 @@
 import type { Node as PmNode } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EditorController } from "../controller";
-import { saveLatex, typeset } from "../nodes/math";
+import { popIn, popOut } from "../motion";
+import { focusAtEnd, saveLatex, typeset } from "../nodes/math";
 import { Floating } from "./Floating";
 
 /** Lines the source grows to before it scrolls. */
@@ -27,8 +28,17 @@ export function MathEditor({
   const original = String(node.attrs.latex ?? "");
   const [latex, setLatex] = useState(original);
   const { html, error } = typeset(latex, false);
+  const card = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  // Opens with the caret after the LaTeX, to go on writing.
+  useEffect(() => {
+    if (input.current) focusAtEnd(input.current);
+    if (card.current) popIn(card.current);
+  }, []);
 
   function close(save: boolean, moveCursor: boolean) {
+    if (card.current) popOut(card.current);
     controller.openNodeMenu(null);
     const view = controller.view;
     if (!view) return;
@@ -43,10 +53,12 @@ export function MathEditor({
 
   return (
     <Floating anchor={anchor} placement="bottom-start" onDismiss={() => close(true, false)}>
-      <div className="w-80 space-y-2 rounded-lg border border-border bg-elevated p-2.5 shadow-popover">
+      <div
+        ref={card}
+        className="w-80 space-y-2 rounded-lg border border-border bg-elevated p-2.5 shadow-popover"
+      >
         <textarea
-          // biome-ignore lint/a11y/noAutofocus: the editor opens to be typed in
-          autoFocus
+          ref={input}
           value={latex}
           rows={Math.min(MAX_ROWS, latex.split("\n").length)}
           spellCheck={false}

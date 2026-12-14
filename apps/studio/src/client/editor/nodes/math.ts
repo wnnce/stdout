@@ -9,6 +9,7 @@ import type { Node as PmNode } from "prosemirror-model";
 import { NodeSelection, TextSelection, type Command } from "prosemirror-state";
 import type { EditorView, NodeView } from "prosemirror-view";
 import type { EditorController } from "../controller";
+import { collapseAndRemove, expand } from "../motion";
 
 const PLACEHOLDER = "输入 LaTeX，如 \\frac{a}{b}";
 /** Height of the block formula's source, in lines, until it grows. */
@@ -62,6 +63,12 @@ export function saveLatex(view: EditorView, pos: number, latex: string): void {
     ? view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, latex: trimmed })
     : view.state.tr.delete(pos, pos + node.nodeSize);
   view.dispatch(tr);
+}
+
+/** Focuses a field with the caret after its text, to go on writing. */
+export function focusAtEnd(field: HTMLTextAreaElement): void {
+  field.focus();
+  field.setSelectionRange(field.value.length, field.value.length);
 }
 
 function render(target: HTMLElement, latex: string, display: boolean): string | null {
@@ -124,6 +131,8 @@ export class BlockMathView implements NodeView, Openable {
     const box = document.createElement("div");
     box.className = "math-editor";
     box.append(source, error);
+    // A source still closing from before goes at once.
+    this.dom.querySelector(":scope > .math-editor")?.remove();
     this.dom.append(box);
     this.dom.dataset.editing = "";
     this.editor = { box, source, error };
@@ -140,8 +149,9 @@ export class BlockMathView implements NodeView, Openable {
       }
     });
     update();
+    expand(box);
     document.addEventListener("pointerdown", this.onOutside, true);
-    requestAnimationFrame(() => source.focus());
+    requestAnimationFrame(() => focusAtEnd(source));
   }
 
   /**
@@ -154,7 +164,7 @@ export class BlockMathView implements NodeView, Openable {
     if (!editor) return;
     this.editor = null;
     document.removeEventListener("pointerdown", this.onOutside, true);
-    editor.box.remove();
+    collapseAndRemove(editor.box);
     delete this.dom.dataset.editing;
     const pos = this.getPos();
     this.show(this.latex);

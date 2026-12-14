@@ -64,7 +64,8 @@ flowchart LR
 - **公式**（`nodes/math.ts`）：
   - 块级公式就地编辑：上面是实时预览，下面是源码；
   - 行内公式在下方弹出编辑框（`ui/MathEditor.tsx`）；
-  - 点击或选中后按 Enter 打开，新插入的公式直接打开；
+  - 点击或选中后按 Enter 打开，新插入的公式直接打开，光标在源码末尾；
+  - 打开和收起有动画（`motion.ts`：行内弹窗淡入淡出，块级源码区展开收起），系统设置减少动态效果时不播放；
   - 写错时显示 KaTeX 的报错，清空后保存会删掉公式；
   - `$…$`、`$$…$$` 的输入规则照旧。
 - **Mermaid**：在 worker 里用 beautiful-mermaid 绘制。它内部的 ELK 初始化在浏览器的 worker 里需要特殊处理，见 `lib/mermaid-worker.ts`。
