@@ -4,7 +4,6 @@
  * menu ask the controller to open one (`ui/NodeMenus.tsx`).
  */
 import { DEFAULT_CALLOUT, isBlockColor, isCodeLanguage } from "@blog/document/constants";
-import katex from "katex";
 import type { Node as PmNode } from "prosemirror-model";
 import type { EditorView, NodeView, ViewMutationRecord } from "prosemirror-view";
 import { resolveReference } from "@/lib/references";
@@ -212,56 +211,6 @@ export class TaskItemView implements NodeView {
 
   stopEvent(event: Event): boolean {
     return event.target === this.box;
-  }
-}
-
-function askLatex(current: string): string | null {
-  const value = window.prompt("编辑 LaTeX 公式", current);
-  return value === null ? null : value.trim();
-}
-
-/** A formula, typeset with KaTeX (HTML only, as the site does); clicking it edits the LaTeX. */
-export class MathView implements NodeView {
-  readonly dom: HTMLElement;
-
-  constructor(
-    private node: PmNode,
-    view: EditorView,
-    getPos: GetPos,
-    private readonly display: boolean,
-  ) {
-    this.dom = element(display ? "div" : "span", {
-      class: `${display ? "math-block" : "math-inline"} math-editable`,
-    });
-    this.dom.addEventListener("click", () => {
-      const pos = getPos();
-      if (pos === undefined || !view.editable) return;
-      const latex = askLatex(String(this.node.attrs.latex ?? ""));
-      if (latex === null) return;
-      view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { latex }));
-      view.focus();
-    });
-    this.render();
-  }
-
-  private render(): void {
-    katex.render(String(this.node.attrs.latex ?? ""), this.dom, {
-      displayMode: this.display,
-      throwOnError: false,
-      output: "html",
-    });
-  }
-
-  update(node: PmNode): boolean {
-    if (node.type !== this.node.type) return false;
-    const changed = node.attrs.latex !== this.node.attrs.latex;
-    this.node = node;
-    if (changed) this.render();
-    return true;
-  }
-
-  ignoreMutation(): boolean {
-    return true;
   }
 }
 

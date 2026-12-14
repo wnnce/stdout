@@ -793,6 +793,56 @@
       }
     }
 
+    /* Formulas: a block formula opens in place (preview above its source), see Design 08. */
+    & .math-block[data-empty]::before,
+    & .math-inline[data-empty]::before {
+      content: "空公式，点击编辑";
+      font-size: var(--text-caption);
+      color: var(--tk-fg-faint);
+    }
+    & .math-inline[data-empty]::before {
+      content: "公式";
+    }
+    & .math-node[data-editing] {
+      overflow: hidden;
+      border: 1px solid var(--tk-border-strong);
+      border-radius: var(--radius-lg);
+      & > .math-block {
+        padding: 0.75rem;
+        cursor: default;
+        &:hover {
+          background-color: transparent;
+        }
+      }
+    }
+    & .math-editor {
+      border-top: 1px solid var(--tk-border-subtle);
+      background-color: var(--tk-surface);
+    }
+    & .math-source-input {
+      display: block;
+      width: 100%;
+      resize: vertical;
+      border: 0;
+      background: transparent;
+      padding: 0.625rem 0.875rem;
+      font-family: var(--tk-font-mono);
+      font-size: var(--text-small);
+      line-height: 1.6;
+      color: var(--tk-fg);
+      outline: none;
+    }
+    & .math-error {
+      border-top: 1px solid var(--tk-red-line);
+      background-color: var(--tk-red-soft);
+      padding: 0.375rem 0.875rem;
+      font-size: var(--text-caption);
+      color: var(--tk-red-text);
+      &:empty {
+        display: none;
+      }
+    }
+
     /* Table column resizing (prosemirror-tables). */
     & .tableWrapper {
       position: relative;

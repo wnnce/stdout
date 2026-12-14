@@ -17,6 +17,7 @@ import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-li
 import { type Command, type Plugin, TextSelection } from "prosemirror-state";
 import { goToNextCell } from "prosemirror-tables";
 import { joinBackwardAcrossChunks, joinForwardAcrossChunks } from "./chunks";
+import { editSelectedMath } from "./nodes/math";
 import { toggleBold, toggleCode, toggleItalic, toggleStrike, toggleUnderline } from "./commands";
 import { nodeTypes } from "./schema";
 
@@ -109,6 +110,7 @@ export function keymapPlugins(): Plugin[] {
       "Mod-Shift-x": toggleStrike,
       "Mod-e": toggleCode,
       Enter: chainCommands(
+        editSelectedMath,
         splitListItem(nodeTypes.listItem),
         splitListItem(nodeTypes.taskItem, { checked: false }),
         exitCodeOnTripleEnter,

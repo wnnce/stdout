@@ -14,6 +14,7 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { StepMap } from "prosemirror-transform";
+import { openNextMath } from "./nodes/math";
 import { openNextMermaidInSource } from "./nodes/mermaid";
 import { markTypes, nodeTypes } from "./schema";
 
@@ -187,18 +188,20 @@ export const insertMermaid: Command = (state, dispatch) => {
   return insertBlock(nodeTypes.mermaid.create({ code: "" }), "after")(state, dispatch);
 };
 
-export function insertBlockMath(latex: string): Command {
-  return insertBlock(nodeTypes.blockMath.create({ latex }), "after");
-}
+/** An empty block formula, its editor open. */
+export const insertBlockMath: Command = (state, dispatch) => {
+  if (dispatch) openNextMath();
+  return insertBlock(nodeTypes.blockMath.create({ latex: "" }), "after")(state, dispatch);
+};
 
-export function insertInlineMath(latex: string): Command {
-  return (state, dispatch) => {
-    dispatch?.(
-      state.tr.replaceSelectionWith(nodeTypes.inlineMath.create({ latex })).scrollIntoView(),
-    );
-    return true;
-  };
-}
+/** An empty inline formula at the cursor, its editor open. */
+export const insertInlineMath: Command = (state, dispatch) => {
+  if (!dispatch) return true;
+  openNextMath();
+  const node = nodeTypes.inlineMath.create({ latex: "" });
+  dispatch(state.tr.replaceSelectionWith(node).scrollIntoView());
+  return true;
+};
 
 // Marks
 

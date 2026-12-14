@@ -46,7 +46,7 @@ export function Floating({
         middleware: [offset(GAP_PX), flip(), shift({ padding: EDGE_PX })],
       }).then(({ x, y }) => {
         floating.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-        floating.style.visibility = "visible";
+        floating.style.opacity = "1";
       });
     };
     return autoUpdate(anchor, floating, place);
@@ -78,7 +78,8 @@ export function Floating({
     <div
       ref={ref}
       data-editor-overlay=""
-      style={{ position: "fixed", top: 0, left: 0, visibility: "hidden" }}
+      // Transparent until placed, not hidden: what opens in it can take focus at once.
+      style={{ position: "fixed", top: 0, left: 0, opacity: 0 }}
       className={cn("z-50", className)}
     >
       {children}

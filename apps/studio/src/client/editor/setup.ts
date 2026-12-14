@@ -13,7 +13,8 @@ import { inputRulesPlugin } from "./input-rules";
 import { keymapPlugins } from "./keymap";
 import { ImageView } from "./nodes/image";
 import { MermaidView } from "./nodes/mermaid";
-import { CalloutView, CodeBlockView, MathView, PostRefView, TaskItemView } from "./nodes/simple";
+import { BlockMathView, InlineMathView } from "./nodes/math";
+import { CalloutView, CodeBlockView, PostRefView, TaskItemView } from "./nodes/simple";
 import { placeholderPlugin, trailingParagraphPlugin } from "./plugins/basics";
 import { codeHighlightPlugin } from "./plugins/code-highlight";
 import { suggestionPlugin } from "./plugins/suggestion";
@@ -63,8 +64,8 @@ export function createEditorView(mount: HTMLElement, options: EditorOptions): Ed
       taskItem: (node, v, getPos) => new TaskItemView(node, v, getPos),
       image: (node, v, getPos) => new ImageView(node, v, getPos),
       mermaid: (node, v, getPos) => new MermaidView(node, v, getPos),
-      blockMath: (node, v, getPos) => new MathView(node, v, getPos, true),
-      inlineMath: (node, v, getPos) => new MathView(node, v, getPos, false),
+      blockMath: (node, v, getPos) => new BlockMathView(node, v, getPos),
+      inlineMath: (node, v, getPos) => new InlineMathView(node, v, getPos, controller),
       postRef: (node) => new PostRefView(node),
     },
     // Chunks stay in the editor: copied and pasted slices carry only blocks.

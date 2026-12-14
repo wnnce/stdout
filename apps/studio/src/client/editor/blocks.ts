@@ -48,19 +48,6 @@ export interface BlockCommand {
   readonly command: (controller: EditorController) => Command;
 }
 
-function askLatex(): string | null {
-  const value = window.prompt("输入 LaTeX 公式", "");
-  return value === null ? null : value.trim() || null;
-}
-
-const withLatex =
-  (insert: (latex: string) => Command): BlockCommand["command"] =>
-  () =>
-  (state, dispatch, view) => {
-    const latex = askLatex();
-    return latex ? insert(latex)(state, dispatch, view) : false;
-  };
-
 export const BLOCK_COMMANDS: readonly BlockCommand[] = [
   {
     key: "paragraph",
@@ -168,14 +155,14 @@ export const BLOCK_COMMANDS: readonly BlockCommand[] = [
     title: "公式",
     keywords: ["math", "latex", "formula", "gs"],
     icon: SquareFunction,
-    command: withLatex(insertBlockMath),
+    command: () => insertBlockMath,
   },
   {
     key: "inlineMath",
     title: "行内公式",
     keywords: ["inline", "math", "latex", "hngs"],
     icon: Sigma,
-    command: withLatex(insertInlineMath),
+    command: () => insertInlineMath,
   },
 ];
 

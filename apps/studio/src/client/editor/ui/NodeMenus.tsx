@@ -16,6 +16,7 @@ import {
 } from "../controller";
 import { COLOR_NAMES, ColorSwatch } from "./ColorSwatch";
 import { Floating } from "./Floating";
+import { MathEditor } from "./MathEditor";
 
 const EMOJIS = ["💡", "📌", "✅", "⚠️", "❗", "❓", "🔥", "📝", "🎯", "🚀", "💬", "📖"];
 
@@ -31,7 +32,7 @@ function selectOpen(state: EditorState, controller: EditorController): Open | nu
   return request && node ? { request, node } : null;
 }
 
-/** Menus node views ask for: a code block's language, a callout's icon and color. */
+/** Menus node views ask for: a code block's language, a callout's icon and color, an inline formula. */
 export function NodeMenus({ controller }: { controller: EditorController }) {
   const open = useEditorValue(controller, selectOpen, shallowEqual);
   if (!open) return null;
@@ -52,6 +53,18 @@ export function NodeMenus({ controller }: { controller: EditorController }) {
       close();
       current.focus();
     }
+  }
+
+  if (request.kind === "math") {
+    return (
+      <MathEditor
+        key={request.pos}
+        controller={controller}
+        pos={request.pos}
+        node={node}
+        anchor={request.anchor}
+      />
+    );
   }
 
   if (request.kind === "codeLanguage") {

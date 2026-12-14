@@ -12,7 +12,8 @@ import type { Uploader } from "@/lib/upload";
 /** A menu a node view asks for, anchored to one of its elements. */
 export type NodeMenuRequest =
   | { kind: "codeLanguage"; pos: number; anchor: HTMLElement }
-  | { kind: "callout"; pos: number; anchor: HTMLElement };
+  | { kind: "callout"; pos: number; anchor: HTMLElement }
+  | { kind: "math"; pos: number; anchor: HTMLElement };
 
 export interface UploadOptions {
   readonly upload: Uploader | null;
