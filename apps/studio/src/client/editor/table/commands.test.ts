@@ -140,26 +140,36 @@ describe("Enter in a table", () => {
 });
 
 describe("column resizing", () => {
-  test("a column grows until the table fills the text column, and no further", () => {
+  test("a column grows the table until it fills the text column, then the next column gives way", () => {
     expect(resizedWidths([100, 100, 100], 1, 150, 600)).toEqual([100, 150, 100]);
-    expect(resizedWidths([100, 100, 100], 1, 900, 600)).toEqual([100, 400, 100]);
+    expect(resizedWidths([100, 100, 100], 1, 350, 600)).toEqual([100, 350, 100]);
+    expect(resizedWidths([100, 100, 100], 1, 900, 600)).toEqual([100, 436, CELL_MIN_WIDTH]);
   });
 
-  test("widths are whole pixels, and the table stays within the text column", () => {
-    const widths = resizedWidths([200.7, 227.4], 0, 900, 639.5);
-    expect(widths).toEqual([412, 227]);
-    expect(widths.every(Number.isInteger)).toBe(true);
+  test("the last column stops at the edge of the text column", () => {
+    expect(resizedWidths([100, 100, 100], 2, 900, 600)).toEqual([100, 100, 400]);
   });
 
   test("near the edge it snaps to it", () => {
     expect(resizedWidths([100, 100, 100], 2, 392, 600)).toEqual([100, 100, 400]);
   });
 
+  test("in a table that fills the text column, a border moves width between its two columns", () => {
+    expect(resizedWidths([200, 200, 200], 0, 260, 600)).toEqual([260, 140, 200]);
+    expect(resizedWidths([200, 200, 200], 0, 150, 600)).toEqual([150, 250, 200]);
+    expect(resizedWidths([200, 200, 200], 1, 900, 600)).toEqual([200, 336, CELL_MIN_WIDTH]);
+  });
+
   test("a column keeps a minimum width", () => {
     expect(resizedWidths([100, 100], 0, 10, 600)).toEqual([CELL_MIN_WIDTH, 100]);
   });
 
-  test("dragging any column of a table already too wide pulls it back within the text column", () => {
-    expect(resizedWidths([500, 500], 0, 300, 600)).toEqual([100, 500]);
+  test("dragging a column of a table already too wide pulls it back within the text column", () => {
+    expect(resizedWidths([500, 500], 0, 300, 600)).toEqual([300, 300]);
+  });
+
+  test("widths are whole pixels", () => {
+    const widths = resizedWidths([200.7, 227.4], 0, 250.3, 639.5);
+    expect(widths).toEqual([250, 227]);
   });
 });

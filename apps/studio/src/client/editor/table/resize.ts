@@ -17,8 +17,12 @@ const GRAB_DISTANCE_PX = 4;
 const SNAP_DISTANCE_PX = 12;
 
 /**
- * Every column's width after column `col` is dragged to `wanted`: at least `CELL_MIN_WIDTH`, and
- * the table no wider than `available` (snapped to it when close).
+ * Every column's width after the right border of column `col` is dragged so that it would be
+ * `wanted` wide. Columns keep `CELL_MIN_WIDTH`, and the table stays within `available`:
+ * - a table that fills the text column keeps its width: the border moves width between the
+ *   column and the next one;
+ * - otherwise the table grows, up to the edge (snapping to it when close); past it, the next
+ *   column gives way.
  */
 export function resizedWidths(
   widths: readonly number[],
@@ -26,12 +30,30 @@ export function resizedWidths(
   wanted: number,
   available: number,
 ): number[] {
-  const rounded = widths.map(Math.round);
-  const others = rounded.reduce((sum, width, i) => (i === col ? sum : sum + width), 0);
-  const max = Math.max(CELL_MIN_WIDTH, Math.floor(available) - others);
-  let width = Math.round(Math.min(max, Math.max(CELL_MIN_WIDTH, wanted)));
-  if (max - width <= SNAP_DISTANCE_PX) width = max;
-  return rounded.map((current, i) => (i === col ? width : current));
+  const result = widths.map(Math.round);
+  const limit = Math.floor(available);
+  const total = result.reduce((sum, width) => sum + width, 0);
+  const current = result[col] ?? 0;
+  const next = col + 1 < result.length ? col + 1 : -1;
+  const nextWidth = result[next] ?? 0;
+  if (next >= 0 && Math.abs(limit - total) <= SNAP_DISTANCE_PX) {
+    const pair = current + nextWidth;
+    const width = Math.min(pair - CELL_MIN_WIDTH, Math.max(CELL_MIN_WIDTH, Math.round(wanted)));
+    result[col] = width;
+    result[next] = pair - width;
+    return result;
+  }
+  let width = Math.max(CELL_MIN_WIDTH, Math.round(wanted));
+  let overflow = total - current + width - limit;
+  if (overflow > 0 && next >= 0) {
+    const taken = Math.max(0, Math.min(overflow, nextWidth - CELL_MIN_WIDTH));
+    result[next] = nextWidth - taken;
+    overflow -= taken;
+  }
+  if (overflow > 0) width = Math.max(CELL_MIN_WIDTH, width - overflow);
+  else if (-overflow <= SNAP_DISTANCE_PX) width -= overflow;
+  result[col] = width;
+  return result;
 }
 
 interface Border {
@@ -75,7 +97,10 @@ function borderAt(view: EditorView, event: MouseEvent): Border | null {
   return { tablePos: $cell.before(-1), col, wrapper, table, x };
 }
 
-/** The rendered width of each column, from a cell that has it to itself. */
+/**
+ * The width of each column: the stored one, else the rendered one (from a cell that has the
+ * column to itself). Stored widths are exact; rendered ones are off by a border's pixel.
+ */
 function columnWidths(view: EditorView, tablePos: number, table: PmNode): number[] {
   const map = TableMap.get(table);
   const widths: number[] = [];
@@ -86,6 +111,11 @@ function columnWidths(view: EditorView, tablePos: number, table: PmNode): number
       if (cellPos === undefined) continue;
       const cell = table.nodeAt(cellPos);
       if (cell?.attrs.colspan !== 1) continue;
+      const stored: unknown = cell.attrs.colwidth;
+      if (Array.isArray(stored) && typeof stored[0] === "number" && stored[0] > 0) {
+        width = stored[0];
+        break;
+      }
       const dom = view.nodeDOM(tablePos + 1 + cellPos);
       if (dom instanceof HTMLElement) width = dom.getBoundingClientRect().width;
     }
