@@ -30,7 +30,7 @@ The code lives here as an open-source release; your content lives in your own (p
 
 **Studio (Online Editor)**
 
-- Block-based rich-text editor built on Tiptap: `/` slash menu, `[[` post references, floating selection toolbar, drag-and-drop reordering, and paste-to-upload images
+- Block-based rich-text editor built on ProseMirror (long posts stay fast): `/` slash menu, `[[` post references, floating selection toolbar, drag-and-drop reordering, and paste-to-upload images
 - Automatic draft persistence (Cloudflare D1 or local SQLite); publishing writes a single git commit to your content repository
 - Revision history and one-click restore backed by git commits
 - Single-account GitHub OAuth login
@@ -224,11 +224,11 @@ ENCRYPTION_GROUPS='{"friends":["dev-password-only"]}' bun run check
 ├── action.yml           # GitHub Composite Action entrypoint
 ├── apps/
 │   ├── site/            # Astro static reading site
-│   └── studio/          # React + Tiptap + Hono editor (Bun & Cloudflare Workers)
+│   └── studio/          # React + ProseMirror + Hono editor (Bun & Cloudflare Workers)
 ├── packages/
 │   ├── content/         # Content schemas, loader, social icons, and stats
 │   ├── crypto/          # AES-GCM + PBKDF2 encryption (Web Crypto only)
-│   ├── document/        # Tiptap document model, HTML renderer, and themes
+│   ├── document/        # ProseMirror document model, HTML renderer, and themes
 │   └── styles/          # Shared design tokens and typography styles
 ├── deploy/              # Cloudflare provisioning and deployment scripts
 ├── examples/            # Sample content and workflow templates
@@ -340,7 +340,7 @@ In production, `STUDIO_AUTH` must be set explicitly: `github` (recommended for p
 ## Tech Stack
 
 - **Site**: Astro 7, Tailwind CSS 4, Pagefind, KaTeX, beautiful-mermaid, speed-highlight, Satori
-- **Studio**: React 19, TanStack Router & Query, Tiptap 3, Radix UI, Motion, Hono, Drizzle ORM
+- **Studio**: React 19, TanStack Router & Query, ProseMirror, Radix UI, Motion, Hono, Drizzle ORM
 - **Runtime & Deploy**: Bun, Cloudflare Workers & D1, GitHub Actions
 
 ## Credits

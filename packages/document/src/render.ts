@@ -1,5 +1,5 @@
 /**
- * Renderer: Tiptap JSON to HTML. Used by the site at build time and by the studio preview, so
+ * Renderer: ProseMirror JSON to HTML. Used by the site at build time and by the studio preview, so
  * both show the same markup (classes and data attributes styled by `@blog/styles/content.css`).
  * Unknown nodes render their children; unknown marks are dropped; every string is escaped and
  * every URL checked. Interactive parts (copy buttons, zoom) are plain markup that a page script

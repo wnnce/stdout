@@ -1,5 +1,5 @@
 /**
- * A rich-text document as stored in the database: Tiptap / ProseMirror JSON. The node and mark
+ * A rich-text document as stored in the database: ProseMirror JSON. The node and mark
  * types allowed inside are defined by the extensions in `src/document/`.
  */
 export interface DocNode {

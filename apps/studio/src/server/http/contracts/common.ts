@@ -31,7 +31,7 @@ export const unavailableResponse = jsonContent(errorResponseSchema, "Not configu
 
 const attrsSchema = z.record(z.string(), z.unknown());
 
-/** One node of a Tiptap / ProseMirror document. */
+/** One node of a ProseMirror document. */
 export const docNodeSchema = z
   .object({
     type: z.string(),

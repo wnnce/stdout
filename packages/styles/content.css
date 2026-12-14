@@ -1,5 +1,5 @@
 /*
- * Styles for rendered documents (`@blog/document` render output) and the studio's Tiptap editor;
+ * Styles for rendered documents (`@blog/document` render output) and the studio's ProseMirror editor;
  * both wrap content in `.content`. Only tokens are referenced, and as `--tk-*` (not Tailwind's
  * `--color-*`, which resolve once at :root), so a theme scoped to an element, like the studio's
  * preview box, applies inside it. Code blocks follow the active light or dark theme via
@@ -128,7 +128,7 @@
 }
 
 /*
- * Blocks. Selectors cover both the reader markup (`document/render.ts`) and the markup Tiptap
+ * Blocks. Selectors cover both the reader markup (`document/render.ts`) and the markup the editor
  * produces while editing (task lists, table wrapper, math nodes).
  */
 @layer components {
@@ -232,11 +232,11 @@
   }
 
   /* Task lists */
-  .content :where(ul.task-list, ul[data-type="taskList"]) {
+  .content :where(ul.task-list) {
     list-style: none;
     padding-left: 0.25em;
   }
-  .content :where(li.task-item, ul[data-type="taskList"] > li) {
+  .content :where(li.task-item) {
     display: flex;
     align-items: flex-start;
     gap: 0.6em;
@@ -254,9 +254,7 @@
       accent-color: var(--tk-focus);
     }
   }
-  .content
-    :where(li.task-item[data-checked="true"], ul[data-type="taskList"] > li[data-checked="true"])
-    > div {
+  .content :where(li.task-item[data-checked="true"]) > div {
     color: var(--tk-fg-faint);
     text-decoration: line-through;
   }
@@ -513,8 +511,7 @@
   }
 
   /* Math */
-  .content .math-block,
-  .content [data-type="block-math"] {
+  .content .math-block {
     overflow-x: auto;
     overflow-y: hidden;
     text-align: center;
@@ -530,7 +527,7 @@
 
 /* Editor-only affordances. */
 @layer components {
-  /* ProseMirror's base styles (the studio turns off Tiptap's injected, unlayered copy). */
+  /* ProseMirror's base styles. */
   .doc-editor {
     position: relative;
     overflow-wrap: break-word;
