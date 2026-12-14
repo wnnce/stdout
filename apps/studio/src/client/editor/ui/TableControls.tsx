@@ -440,9 +440,9 @@ export function TableControls({ controller }: { controller: EditorController }) 
   const table = hover && view ? tableAt(view.state, hover.table) : null;
   const align = table && hover ? columnAlign(table, hover.col) : null;
   const gripClass =
-    "absolute flex cursor-grab items-center justify-center rounded-sm bg-surface text-fg-faint opacity-80 transition-colors outline-none hover:bg-blue-soft hover:text-blue-text focus-visible:ring-2 focus-visible:ring-focus-ring active:cursor-grabbing [&_svg]:size-3.5";
+    "absolute flex cursor-grab items-center justify-center rounded-sm bg-surface text-fg-faint opacity-80 transition-colors outline-none hover:bg-surface-active hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring active:cursor-grabbing [&_svg]:size-3.5";
   const plusClass =
-    "absolute flex size-4 cursor-pointer items-center justify-center rounded-full border border-border bg-elevated text-fg-faint shadow-xs transition-colors outline-none hover:border-blue-line hover:text-blue-text [&_svg]:size-3";
+    "absolute flex size-4 cursor-pointer items-center justify-center rounded-full border border-border bg-elevated text-fg-faint shadow-xs transition-colors outline-none hover:border-border-strong hover:text-fg [&_svg]:size-3";
 
   function lineAction(command: (pos: number, index: number) => Command, axis: "row" | "col") {
     if (!hover) return;
@@ -451,7 +451,7 @@ export function TableControls({ controller }: { controller: EditorController }) 
 
   return (
     <div ref={root} data-editor-overlay="" className="pointer-events-none absolute inset-0">
-      <div ref={indicator} className="absolute z-20 hidden bg-focus" />
+      <div ref={indicator} className="absolute z-20 hidden bg-fg-faint" />
       {hover && table ? (
         <div className="pointer-events-auto">
           <Menu open={menu === "row"} onOpenChange={(open) => openMenu(open ? "row" : null)}>

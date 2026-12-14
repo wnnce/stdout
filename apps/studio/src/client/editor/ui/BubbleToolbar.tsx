@@ -85,7 +85,7 @@ const TOOL_CLASS =
 function toolClass(active: boolean | undefined) {
   return cn(
     TOOL_CLASS,
-    active ? "bg-blue-soft text-blue-text" : "text-fg-muted hover:bg-surface-hover hover:text-fg",
+    active ? "bg-surface-active text-fg" : "text-fg-muted hover:bg-surface-hover hover:text-fg",
   );
 }
 

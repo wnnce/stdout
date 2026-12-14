@@ -85,7 +85,7 @@ export class BlockMathView implements NodeView, Openable {
     private readonly getPos: () => number | undefined,
   ) {
     this.preview = document.createElement("div");
-    this.preview.className = "math-block math-editable";
+    this.preview.className = "math-block";
     this.preview.addEventListener("click", () => this.open());
     this.dom = document.createElement("div");
     this.dom.className = "math-node";

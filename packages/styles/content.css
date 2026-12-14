@@ -284,7 +284,7 @@
     font-weight: 600;
   }
   .content .selectedCell {
-    background-color: var(--tk-blue-soft);
+    background-color: var(--tk-surface-active);
   }
 
   /* Images */
@@ -627,10 +627,14 @@
       color: var(--tk-fg-faint);
       pointer-events: none;
     }
-    & .ProseMirror-selectednode:not(figure.image, figure.mermaid) {
-      outline: 1.5px solid var(--tk-focus);
+    /* Selected nodes: quiet, like the rest of the studio. Inline ones are tinted like text. */
+    & .ProseMirror-selectednode:not(figure.image, figure.mermaid, .math-node, .math-inline) {
+      outline: 1.5px solid var(--tk-border-strong);
       outline-offset: 2px;
       border-radius: var(--radius-md);
+    }
+    & .math-inline:is(.ProseMirror-selectednode, [data-active]) {
+      background-color: var(--tk-surface-active);
     }
     & figure.mermaid {
       overflow: hidden;
@@ -658,8 +662,8 @@
       background-color: var(--tk-canvas);
     }
     & li.task-item[data-checked="true"] > .task-check {
-      border-color: var(--tk-focus);
-      background-color: var(--tk-focus);
+      border-color: var(--tk-fg);
+      background-color: var(--tk-fg);
       &::after {
         content: "";
         position: absolute;
@@ -803,14 +807,31 @@
     & .math-inline[data-empty]::before {
       content: "公式";
     }
-    & .math-node[data-editing] {
+    /*
+     * A block formula keeps one box whether it is being edited or not, so the preview stays put:
+     * editing only shows the border and adds the source below.
+     */
+    & .math-node {
       overflow: hidden;
-      border: 1px solid var(--tk-border-strong);
+      border: 1px solid transparent;
       border-radius: var(--radius-lg);
       & > .math-block {
-        padding: 0.75rem;
-        cursor: default;
-        &:hover {
+        cursor: pointer;
+        padding: 0.25rem 0.75rem;
+        & > .katex-display {
+          margin: 0.5em 0;
+        }
+      }
+      &:hover > .math-block {
+        background-color: var(--tk-surface-hover);
+      }
+      &.ProseMirror-selectednode {
+        border-color: var(--tk-border-strong);
+      }
+      &[data-editing] {
+        border-color: var(--tk-border-strong);
+        & > .math-block {
+          cursor: default;
           background-color: transparent;
         }
       }

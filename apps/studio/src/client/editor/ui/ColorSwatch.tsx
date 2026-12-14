@@ -46,7 +46,7 @@ export function ColorSwatch({
       className={cn(
         "relative flex size-7 cursor-pointer items-center justify-center rounded-lg border text-small font-semibold transition-[transform,box-shadow] duration-100 outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-focus-ring",
         kind === "soft" ? SWATCH[color].soft : cn("border-border bg-canvas", SWATCH[color].text),
-        active && "ring-2 ring-focus ring-offset-2 ring-offset-elevated",
+        active && "ring-2 ring-border-strong ring-offset-2 ring-offset-elevated",
       )}
     >
       {kind === "text" ? "A" : active ? <Check className="size-3.5 text-fg" /> : null}

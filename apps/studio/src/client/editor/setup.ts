@@ -46,7 +46,7 @@ export function createEditorView(mount: HTMLElement, options: EditorOptions): Ed
       inputRulesPlugin(),
       ...keymapPlugins(),
       history(),
-      dropCursor({ color: "var(--tk-focus)", width: 2 }),
+      dropCursor({ color: "var(--tk-fg-faint)", width: 2 }),
       gapCursor(),
       columnResizing({ cellMinWidth: CELL_MIN_WIDTH }),
       tableEditing(),
