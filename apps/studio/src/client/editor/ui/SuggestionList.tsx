@@ -1,5 +1,19 @@
-import { type ReactNode, type Ref, useImperativeHandle, useState } from "react";
+import { type ReactNode, type Ref, useImperativeHandle, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+
+/**
+ * Room kept between the highlighted item and the list's top or bottom edge when the keyboard moves
+ * the highlight, in pixels: a bit more than an item, so the next one shows too.
+ */
+const SCROLL_MARGIN_PX = 40;
+
+/** Scrolls `box` the least needed for `item` to be in view with `SCROLL_MARGIN_PX` around it. */
+function keepInView(box: HTMLElement, item: HTMLElement): void {
+  const top = item.offsetTop - SCROLL_MARGIN_PX;
+  const bottom = item.offsetTop + item.offsetHeight + SCROLL_MARGIN_PX;
+  if (top < box.scrollTop) box.scrollTop = top;
+  else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
+}
 
 export interface SuggestionListHandle {
   onKeyDown: (event: KeyboardEvent) => boolean;
@@ -31,21 +45,30 @@ export function SuggestionList<T>({
   ref,
 }: SuggestionListProps<T>) {
   const [selected, setSelected] = useState(0);
+  const listbox = useRef<HTMLDivElement>(null);
   const [prevItems, setPrevItems] = useState(items);
   if (items !== prevItems) {
     setPrevItems(items);
     setSelected(0);
   }
 
+  /** Highlights item `index` from the keyboard, scrolling it into view (the mouse does not scroll). */
+  function moveTo(index: number) {
+    setSelected(index);
+    const box = listbox.current;
+    const item = box?.children[index];
+    if (box && item instanceof HTMLElement) keepInView(box, item);
+  }
+
   useImperativeHandle(ref, () => ({
     onKeyDown: (event) => {
       if (items.length === 0) return false;
       if (event.key === "ArrowDown") {
-        setSelected((index) => (index + 1) % items.length);
+        moveTo((selected + 1) % items.length);
         return true;
       }
       if (event.key === "ArrowUp") {
-        setSelected((index) => (index - 1 + items.length) % items.length);
+        moveTo((selected - 1 + items.length) % items.length);
         return true;
       }
       if (event.key === "Enter") {
@@ -67,9 +90,11 @@ export function SuggestionList<T>({
 
   return (
     <div
+      ref={listbox}
       role="listbox"
       aria-label={label}
-      className="max-h-80 w-64 overflow-y-auto rounded-lg border border-border bg-elevated p-1 shadow-popover"
+      // Relative: the items' offsetTop is measured from the list.
+      className="relative max-h-80 w-64 overflow-y-auto rounded-lg border border-border bg-elevated p-1 shadow-popover"
     >
       {items.map((item, index) => {
         const active = index === selected;
