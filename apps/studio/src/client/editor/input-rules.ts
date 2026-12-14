@@ -75,9 +75,15 @@ function blockMathRule(): InputRule {
   });
 }
 
+/**
+ * `$latex$` with no space just inside either dollar sign (Pandoc's rule): "$5 and $10" stays
+ * text. Not after a backslash or another dollar sign.
+ */
+export const INLINE_MATH = /(?<![$\\])\$([^$\s](?:[^$]*[^$\s\\])?)\$$/;
+
 /** `$latex$` becomes an inline formula. */
 function inlineMathRule(): InputRule {
-  return new InputRule(/(?<![$\\])\$([^$\s][^$]*)\$$/, (state, match, start, end) => {
+  return new InputRule(INLINE_MATH, (state, match, start, end) => {
     const latex = match[1]?.trim();
     if (!latex) return null;
     return state.tr.replaceWith(start, end, nodeTypes.inlineMath.create({ latex }));
