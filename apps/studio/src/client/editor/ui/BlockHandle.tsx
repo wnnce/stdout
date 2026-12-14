@@ -38,6 +38,20 @@ interface Target {
   readonly type: string;
 }
 
+/**
+ * A copy of the block, outside the editor, for the drag image: Chrome cancels a drag whose image
+ * is inside a chunk it may skip (`content-visibility`). Removed once the drag image is taken.
+ */
+function dragImage(block: HTMLElement): HTMLElement {
+  const copy = document.createElement("div");
+  copy.className = "content doc-editor";
+  copy.style.cssText = `position: fixed; top: -10000px; left: 0; width: ${block.offsetWidth}px;`;
+  copy.append(block.cloneNode(true));
+  document.body.append(copy);
+  setTimeout(() => copy.remove());
+  return copy;
+}
+
 /** Lets ProseMirror move the dragged block when it is dropped. */
 function startDragging(view: EditorView, slice: Slice): void {
   view.dragging = { slice, move: true };
@@ -146,7 +160,7 @@ export function BlockHandle({ controller }: { controller: EditorController }) {
     event.dataTransfer.setData("text/html", html.innerHTML);
     event.dataTransfer.setData("text/plain", selection.node.textContent);
     event.dataTransfer.effectAllowed = "copyMove";
-    if (hovered.current) event.dataTransfer.setDragImage(hovered.current, 0, 0);
+    if (hovered.current) event.dataTransfer.setDragImage(dragImage(hovered.current), 0, 0);
     startDragging(view, slice);
   }
 
@@ -167,18 +181,25 @@ export function BlockHandle({ controller }: { controller: EditorController }) {
       >
         <Plus className="size-4" />
       </button>
+      <button
+        type="button"
+        draggable
+        title="拖动或点击打开菜单"
+        aria-label="块菜单"
+        aria-haspopup="menu"
+        onDragStart={startDrag}
+        onClick={() => openMenu(true)}
+        className="flex h-6 w-5 cursor-grab items-center justify-center rounded-md text-fg-faint transition-colors outline-none hover:bg-surface-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring active:cursor-grabbing"
+      >
+        <GripVertical className="size-4" />
+      </button>
+      {/*
+        The menu is anchored to an empty element beside the grip, not to the grip: a Radix trigger
+        opens on press and cancels it, so the grip could not be dragged.
+      */}
       <Menu open={menuOpen} onOpenChange={openMenu}>
         <MenuTrigger asChild>
-          <button
-            type="button"
-            draggable
-            title="拖动或点击打开菜单"
-            aria-label="块菜单"
-            onDragStart={startDrag}
-            className="flex h-6 w-5 cursor-grab items-center justify-center rounded-md text-fg-faint transition-colors outline-none hover:bg-surface-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring active:cursor-grabbing"
-          >
-            <GripVertical className="size-4" />
-          </button>
+          <span aria-hidden="true" className="pointer-events-none absolute top-0 right-0 size-6" />
         </MenuTrigger>
         <MenuContent side="left" align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
           {target && CONVERTIBLE.has(target.type) ? (
