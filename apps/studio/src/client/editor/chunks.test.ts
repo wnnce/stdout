@@ -1,3 +1,4 @@
+import { joinBackward, joinForward } from "prosemirror-commands";
 import { describe, expect, test } from "bun:test";
 import type { Doc, DocNode } from "@blog/document/types";
 import { Slice } from "prosemirror-model";
@@ -8,8 +9,8 @@ import {
   CHUNK_SIZE,
   chunksPlugin,
   fromDoc,
-  joinBackwardAcrossChunks,
-  joinForwardAcrossChunks,
+  backwardAcrossChunks,
+  forwardAcrossChunks,
   rebalance,
   toDoc,
   unwrapChunks,
@@ -107,7 +108,7 @@ describe("chunks", () => {
     const state = stateOf(paragraphs(CHUNK_SIZE * 2));
     const at = startOf(state, 1, 0);
     const before = state.apply(state.tr.setSelection(TextSelection.create(state.doc, at)));
-    const { applied, state: after } = run(before, joinBackwardAcrossChunks);
+    const { applied, state: after } = run(before, backwardAcrossChunks(joinBackward));
     expect(applied).toBe(true);
     const texts = toDoc(after.doc).content?.map((p) => p.content?.[0]?.text);
     expect(texts?.length).toBe(CHUNK_SIZE * 2 - 1);
@@ -121,14 +122,14 @@ describe("chunks", () => {
     const state = stateOf(paragraphs(CHUNK_SIZE * 2));
     const at = startOf(state, 1, 1);
     const before = state.apply(state.tr.setSelection(TextSelection.create(state.doc, at)));
-    expect(run(before, joinBackwardAcrossChunks).applied).toBe(false);
+    expect(run(before, backwardAcrossChunks(joinBackward)).applied).toBe(false);
   });
 
   test("Delete at the end of a chunk joins the next chunk's first paragraph", () => {
     const state = stateOf(paragraphs(CHUNK_SIZE * 2));
     const end = startOf(state, 0, CHUNK_SIZE - 1) + `p${CHUNK_SIZE - 1}`.length;
     const before = state.apply(state.tr.setSelection(TextSelection.create(state.doc, end)));
-    const { applied, state: after } = run(before, joinForwardAcrossChunks);
+    const { applied, state: after } = run(before, forwardAcrossChunks(joinForward));
     expect(applied).toBe(true);
     expect(toDoc(after.doc).content?.[CHUNK_SIZE - 1]?.content?.[0]?.text).toBe(
       `p${CHUNK_SIZE - 1}p${CHUNK_SIZE}`,

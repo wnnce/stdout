@@ -5,6 +5,7 @@ import {
   deleteSelection,
   exitCode,
   joinBackward,
+  joinTextblockBackward,
   joinForward,
   selectNodeBackward,
   selectNodeForward,
@@ -16,7 +17,7 @@ import { keymap } from "prosemirror-keymap";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
 import { type Command, type Plugin, TextSelection } from "prosemirror-state";
 import { goToNextCell } from "prosemirror-tables";
-import { joinBackwardAcrossChunks, joinForwardAcrossChunks } from "./chunks";
+import { backwardAcrossChunks, forwardAcrossChunks } from "./chunks";
 import { editSelectedMath } from "./nodes/math";
 import { toggleBold, toggleCode, toggleItalic, toggleStrike, toggleUnderline } from "./commands";
 import { nodeTypes } from "./schema";
@@ -37,6 +38,32 @@ const liftAtItemStart: Command = (state, dispatch) => {
   if ($from.index(-1) !== 0) return false;
   return liftListItem(item.type)(state, dispatch);
 };
+
+/** Blocks whose last text a paragraph after them joins on Backspace, instead of being wrapped in. */
+const JOIN_INTO = new Set([
+  nodeTypes.bulletList,
+  nodeTypes.orderedList,
+  nodeTypes.taskList,
+  nodeTypes.blockquote,
+  nodeTypes.callout,
+]);
+
+/**
+ * Backspace at the start of a paragraph right after a list, quote or callout joins its text to
+ * the end of the last line there (an empty paragraph just goes). ProseMirror's own `joinBackward`
+ * would wrap the paragraph into a new list item instead, bringing the number back.
+ */
+const joinIntoBlockAbove: Command = (state, dispatch, view) => {
+  const { $from, empty } = state.selection;
+  if (!empty || $from.parentOffset > 0 || $from.parent.type !== nodeTypes.paragraph) return false;
+  const index = $from.index(-1);
+  const before = index > 0 ? $from.node(-1).child(index - 1) : null;
+  if (!before || !JOIN_INTO.has(before.type)) return false;
+  return joinTextblockBackward(state, dispatch, view);
+};
+
+/** Joining backwards: into the block above where that reads right, ProseMirror's way otherwise. */
+export const joinBack: Command = chainCommands(joinIntoBlockAbove, joinBackward);
 
 /** Backspace at the start of a heading or code block turns it into a paragraph first. */
 const plainAtTextblockStart: Command = (state, dispatch) => {
@@ -89,13 +116,13 @@ export function keymapPlugins(): Plugin[] {
     deleteSelection,
     liftAtItemStart,
     plainAtTextblockStart,
-    joinBackwardAcrossChunks,
-    joinBackward,
+    backwardAcrossChunks(joinBack),
+    joinBack,
     selectNodeBackward,
   );
   const del = chainCommands(
     deleteSelection,
-    joinForwardAcrossChunks,
+    forwardAcrossChunks(joinForward),
     joinForward,
     selectNodeForward,
   );

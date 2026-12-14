@@ -6,7 +6,6 @@
  * flattens it again, and copied slices are flattened too.
  */
 import type { Doc, DocNode } from "@blog/document/types";
-import { joinBackward, joinForward } from "prosemirror-commands";
 import { Fragment, type Node as PmNode, Slice } from "prosemirror-model";
 import {
   type Command,
@@ -167,8 +166,11 @@ function chunkEndBoundary(state: EditorState): number | null {
   return $cursor.after(1);
 }
 
-export const joinBackwardAcrossChunks: Command = acrossChunks(joinBackward, chunkStartBoundary);
-export const joinForwardAcrossChunks: Command = acrossChunks(joinForward, chunkEndBoundary);
+/** Runs a backward join (Backspace) as if the chunk the cursor starts were joined to the one before. */
+export const backwardAcrossChunks = (join: Command): Command =>
+  acrossChunks(join, chunkStartBoundary);
+/** Runs a forward join (Delete) as if the chunk the cursor ends were joined to the next one. */
+export const forwardAcrossChunks = (join: Command): Command => acrossChunks(join, chunkEndBoundary);
 
 /** A slice without chunks: their blocks, with the open depth they had inside them. */
 export function unwrapChunks(slice: Slice): Slice {
