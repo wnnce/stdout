@@ -1,6 +1,7 @@
 import { ID_PATTERN } from "@blog/content";
 import { createRoute, type RouteConfig } from "@hono/zod-openapi";
 import { type ZodType, z } from "zod";
+import type { Doc } from "@blog/document";
 import { isDoc } from "@blog/document/validate";
 import { ROUTE_ACCESS, type RouteAccess } from "../../domain/access";
 import { requireAccess } from "../auth";
@@ -49,13 +50,17 @@ export const docNodeSchema = z
  * `isDoc` adds the limits (depth, size) every stored document must keep.
  */
 export const docContract = z
-  .object({
-    type: z.literal("doc"),
-    attrs: attrsSchema.optional(),
-    content: z.array(docNodeSchema).optional(),
-  })
-  .refine((value) => isDoc(value), { message: "内容格式无效" })
-  .meta({ id: "Doc" });
+  .custom<Doc>((value) => isDoc(value), { message: "内容格式无效" })
+  .meta({
+    id: "Doc",
+    type: "object",
+    properties: {
+      type: { type: "string", enum: ["doc"] },
+      attrs: { type: "object", additionalProperties: {} },
+      content: { type: "array", items: { $ref: "#/components/schemas/DocNode" } },
+    },
+    required: ["type"],
+  });
 
 export const idParamSchema = z.object({
   id: z.string().regex(ID_PATTERN).meta({ description: "A post or note id" }),

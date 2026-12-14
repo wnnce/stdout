@@ -19,6 +19,48 @@
       }
     },
     "schemas": {
+      "DocNode": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "attrs": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocNode"
+            }
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "attrs": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
       "CreatedApiKey": {
         "type": "object",
         "properties": {
@@ -181,48 +223,6 @@
             "items": {
               "$ref": "#/components/schemas/DocNode"
             }
-          }
-        },
-        "required": [
-          "type"
-        ]
-      },
-      "DocNode": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string"
-          },
-          "attrs": {
-            "type": "object",
-            "additionalProperties": {}
-          },
-          "content": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DocNode"
-            }
-          },
-          "marks": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string"
-                },
-                "attrs": {
-                  "type": "object",
-                  "additionalProperties": {}
-                }
-              },
-              "required": [
-                "type"
-              ]
-            }
-          },
-          "text": {
-            "type": "string"
           }
         },
         "required": [
