@@ -420,6 +420,12 @@ export function TableControls({ controller }: { controller: EditorController }) 
     }
   }
 
+  /** The pointer was taken away (a system gesture): no move, no menu. */
+  function cancelGrip() {
+    drag.current = null;
+    if (indicator.current) indicator.current.style.display = "none";
+  }
+
   function releaseGrip() {
     const d = drag.current;
     const at = current.current;
@@ -463,6 +469,7 @@ export function TableControls({ controller }: { controller: EditorController }) 
                 onPointerDown={(event) => pressGrip("row", event)}
                 onPointerMove={moveGrip}
                 onPointerUp={releaseGrip}
+                onPointerCancel={cancelGrip}
                 className={cn(gripClass, "w-4")}
               >
                 <GripVertical />
@@ -534,6 +541,7 @@ export function TableControls({ controller }: { controller: EditorController }) 
                 onPointerDown={(event) => pressGrip("col", event)}
                 onPointerMove={moveGrip}
                 onPointerUp={releaseGrip}
+                onPointerCancel={cancelGrip}
                 className={cn(gripClass, "h-4")}
               >
                 <GripHorizontal />

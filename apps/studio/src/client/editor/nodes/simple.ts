@@ -67,10 +67,14 @@ export class CodeBlockView implements NodeView {
     });
     copy.addEventListener("mousedown", (event) => event.preventDefault());
     copy.addEventListener("click", () => {
-      void navigator.clipboard.writeText(this.node.textContent).then(() => {
-        copy.dataset.copied = "";
-        setTimeout(() => delete copy.dataset.copied, COPIED_MS);
-      });
+      // The clipboard is missing outside secure contexts, and may refuse: then nothing shows.
+      navigator.clipboard?.writeText(this.node.textContent).then(
+        () => {
+          copy.dataset.copied = "";
+          setTimeout(() => delete copy.dataset.copied, COPIED_MS);
+        },
+        () => undefined,
+      );
     });
     this.contentDOM = element("code");
     this.dom = element(

@@ -194,6 +194,11 @@ export function columnResizePlugin(): Plugin {
     drag = d;
     document.body.style.cursor = "col-resize";
     const move = (moved: MouseEvent) => {
+      // Released outside the window, where no mouseup reached us.
+      if (moved.buttons === 0) {
+        finish();
+        return;
+      }
       const wanted = (d.widths[border.col] ?? CELL_MIN_WIDTH) + moved.clientX - d.startX;
       d.current = resizedWidths(d.widths, border.col, wanted, d.available);
       preview(border.table, d.current);
