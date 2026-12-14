@@ -82,8 +82,8 @@ function AboutEditor({ about }: { about: About }) {
       <div className="max-w-reading pl-10 sm:pl-12">
         <DocEditor
           initialContent={about.doc}
-          onChange={(doc) => {
-            draft.update(doc);
+          onChange={(read) => {
+            draft.touch(read);
             setPending(true);
           }}
           upload={(file) => uploadImage(file)}

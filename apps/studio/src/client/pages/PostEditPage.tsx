@@ -106,7 +106,9 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   const [panel, setPanel] = useState<Panel | null>(() =>
     window.matchMedia(WIDE_QUERY).matches ? "settings" : null,
   );
-  const [previewing, setPreviewing] = useState(false);
+  // The document shown while previewing, read from the editor when the preview opens.
+  const [preview, setPreview] = useState<Doc | null>(null);
+  const previewing = preview !== null;
   const [message, setMessage] = useState("");
   const [uploading, setUploading] = useState(false);
   const [editor, setEditor] = useState<TiptapEditor | null>(null);
@@ -152,6 +154,12 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
 
   function edit(patch: Partial<PostDraft>) {
     draft.update((current) => ({ ...current, ...patch }));
+    if (status === "published") setStatus("changed");
+  }
+
+  /** The editor changed the document: it is read from the editor only to save or preview. */
+  function editDoc(read: () => Doc) {
+    draft.touch((current) => ({ ...current, doc: read() }));
     if (status === "published") setStatus("changed");
   }
 
@@ -204,7 +212,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
             icon={previewing ? <PenLine /> : <Eye />}
             label={previewing ? "编辑" : "预览"}
             pressed={previewing}
-            onClick={() => setPreviewing((p) => !p)}
+            onClick={() => setPreview(previewing ? null : draft.read().doc)}
           />
           <HeaderButton
             icon={<History />}
@@ -324,7 +332,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
 
             <DocEditor
               initialContent={detail.post.doc}
-              onChange={(doc: Doc) => edit({ doc })}
+              onChange={editDoc}
               upload={(file) => uploadImage(file, secret.current)}
               onError={(msg) => notify.error(msg)}
               onUploadingChange={setUploading}
@@ -333,7 +341,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
           </div>
 
           <AnimatePresence>
-            {previewing && (
+            {preview !== null && (
               <motion.div
                 key="preview"
                 initial={{ opacity: 0 }}
@@ -341,7 +349,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
                 exit={{ opacity: 0, transition: { duration: 0.1 } }}
                 transition={{ duration: 0.16 }}
               >
-                <Preview title={post.title} doc={post.doc} />
+                <Preview title={post.title} doc={preview} />
               </motion.div>
             )}
           </AnimatePresence>

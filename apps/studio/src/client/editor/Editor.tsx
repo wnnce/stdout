@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { confirm } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/cn";
 import type { Uploader } from "@/lib/upload";
-import { type Doc, toPlainDoc } from "@blog/document/types";
+import type { Doc } from "@blog/document/types";
 import { BlockHandle } from "./BlockHandle";
 import { BubbleToolbar } from "./BubbleToolbar";
 import { createExtensions } from "./extensions";
@@ -13,7 +13,11 @@ import { TableToolbar } from "./TableToolbar";
 
 export interface DocEditorProps {
   initialContent: Doc;
-  onChange: (doc: Doc) => void;
+  /**
+   * Called on every change with a reader for the document. Reading serializes the whole document,
+   * so a page that does not need it on every key reads it later (when saving).
+   */
+  onChange: (read: () => Doc) => void;
   upload: Uploader;
   onError: (message: string) => void;
   /**
@@ -68,7 +72,7 @@ export function DocEditor({
         spellcheck: "false",
       },
     },
-    onUpdate: ({ editor: current }) => onChange(toPlainDoc(current.getJSON() as Doc)),
+    onUpdate: ({ editor: current }) => onChange(() => current.getJSON() as Doc),
   });
 
   useEffect(() => onUploadingChange?.(uploading), [uploading, onUploadingChange]);

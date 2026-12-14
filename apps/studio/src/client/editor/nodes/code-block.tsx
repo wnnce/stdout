@@ -1,4 +1,4 @@
-import { CODE_LANGUAGES, isCodeLanguage } from "@blog/document/constants";
+import { CODE_LANGUAGES, type CodeLanguage, isCodeLanguage } from "@blog/document/constants";
 import CodeBlockBase from "@tiptap/extension-code-block";
 import {
   NodeViewContent,
@@ -6,10 +6,75 @@ import {
   NodeViewWrapper,
   ReactNodeViewRenderer,
 } from "@tiptap/react";
+import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 
 /** How long the copy button shows its check mark. */
 const COPIED_MS = 1500;
+
+const PICKER_BUTTON =
+  "flex cursor-pointer items-center gap-0.5 rounded-sm outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-default disabled:hover:text-inherit [&_svg]:pointer-events-none";
+
+/**
+ * The code block's language: a button that opens a menu of languages.
+ *
+ * Not a native <select>: Chrome checks every form control on the page after the DOM changes, and
+ * each one in a block skipped by `content-visibility` (content.css) then has to be laid out; with
+ * a hundred code blocks, adding a block stalled for a second. And the menu is mounted only while
+ * open: every mounted Radix menu listens to all key presses on the page.
+ */
+function LanguagePicker({
+  language,
+  disabled,
+  onPick,
+}: {
+  language: CodeLanguage;
+  disabled: boolean;
+  onPick: (language: CodeLanguage) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const label = (
+    <>
+      {language}
+      <ChevronDown className="size-3" />
+    </>
+  );
+  if (!open) {
+    return (
+      <button
+        type="button"
+        aria-label="代码语言"
+        aria-haspopup="menu"
+        disabled={disabled}
+        className={PICKER_BUTTON}
+        onClick={() => setOpen(true)}
+      >
+        {label}
+      </button>
+    );
+  }
+  return (
+    <Menu open onOpenChange={setOpen}>
+      <MenuTrigger asChild>
+        <button type="button" aria-label="代码语言" className={PICKER_BUTTON}>
+          {label}
+        </button>
+      </MenuTrigger>
+      <MenuContent
+        className="max-h-72 min-w-36 overflow-y-auto"
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
+        {CODE_LANGUAGES.map((lang) => (
+          <MenuItem key={lang} className="font-mono" onSelect={() => onPick(lang)}>
+            <Check className={lang === language ? "" : "invisible"} />
+            {lang}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+}
 
 /**
  * The same markup as the site's code blocks (`figure.code-block` with a `.code-header`), so the
@@ -32,19 +97,11 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
   return (
     <NodeViewWrapper as="figure" className="code-block" data-language={language}>
       <div contentEditable={false} className="code-header">
-        <select
-          value={language}
+        <LanguagePicker
+          language={language}
           disabled={!editor.isEditable}
-          onChange={(event) => updateAttributes({ language: event.target.value })}
-          aria-label="代码语言"
-          className="cursor-pointer bg-transparent outline-none"
-        >
-          {CODE_LANGUAGES.map((lang) => (
-            <option key={lang} value={lang}>
-              {lang}
-            </option>
-          ))}
-        </select>
+          onPick={(lang) => updateAttributes({ language: lang })}
+        />
         <button
           type="button"
           className="code-copy"

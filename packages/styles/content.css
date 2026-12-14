@@ -12,7 +12,13 @@
     color: var(--tk-fg);
     overflow-wrap: break-word;
 
-    & > * + * {
+    /*
+     * Not `> * + *`: with that selector, adding or removing a block makes Chrome restyle every
+     * element of the document (a long post in the studio stalls on each Enter).
+     * `:first-child` only concerns the first child. `:where()` keeps the specificity of `* + *`,
+     * so headings' own margins still win.
+     */
+    & > :where(:not(:first-child)) {
       margin-top: 1em;
     }
 
@@ -143,7 +149,7 @@
   .content .callout-body {
     min-width: 0;
     flex: 1;
-    & > * + * {
+    & > :where(:not(:first-child)) {
       margin-top: 0.6em;
     }
   }
@@ -271,7 +277,7 @@
     padding: 0.45em 0.75em;
     text-align: left;
     vertical-align: top;
-    & > * + * {
+    & > :where(:not(:first-child)) {
       margin-top: 0.4em;
     }
   }
@@ -581,6 +587,24 @@
     to {
       visibility: hidden;
     }
+  }
+
+  /*
+   * Long documents: the browser skips styling, layout and painting of top-level blocks far from
+   * the viewport; they stay in the DOM, so the caret, selection, input methods and find in page
+   * work as before. A skipped block takes the height it had when last shown (`auto`), or the
+   * estimate until it has been shown once.
+   * Containment also clips whatever a block draws outside its box, so blocks that do are left
+   * out: images (resize handles), Mermaid diagrams, the selected node (its outline) and the gap
+   * cursor.
+   */
+  .doc-editor
+    > :not(.node-image, .node-mermaid, .ProseMirror-selectednode, .ProseMirror-gapcursor) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 3em;
+  }
+  .doc-editor > :is(.node-codeBlock, .tableWrapper):not(.ProseMirror-selectednode) {
+    contain-intrinsic-size: auto 12em;
   }
 
   .doc-editor {

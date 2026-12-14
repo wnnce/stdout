@@ -22,12 +22,3 @@ export interface TocEntry {
   level: number;
   text: string;
 }
-
-/**
- * A copy made only of plain objects. ProseMirror builds `attrs` with `Object.create(null)`;
- * React does not serialize such objects as values when they are passed to a Server Action
- * (they arrive as opaque references), so documents are converted before they leave the editor.
- */
-export function toPlainDoc(doc: Doc): Doc {
-  return JSON.parse(JSON.stringify(doc)) as Doc;
-}

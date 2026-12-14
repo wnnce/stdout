@@ -207,7 +207,12 @@ Report which checks were done live and which were only covered by tests.
   `--env-file=.env` so the filtered app scripts see the root `.env`.
 - Shared content styles reference `--tk-*` tokens, not Tailwind's `--color-*`: the latter resolve
   once at `:root`, so a theme scoped to an element (the studio preview) would not apply.
-- Documents sent to the studio API must be plain JSON: the editor emits `toPlainDoc(...)`.
+- A React render while the editor has focus makes React walk the whole editor's DOM (it saves and
+  restores the selection), several milliseconds in a long post. Typing must not render the page:
+  `DocEditor`'s `onChange` passes a reader, and pages record edits with `useDraft`'s `touch`.
+- Long posts in the editor: adding or removing a block must not restyle the whole document. No
+  `> * + *` in content styles (use `> :where(:not(:first-child))`), no native form controls in
+  node views, and KaTeX without MathML. Details in `docs/references/frontend.md`.
 - zod 4 attaches methods to each schema when it is created: `.openapi()` exists only on schemas
   created after `@hono/zod-openapi` was imported. Contracts use `.meta({ id })` instead.
 - Generated files (`openapi.json`, `schema.gen.ts`) are excluded from Prettier and Biome;

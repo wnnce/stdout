@@ -206,7 +206,8 @@ export function codeHighlightPlugin(): Plugin<DecorationSet> {
       schedule();
       return {
         update: (current, previous) => {
-          if (!current.state.doc.eq(previous.doc)) schedule();
+          // Identity, not `eq`: comparing the content walks every block of a long post per key.
+          if (current.state.doc !== previous.doc) schedule();
         },
         destroy: () => {
           destroyed = true;

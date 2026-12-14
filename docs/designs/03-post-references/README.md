@@ -171,4 +171,5 @@ sequenceDiagram
   - **编辑器里的标题缓存**（`lib/references.ts`）：同一时刻发出的查询合并成一次请求；从搜索结果里选中的文章直接写进缓存；发布之后清空缓存，因为标题可能已经变了。
   - **粘贴阅读端的 HTML 会保留引用**：`parseHTML` 会识别 `[data-post-ref]`。
   - **示例内容加了引用**：hello-world 引用 why-static；加密的 private-notes 引用 hello-world。这样就能用构建产物检查确认：引用链接都能打开，加密文章不会出现在任何反向链接里。
+  - **后来删掉了 `toPlainDoc`**（3.4 的最后一条已不再成立）：它是给 React Server Action 准备的，用 JSON 往返一遍把 ProseMirror 的无原型 `attrs` 换成普通对象。studio 改成 SPA 加 Hono 之后已经没有 Server Action，请求体本来就会被序列化。它每次按键都要把整篇文档转一遍，所以编辑器现在直接输出 `getJSON()`。
 - **同步更新的文档**：[architecture/site.md](../../architecture/site.md)、[architecture/studio-server.md](../../architecture/studio-server.md)、`AGENTS.md`。

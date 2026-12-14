@@ -236,7 +236,7 @@ function NoteComposer({
       <div className="px-3.5 py-3">
         <DocEditor
           initialContent={initial?.doc ?? EMPTY_DOC}
-          onChange={setDoc}
+          onChange={(read) => setDoc(read())}
           upload={(file) => uploadImage(file)}
           onError={(msg) => notify.error(msg)}
           onUploadingChange={setUploading}

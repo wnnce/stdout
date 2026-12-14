@@ -64,7 +64,10 @@ export function createExtensions({
     Highlight,
     TextColor,
     Mathematics.configure({
-      katexOptions: { throwOnError: false },
+      // HTML only, as the site renders it. MathML would load the browser's MathML style sheet,
+      // whose `mprescripts ~ :nth-child(2n+1)` makes every inserted or removed block restyle
+      // all the blocks after it.
+      katexOptions: { throwOnError: false, output: "html" },
       blockOptions: {
         onClick: (node, pos) => {
           const latex = editLatex(String(node.attrs.latex ?? ""));
