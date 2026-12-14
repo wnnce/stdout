@@ -21,6 +21,7 @@ import { backwardAcrossChunks, forwardAcrossChunks } from "./chunks";
 import { editSelectedMath } from "./nodes/math";
 import { toggleBold, toggleCode, toggleItalic, toggleStrike, toggleUnderline } from "./commands";
 import { nodeTypes } from "./schema";
+import { enterInCell } from "./table/commands";
 
 const CODE_INDENT = "  ";
 
@@ -138,6 +139,7 @@ export function keymapPlugins(): Plugin[] {
       "Mod-e": toggleCode,
       Enter: chainCommands(
         editSelectedMath,
+        enterInCell,
         splitListItem(nodeTypes.listItem),
         splitListItem(nodeTypes.taskItem, { checked: false }),
         exitCodeOnTripleEnter,

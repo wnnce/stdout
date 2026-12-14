@@ -255,7 +255,7 @@ function renderNode(node: DocNode, ctx: Context): string {
     case POST_REF:
       return renderPostRef(attrs.id, ctx);
     case "table":
-      return `<div class="table-wrap"><table>${renderColumns(node)}<tbody>${renderChildren(node, ctx)}</tbody></table></div>`;
+      return `<div class="table-wrap">${renderTableOpen(node)}${renderColumns(node)}<tbody>${renderChildren(node, ctx)}</tbody></table></div>`;
     case "tableRow":
       return `<tr>${renderChildren(node, ctx)}</tr>`;
     case "tableHeader":
@@ -277,16 +277,33 @@ function renderNode(node: DocNode, ctx: Context): string {
 const CELL_ALIGNS = new Set(["left", "center", "right"]);
 
 /**
- * The column widths the editor stored (`colwidth` on the first row's cells, one entry per spanned
- * column), as a `<colgroup>`; nothing when no column was resized.
+ * A table whose every column has a width is as wide as its columns, as in the editor; otherwise
+ * it fills the text column.
  */
-function renderColumns(table: DocNode): string {
+function renderTableOpen(table: DocNode): string {
+  const widths = columnWidths(table);
+  if (widths.length === 0 || widths.some((width) => width === null)) return "<table>";
+  const total = widths.reduce<number>((sum, width) => sum + (width ?? 0), 0);
+  return `<table${attr("style", `width: ${total}px`)}>`;
+}
+
+/** The width of each column the editor stored, or null for a column never resized. */
+function columnWidths(table: DocNode): (number | null)[] {
   const widths: (number | null)[] = [];
   for (const cell of table.content?.[0]?.content ?? []) {
     const span = positiveInt(cell.attrs?.colspan) ?? 1;
     const stored = Array.isArray(cell.attrs?.colwidth) ? cell.attrs.colwidth : [];
     for (let i = 0; i < span; i++) widths.push(positiveInt(stored[i]));
   }
+  return widths;
+}
+
+/**
+ * The column widths the editor stored (`colwidth` on the first row's cells, one entry per spanned
+ * column), as a `<colgroup>`; nothing when no column was resized.
+ */
+function renderColumns(table: DocNode): string {
+  const widths = columnWidths(table);
   if (!widths.some((width) => width !== null)) return "";
   const cols = widths.map((width) =>
     width ? `<col${attr("style", `width: ${width}px`)}>` : "<col>",

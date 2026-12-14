@@ -594,6 +594,15 @@
    * outside it (image handles, outlines), so chunks reach 1rem past the text on each side and
    * 0.5rem above and below; the negative margins cancel that out between chunks.
    */
+  /* A table column's border while it is hovered or dragged (table/resize.ts); lives in body. */
+  .table-resize-line {
+    position: fixed;
+    z-index: 30;
+    width: 2px;
+    background-color: var(--tk-fg-faint);
+    pointer-events: none;
+  }
+
   .doc-editor > .pm-chunk {
     content-visibility: auto;
     contain-intrinsic-size: auto 1200px;
@@ -871,16 +880,6 @@
     }
     & :where(th, td) {
       position: relative;
-    }
-    & .column-resize-handle {
-      position: absolute;
-      top: 0;
-      right: -1px;
-      bottom: 0;
-      z-index: 2;
-      width: 3px;
-      background-color: var(--tk-focus);
-      pointer-events: none;
     }
     &.resize-cursor {
       cursor: col-resize;

@@ -236,6 +236,20 @@ describe("renderDocument", () => {
     );
   });
 
+  test("a table whose every column was resized is as wide as its columns", async () => {
+    const cell = (colwidth: number[], colspan = 1) => ({
+      type: "tableCell",
+      attrs: { colspan, colwidth },
+      content: [p(text("x"))],
+    });
+    expect(
+      await html({
+        type: "table",
+        content: [{ type: "tableRow", content: [cell([120, 200], 2), cell([80])] }],
+      }),
+    ).toStartWith('<div class="table-wrap"><table style="width: 400px"><colgroup>');
+  });
+
   test("math renders with KaTeX", async () => {
     expect(await html({ type: "blockMath", attrs: { latex: "x^2" } })).toStartWith(
       '<div class="math-block"><span class="katex-display">',

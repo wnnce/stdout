@@ -4,7 +4,7 @@ import { gapCursor } from "prosemirror-gapcursor";
 import { history } from "prosemirror-history";
 import type { Node as PmNode } from "prosemirror-model";
 import { EditorState } from "prosemirror-state";
-import { columnResizing, tableEditing } from "prosemirror-tables";
+import { TableView, tableEditing } from "prosemirror-tables";
 import { EditorView } from "prosemirror-view";
 import { chunksPlugin, unwrapChunks } from "./chunks";
 import { setLink } from "./commands";
@@ -20,10 +20,9 @@ import { codeHighlightPlugin } from "./plugins/code-highlight";
 import { suggestionPlugin } from "./plugins/suggestion";
 import { uploadPlugin } from "./plugins/upload";
 import { schema } from "./schema";
+import { CELL_MIN_WIDTH, columnResizePlugin } from "./table/resize";
 
 const DEFAULT_PLACEHOLDER = "输入“/”插入内容，“[[”引用文章";
-/** Narrowest a table column can be dragged to, in pixels. */
-const CELL_MIN_WIDTH = 64;
 const URL_PATTERN = /^https?:\/\/\S+$/;
 
 export interface EditorOptions {
@@ -48,7 +47,8 @@ export function createEditorView(mount: HTMLElement, options: EditorOptions): Ed
       history(),
       dropCursor({ color: "var(--tk-fg-faint)", width: 2 }),
       gapCursor(),
-      columnResizing({ cellMinWidth: CELL_MIN_WIDTH }),
+      // Before tableEditing: a press on a column border resizes instead of selecting cells.
+      columnResizePlugin(),
       tableEditing(),
       codeHighlightPlugin(),
       placeholderPlugin(options.placeholder ?? DEFAULT_PLACEHOLDER),
@@ -67,6 +67,7 @@ export function createEditorView(mount: HTMLElement, options: EditorOptions): Ed
       blockMath: (node, v, getPos) => new BlockMathView(node, v, getPos),
       inlineMath: (node, v, getPos) => new InlineMathView(node, v, getPos, controller),
       postRef: (node) => new PostRefView(node),
+      table: (node) => new TableView(node, CELL_MIN_WIDTH),
     },
     // Chunks stay in the editor: copied and pasted slices carry only blocks.
     transformCopied: unwrapChunks,

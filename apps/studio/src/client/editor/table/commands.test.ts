@@ -1,8 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { DocNode } from "@blog/document/types";
-import { type Command, EditorState } from "prosemirror-state";
+import { type Command, EditorState, TextSelection } from "prosemirror-state";
 import { fromDoc, toDoc } from "../chunks";
-import { alignColumn, insertRowBelow, moveColumn, moveRow, removeColumn } from "./commands";
+import {
+  alignColumn,
+  enterInCell,
+  insertRowBelow,
+  moveColumn,
+  moveRow,
+  removeColumn,
+} from "./commands";
+import { CELL_MIN_WIDTH, resizedWidths } from "./resize";
 
 const cell = (text: string, attrs: Record<string, unknown> = {}): DocNode => ({
   type: "tableCell",
@@ -93,5 +101,65 @@ describe("table commands", () => {
     expect(added && texts(added).map((row) => row[0])).toEqual(["a1", "", "a2", "a3"]);
     const removed = apply(stateWith(grid), removeColumn(TABLE_POS, 1));
     expect(removed && texts(removed)[0]).toEqual(["a1", "c1"]);
+  });
+});
+
+/** The cursor at the end of the text of cell `text`. */
+function inCell(state: EditorState, text: string): EditorState {
+  let pos = -1;
+  state.doc.descendants((node, at) => {
+    if (node.isText && node.text === text) pos = at + node.nodeSize;
+  });
+  return state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos)));
+}
+
+const cursorText = (state: EditorState) => state.selection.$from.parent.textContent;
+
+describe("Enter in a table", () => {
+  test("goes to the cell below, at the end of its text", () => {
+    const next = apply(inCell(stateWith(grid), "b1"), enterInCell);
+    expect(next && cursorText(next)).toBe("b2");
+    expect(next?.selection.$from.parentOffset).toBe(2);
+    expect(next && texts(next)).toEqual(texts(stateWith(grid)));
+  });
+
+  test("in the last row adds a row and goes into it", () => {
+    const next = apply(inCell(stateWith(grid), "c3"), enterInCell);
+    expect(next && texts(next)).toEqual([...texts(stateWith(grid)), ["", "", ""]]);
+    expect(next?.selection.$from.depth).toBe(5);
+    expect(next?.selection.$from.index(2)).toBe(3);
+    expect(next?.selection.$from.index(3)).toBe(2);
+  });
+
+  test("outside a table does nothing", () => {
+    const state = EditorState.create({
+      doc: fromDoc({ type: "doc", content: [{ type: "paragraph" }] }),
+    });
+    expect(apply(state, enterInCell)).toBeNull();
+  });
+});
+
+describe("column resizing", () => {
+  test("a column grows until the table fills the text column, and no further", () => {
+    expect(resizedWidths([100, 100, 100], 1, 150, 600)).toEqual([100, 150, 100]);
+    expect(resizedWidths([100, 100, 100], 1, 900, 600)).toEqual([100, 400, 100]);
+  });
+
+  test("widths are whole pixels, and the table stays within the text column", () => {
+    const widths = resizedWidths([200.7, 227.4], 0, 900, 639.5);
+    expect(widths).toEqual([412, 227]);
+    expect(widths.every(Number.isInteger)).toBe(true);
+  });
+
+  test("near the edge it snaps to it", () => {
+    expect(resizedWidths([100, 100, 100], 2, 392, 600)).toEqual([100, 100, 400]);
+  });
+
+  test("a column keeps a minimum width", () => {
+    expect(resizedWidths([100, 100], 0, 10, 600)).toEqual([CELL_MIN_WIDTH, 100]);
+  });
+
+  test("dragging any column of a table already too wide pulls it back within the text column", () => {
+    expect(resizedWidths([500, 500], 0, 300, 600)).toEqual([100, 500]);
   });
 });

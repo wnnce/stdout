@@ -3,7 +3,7 @@
  * acting on a row or column by index (the table handles). The table is addressed by its position.
  */
 import type { Node as PmNode } from "prosemirror-model";
-import type { Command, EditorState } from "prosemirror-state";
+import { type Command, type EditorState, TextSelection } from "prosemirror-state";
 import {
   addColumnAfter,
   addColumnBefore,
@@ -149,3 +149,37 @@ export function columnAlign(table: TableAt, col: number): CellAlign | null {
   const cell = offset === undefined ? null : table.node.nodeAt(offset);
   return (cell?.attrs.align as CellAlign | null | undefined) ?? null;
 }
+
+/**
+ * Enter in a table cell goes to the cell below, at the end of its text; in the last row it adds a
+ * row first. Shift-Enter breaks the line instead. Only for a paragraph directly in the cell (a
+ * list in a cell keeps its own Enter).
+ */
+export const enterInCell: Command = (state, dispatch) => {
+  const { $from, empty } = state.selection;
+  if (!empty || $from.depth < 4 || $from.parent.type !== nodeTypes.paragraph) return false;
+  const cell = $from.node(-1);
+  if (cell.type.spec.tableRole !== "cell" && cell.type.spec.tableRole !== "header_cell")
+    return false;
+  if (!dispatch) return true;
+  const tablePos = $from.before(-3);
+  const table = state.doc.nodeAt(tablePos);
+  if (!table) return false;
+  const rect = TableMap.get(table).findCell($from.before(-1) - tablePos - 1);
+  let tr = state.tr;
+  if (rect.bottom === TableMap.get(table).height) {
+    addRowAfter(state, (added) => {
+      tr = added;
+    });
+  }
+  const grown = tr.doc.nodeAt(tablePos);
+  if (!grown) return false;
+  const map = TableMap.get(grown);
+  const below = map.map[rect.bottom * map.width + rect.left];
+  if (below === undefined) return false;
+  const cellNode = grown.nodeAt(below);
+  if (!cellNode) return false;
+  const end = tablePos + 1 + below + cellNode.nodeSize - 1;
+  dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(end), -1)).scrollIntoView());
+  return true;
+};
