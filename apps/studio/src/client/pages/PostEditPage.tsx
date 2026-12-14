@@ -1,7 +1,6 @@
 import { categoryPath, isPrivateCategory } from "@blog/content/categories";
 import type { Doc } from "@blog/document";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Editor as TiptapEditor } from "@tiptap/core";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -27,7 +26,7 @@ import { Input } from "@/components/ui/Input";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { notify } from "@/components/ui/Toast";
-import { DocEditor } from "@/editor/Editor";
+import { DocEditor, type EditorHandle } from "@/editor/Editor";
 import { cn } from "@/lib/cn";
 import { organizer } from "@/lib/organizer";
 import { forgetReferences } from "@/lib/references";
@@ -111,7 +110,7 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
   const previewing = preview !== null;
   const [message, setMessage] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [editor, setEditor] = useState<TiptapEditor | null>(null);
+  const [editor, setEditor] = useState<EditorHandle | null>(null);
   const wide = useMediaQuery(WIDE_QUERY);
   // Wide screens remember whether the column is shown; narrow ones open the drawer when asked.
   const [outlineDocked, setOutlineDocked] = useState(readOutlineDocked);

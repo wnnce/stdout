@@ -1,4 +1,4 @@
-import type { Editor } from "@tiptap/core";
+import type { EditorHandle as Editor } from "@/editor/Editor";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -42,10 +42,10 @@ function afterEditsSettle(editor: Editor, callback: () => void): () => void {
     clearTimeout(timer);
     timer = setTimeout(callback, OUTLINE_SETTLE_MS);
   };
-  editor.on("update", schedule);
+  const unsubscribe = editor.subscribe(schedule);
   return () => {
     clearTimeout(timer);
-    editor.off("update", schedule);
+    unsubscribe();
   };
 }
 
@@ -55,7 +55,10 @@ function useHeadings(editor: Editor | null): readonly OutlineHeading[] {
   useEffect(() => {
     if (!editor) return;
     const update = () => {
-      const next = collectHeadings(editor.state.doc).map(({ level, text }) => ({ level, text }));
+      const next = collectHeadings(editor.view.state.doc).map(({ level, text }) => ({
+        level,
+        text,
+      }));
       setHeadings((current) => (sameOutline(current, next) ? current : next));
     };
     update();
@@ -120,7 +123,7 @@ function scrollToHeading(element: HTMLElement, behavior: ScrollBehavior): void {
  * done once per document change, not on every frame of a scroll.
  */
 function headingElements(editor: Editor): (HTMLElement | null)[] {
-  return collectHeadings(editor.state.doc).map(({ pos }) => {
+  return collectHeadings(editor.view.state.doc).map(({ pos }) => {
     const element = editor.view.nodeDOM(pos);
     return element instanceof HTMLElement ? element : null;
   });
@@ -339,7 +342,7 @@ export function PostOutline({
   const transition = { duration: reduceMotion ? 0 : 0.2, ease: "easeOut" } as const;
 
   function jump(index: number) {
-    const target = editor ? collectHeadings(editor.state.doc)[index] : undefined;
+    const target = editor ? collectHeadings(editor.view.state.doc)[index] : undefined;
     const element = target && editor?.view.nodeDOM(target.pos);
     if (!(element instanceof HTMLElement)) return;
     scrollToHeading(element, reduceMotion ? "auto" : "smooth");

@@ -1,15 +1,15 @@
-import type { ChainedCommands, Editor, Range } from "@tiptap/core";
+/** The blocks the slash menu inserts and the "turn into" menus convert to. */
 import {
   Code2,
   Heading1,
   Heading2,
   Heading3,
   ImageIcon,
-  type LucideIcon,
   Lightbulb,
   List,
   ListChecks,
   ListOrdered,
+  type LucideIcon,
   Minus,
   Network,
   Pilcrow,
@@ -18,144 +18,168 @@ import {
   SquareFunction,
   Table,
 } from "lucide-react";
+import type { Command, EditorState } from "prosemirror-state";
+import {
+  ancestor,
+  insertBlockMath,
+  insertInlineMath,
+  insertMermaid,
+  insertRule,
+  insertTable,
+  toggleBlockquote,
+  toggleBulletList,
+  toggleCallout,
+  toggleCodeBlock,
+  toggleOrderedList,
+  toggleTaskList,
+  toHeading,
+  toParagraph,
+} from "./commands";
+import type { EditorController } from "./controller";
+import { pickImages } from "./plugins/upload";
+import { nodeTypes } from "./schema";
 
-/** A block type the slash menu can insert. */
 export interface BlockCommand {
-  key: string;
-  title: string;
+  readonly key: string;
+  readonly title: string;
   /** Extra search terms (English, pinyin initials) besides the title. */
-  keywords: string[];
-  icon: LucideIcon;
-  run: (chain: ChainedCommands) => ChainedCommands;
+  readonly keywords: readonly string[];
+  readonly icon: LucideIcon;
+  readonly command: (controller: EditorController) => Command;
 }
 
-function askLatex(initial = ""): string | null {
-  const value = window.prompt("输入 LaTeX 公式", initial);
-  return value === null ? null : value.trim();
+function askLatex(): string | null {
+  const value = window.prompt("输入 LaTeX 公式", "");
+  return value === null ? null : value.trim() || null;
 }
 
-export const BLOCK_COMMANDS: BlockCommand[] = [
+const withLatex =
+  (insert: (latex: string) => Command): BlockCommand["command"] =>
+  () =>
+  (state, dispatch, view) => {
+    const latex = askLatex();
+    return latex ? insert(latex)(state, dispatch, view) : false;
+  };
+
+export const BLOCK_COMMANDS: readonly BlockCommand[] = [
   {
     key: "paragraph",
     title: "正文",
     keywords: ["text", "paragraph", "zw"],
     icon: Pilcrow,
-    run: (c) => c.setParagraph(),
+    command: () => toParagraph,
   },
   {
     key: "h1",
     title: "一级标题",
     keywords: ["h1", "heading", "bt"],
     icon: Heading1,
-    run: (c) => c.setHeading({ level: 1 }),
+    command: () => toHeading(1),
   },
   {
     key: "h2",
     title: "二级标题",
     keywords: ["h2", "heading", "bt"],
     icon: Heading2,
-    run: (c) => c.setHeading({ level: 2 }),
+    command: () => toHeading(2),
   },
   {
     key: "h3",
     title: "三级标题",
     keywords: ["h3", "heading", "bt"],
     icon: Heading3,
-    run: (c) => c.setHeading({ level: 3 }),
+    command: () => toHeading(3),
   },
   {
     key: "bullet",
     title: "无序列表",
     keywords: ["ul", "bullet", "list", "lb"],
     icon: List,
-    run: (c) => c.toggleBulletList(),
+    command: () => toggleBulletList,
   },
   {
     key: "ordered",
     title: "有序列表",
     keywords: ["ol", "ordered", "list", "lb"],
     icon: ListOrdered,
-    run: (c) => c.toggleOrderedList(),
+    command: () => toggleOrderedList,
   },
   {
     key: "task",
     title: "任务列表",
     keywords: ["todo", "task", "check", "rw"],
     icon: ListChecks,
-    run: (c) => c.toggleTaskList(),
+    command: () => toggleTaskList,
   },
   {
     key: "quote",
     title: "引用",
     keywords: ["quote", "blockquote", "yy"],
     icon: Quote,
-    run: (c) => c.toggleBlockquote(),
+    command: () => toggleBlockquote,
   },
   {
     key: "callout",
     title: "高亮块",
     keywords: ["callout", "note", "tip", "gl"],
     icon: Lightbulb,
-    run: (c) => c.toggleCallout(),
+    command: () => toggleCallout,
   },
   {
     key: "code",
     title: "代码块",
     keywords: ["code", "dm"],
     icon: Code2,
-    run: (c) => c.toggleCodeBlock(),
+    command: () => toggleCodeBlock,
   },
   {
     key: "table",
     title: "表格",
     keywords: ["table", "bg"],
     icon: Table,
-    run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+    command: () => insertTable,
   },
   {
     key: "image",
     title: "图片",
     keywords: ["image", "picture", "img", "tp"],
     icon: ImageIcon,
-    run: (c) => c.pickImage(),
+    command: (controller) => (_state, _dispatch, view) => {
+      if (view) pickImages(view, controller);
+      return Boolean(view);
+    },
   },
   {
     key: "divider",
     title: "分割线",
     keywords: ["hr", "divider", "line", "fgx"],
     icon: Minus,
-    run: (c) => c.setHorizontalRule(),
+    command: () => insertRule,
   },
   {
     key: "mermaid",
     title: "Mermaid 图表",
     keywords: ["mermaid", "diagram", "chart", "flow", "tb", "lct"],
     icon: Network,
-    run: (c) => c.insertMermaid(),
+    command: () => insertMermaid,
   },
   {
     key: "blockMath",
     title: "公式",
     keywords: ["math", "latex", "formula", "gs"],
     icon: SquareFunction,
-    run: (c) => {
-      const latex = askLatex();
-      return latex ? c.insertBlockMath({ latex }) : c;
-    },
+    command: withLatex(insertBlockMath),
   },
   {
     key: "inlineMath",
     title: "行内公式",
     keywords: ["inline", "math", "latex", "hngs"],
     icon: Sigma,
-    run: (c) => {
-      const latex = askLatex();
-      return latex ? c.insertInlineMath({ latex }) : c;
-    },
+    command: withLatex(insertInlineMath),
   },
 ];
 
-export function filterBlockCommands(query: string): BlockCommand[] {
+export function filterBlockCommands(query: string): readonly BlockCommand[] {
   const q = query.trim().toLowerCase();
   if (!q) return BLOCK_COMMANDS;
   return BLOCK_COMMANDS.filter(
@@ -163,13 +187,7 @@ export function filterBlockCommands(query: string): BlockCommand[] {
   );
 }
 
-/** Replaces the slash query (`range`) with the chosen block. */
-export function runBlockCommand(editor: Editor, range: Range, item: BlockCommand): void {
-  item.run(editor.chain().focus().deleteRange(range)).run();
-}
-
-/** Block types a block can be turned into (block handle menu, bubble toolbar). */
-export const TURN_INTO_KEYS = [
+const TURN_INTO_KEYS = [
   "paragraph",
   "h1",
   "h2",
@@ -182,19 +200,34 @@ export const TURN_INTO_KEYS = [
   "code",
 ];
 
+/** Block types a block can be turned into (block handle menu, bubble toolbar). */
 export const TURN_INTO = BLOCK_COMMANDS.filter((item) => TURN_INTO_KEYS.includes(item.key));
 
-/** The key of the block type the selection is in, for showing a check mark. */
-export function activeBlockKey(editor: Editor): string | null {
-  if (editor.isActive("heading", { level: 1 })) return "h1";
-  if (editor.isActive("heading", { level: 2 })) return "h2";
-  if (editor.isActive("heading", { level: 3 })) return "h3";
-  if (editor.isActive("taskList")) return "task";
-  if (editor.isActive("bulletList")) return "bullet";
-  if (editor.isActive("orderedList")) return "ordered";
-  if (editor.isActive("codeBlock")) return "code";
-  if (editor.isActive("callout")) return "callout";
-  if (editor.isActive("blockquote")) return "quote";
-  if (editor.isActive("paragraph")) return "paragraph";
-  return null;
+/** The key of the block type the selection is in, for the toolbar's label and check mark. */
+export function activeBlockKey(state: EditorState): string {
+  const { $from } = state.selection;
+  const parent = $from.parent;
+  if (parent.type === nodeTypes.heading) return `h${parent.attrs.level}`;
+  if (parent.type === nodeTypes.codeBlock) return "code";
+  const wrapper = ancestor($from, [
+    nodeTypes.taskList,
+    nodeTypes.bulletList,
+    nodeTypes.orderedList,
+    nodeTypes.callout,
+    nodeTypes.blockquote,
+  ]);
+  switch (wrapper?.node.type) {
+    case nodeTypes.taskList:
+      return "task";
+    case nodeTypes.bulletList:
+      return "bullet";
+    case nodeTypes.orderedList:
+      return "ordered";
+    case nodeTypes.callout:
+      return "callout";
+    case nodeTypes.blockquote:
+      return "quote";
+    default:
+      return "paragraph";
+  }
 }

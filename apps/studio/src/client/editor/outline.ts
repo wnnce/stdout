@@ -2,7 +2,7 @@
  * The headings of a document, for the outline beside the editor. The same headings as the site's
  * table of contents: every non-empty one, at any depth (callouts and quotes included).
  */
-import type { Node as PmNode } from "@tiptap/pm/model";
+import type { Node as PmNode } from "prosemirror-model";
 
 export interface OutlineHeading {
   readonly level: number;

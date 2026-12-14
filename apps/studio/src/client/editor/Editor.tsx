@@ -1,15 +1,27 @@
+import type { Doc } from "@blog/document/types";
 import { useBlocker } from "@tanstack/react-router";
-import type { Editor } from "@tiptap/core";
-import { EditorContent, useEditor } from "@tiptap/react";
-import { useEffect, useState } from "react";
+import type { EditorView } from "prosemirror-view";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { confirm } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/cn";
 import type { Uploader } from "@/lib/upload";
-import type { Doc } from "@blog/document/types";
-import { BlockHandle } from "./BlockHandle";
-import { BubbleToolbar } from "./BubbleToolbar";
-import { createExtensions } from "./extensions";
-import { TableToolbar } from "./TableToolbar";
+import { fromDoc, toDoc } from "./chunks";
+import { EditorController } from "./controller";
+import { createEditorView } from "./setup";
+import { BlockHandle } from "./ui/BlockHandle";
+import { BubbleToolbar } from "./ui/BubbleToolbar";
+import { NodeMenus } from "./ui/NodeMenus";
+import { SuggestionMenu } from "./ui/SuggestionMenu";
+import { TableControls } from "./ui/TableControls";
+
+/** What pages beside the editor use: its view (the outline reads headings) and changes. */
+export interface EditorHandle {
+  readonly view: EditorView;
+  /** The stored document (serializes the whole document: read it when needed, not per key). */
+  read(): Doc;
+  /** Called after each change to the document. */
+  subscribe(listener: () => void): () => void;
+}
 
 export interface DocEditorProps {
   initialContent: Doc;
@@ -26,17 +38,17 @@ export interface DocEditorProps {
    */
   onUploadingChange?: (uploading: boolean) => void;
   /** The editor, once it exists: for what lives beside it on the page (the outline). */
-  onReady?: (editor: Editor) => void;
-  /** Compact mode for boxed inputs (e.g. notes): hides the outer block handle. */
+  onReady?: (editor: EditorHandle) => void;
+  /** Compact mode for boxed inputs (notes): no block handle. */
   compact?: boolean;
   placeholder?: string;
   className?: string;
 }
 
 /**
- * The rich-text editor. It is uncontrolled: `initialContent` is read once, changes come out
- * through `onChange`. Remount it (with a `key`) to load a different document. Leaving the page
- * while images are uploading asks first.
+ * The rich-text editor (Design 08): ProseMirror, with React only for the menus and handles around
+ * it. Uncontrolled: `initialContent` is read once, changes come out through `onChange`. Remount it
+ * (with a `key`) to load another document. Leaving the page while images upload asks first.
  */
 export function DocEditor({
   initialContent,
@@ -50,36 +62,59 @@ export function DocEditor({
   className,
 }: DocEditorProps) {
   const [uploading, setUploading] = useState(false);
-  // Built once: the editor is created with these and never reconfigured.
-  const [extensions] = useState(() =>
-    createExtensions({
-      upload,
-      onError,
-      onUploadsChange: (count) => setUploading(count > 0),
-      ...(placeholder !== undefined ? { placeholder } : {}),
-    }),
+  const [controller] = useState(
+    () =>
+      new EditorController({
+        upload,
+        onError: (message) => onError(message),
+        onUploadsChange: (count) => setUploading(count > 0),
+      }),
   );
-  const editor = useEditor({
-    extensions,
-    content: initialContent,
-    immediatelyRender: false,
-    // ProseMirror's base styles are in content.css (`.doc-editor`), inside our cascade layers.
-    // Tiptap's injected copy is unlayered, so it would override every utility class.
-    injectCSS: false,
-    editorProps: {
-      attributes: {
-        class: cn("content doc-editor min-h-96 outline-none", className),
-        spellcheck: "false",
-      },
-    },
-    onUpdate: ({ editor: current }) => onChange(() => current.getJSON() as Doc),
-  });
-
-  useEffect(() => onUploadingChange?.(uploading), [uploading, onUploadingChange]);
+  const [initial] = useState(initialContent);
+  const [ready, setReady] = useState(false);
+  const mount = useRef<HTMLDivElement>(null);
+  const changed = useEffectEvent((read: () => Doc) => onChange(read));
+  const readyEvent = useEffectEvent((handle: EditorHandle) => onReady?.(handle));
+  const listeners = useRef(new Set<() => void>());
 
   useEffect(() => {
-    if (editor) onReady?.(editor);
-  }, [editor, onReady]);
+    const element = mount.current;
+    if (!element) return;
+    const view = createEditorView(element, {
+      doc: fromDoc(initial),
+      controller,
+      placeholder,
+      className: cn("content doc-editor min-h-96 outline-none", className),
+      onDocChange: () => {
+        changed(() => toDoc(view.state.doc));
+        for (const listener of listeners.current) listener();
+      },
+    });
+    controller.attach(view);
+    // Focus moving between the editor and its menus changes what the menus show.
+    const onFocus = () => setTimeout(() => controller.notify());
+    document.addEventListener("focusin", onFocus);
+    document.addEventListener("focusout", onFocus);
+    setReady(true);
+    readyEvent({
+      view,
+      read: () => toDoc(view.state.doc),
+      subscribe: (listener) => {
+        listeners.current.add(listener);
+        return () => {
+          listeners.current.delete(listener);
+        };
+      },
+    });
+    return () => {
+      document.removeEventListener("focusin", onFocus);
+      document.removeEventListener("focusout", onFocus);
+      controller.attach(null);
+      view.destroy();
+    };
+  }, [controller, initial, placeholder, className]);
+
+  useEffect(() => onUploadingChange?.(uploading), [uploading, onUploadingChange]);
 
   useBlocker({
     shouldBlockFn: async () =>
@@ -95,14 +130,16 @@ export function DocEditor({
 
   return (
     <div className="relative">
-      {editor ? (
+      <div ref={mount} />
+      {ready && (
         <>
-          <BubbleToolbar editor={editor} />
-          <TableToolbar editor={editor} />
-          {!compact && <BlockHandle editor={editor} />}
+          <SuggestionMenu controller={controller} />
+          <BubbleToolbar controller={controller} />
+          <NodeMenus controller={controller} />
+          <TableControls controller={controller} />
+          {!compact && <BlockHandle controller={controller} />}
         </>
-      ) : null}
-      <EditorContent editor={editor} />
+      )}
     </div>
   );
 }

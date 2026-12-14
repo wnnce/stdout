@@ -5,11 +5,10 @@
  */
 import { GRAMMARS, isCodeLanguage } from "@blog/document/constants";
 import { tokenize } from "@speed-highlight/core";
-import { Extension } from "@tiptap/core";
-import type { Node as PmNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
-import { AttrStep } from "@tiptap/pm/transform";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import type { Node as PmNode } from "prosemirror-model";
+import { Plugin, PluginKey, type Transaction } from "prosemirror-state";
+import { AttrStep } from "prosemirror-transform";
+import { Decoration, DecorationSet } from "prosemirror-view";
 
 export interface TokenRange {
   readonly from: number;
@@ -217,10 +216,3 @@ export function codeHighlightPlugin(): Plugin<DecorationSet> {
     },
   });
 }
-
-export const CodeHighlight = Extension.create({
-  name: "codeHighlight",
-  addProseMirrorPlugins() {
-    return [codeHighlightPlugin()];
-  },
-});

@@ -6,7 +6,7 @@ export interface SuggestionListHandle {
 }
 
 export interface SuggestionListProps<T> {
-  items: T[];
+  items: readonly T[];
   command: (item: T) => void;
   /** Accessible name of the list. */
   label: string;

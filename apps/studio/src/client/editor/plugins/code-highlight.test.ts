@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { type Node as PmNode, Schema } from "@tiptap/pm/model";
-import { EditorState } from "@tiptap/pm/state";
-import { Decoration } from "@tiptap/pm/view";
+import { type Node as PmNode, Schema } from "prosemirror-model";
+import { EditorState } from "prosemirror-state";
+import { Decoration } from "prosemirror-view";
 import {
   codeHighlightKey,
   codeHighlightPlugin,

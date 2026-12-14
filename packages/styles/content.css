@@ -519,11 +519,11 @@
     overflow-y: hidden;
     text-align: center;
   }
-  .content .tiptap-mathematics-render--editable {
+  .content .math-editable {
     cursor: pointer;
     border-radius: var(--radius-sm);
   }
-  .content .tiptap-mathematics-render--editable:hover {
+  .content .math-editable:hover {
     background-color: var(--tk-surface-hover);
   }
 }
@@ -590,21 +590,35 @@
   }
 
   /*
-   * Long documents: the browser skips styling, layout and painting of top-level blocks far from
-   * the viewport; they stay in the DOM, so the caret, selection, input methods and find in page
-   * work as before. A skipped block takes the height it had when last shown (`auto`), or the
-   * estimate until it has been shown once.
-   * Containment also clips whatever a block draws outside its box, so blocks that do are left
-   * out: images (resize handles), Mermaid diagrams, the selected node (its outline) and the gap
-   * cursor.
+   * Chunks (the editor's groups of top-level blocks, Design 08): the browser skips styling, layout
+   * and painting of chunks far from the viewport. They stay in the DOM, so the caret, selection,
+   * input methods and find in page work as before. A skipped chunk takes the height it had when
+   * last shown (`auto`), or the estimate until then. Containment clips what a chunk's blocks draw
+   * outside it (image handles, outlines), so chunks reach 1rem past the text on each side and
+   * 0.5rem above and below; the negative margins cancel that out between chunks.
    */
-  .doc-editor
-    > :not(.node-image, .node-mermaid, .ProseMirror-selectednode, .ProseMirror-gapcursor) {
+  .doc-editor > .pm-chunk {
     content-visibility: auto;
-    contain-intrinsic-size: auto 3em;
+    contain-intrinsic-size: auto 1200px;
+    margin: -1rem -1rem 0;
+    padding: 0.5rem 1rem;
   }
-  .doc-editor > :is(.node-codeBlock, .tableWrapper):not(.ProseMirror-selectednode) {
-    contain-intrinsic-size: auto 12em;
+  .doc-editor > .pm-chunk:first-child {
+    margin-top: -0.5rem;
+  }
+  .doc-editor > .pm-chunk:last-child {
+    margin-bottom: -0.5rem;
+  }
+  /*
+   * Block spacing inside chunks, as `.content > *` spaces the site's blocks. `:where()` keeps it
+   * below headings' own margins; a chunk's first block is spaced from the previous chunk's last.
+   */
+  :where(.doc-editor > .pm-chunk > :not(:first-child)),
+  :where(.doc-editor > .pm-chunk + .pm-chunk > :first-child) {
+    margin-top: 1em;
+  }
+  .doc-editor > .pm-chunk:first-child > :first-child {
+    margin-top: 0;
   }
 
   .doc-editor {
@@ -616,7 +630,7 @@
       color: var(--tk-fg-faint);
       pointer-events: none;
     }
-    & .ProseMirror-selectednode:not(.node-image, figure.image, .node-mermaid, figure.mermaid) {
+    & .ProseMirror-selectednode:not(figure.image, figure.mermaid) {
       outline: 1.5px solid var(--tk-focus);
       outline-offset: 2px;
       border-radius: var(--radius-md);
@@ -632,6 +646,175 @@
     }
     & a {
       cursor: text;
+    }
+
+    /* Task items: a checkbox drawn by CSS (no native input in the editor, see Design 08). */
+    & .task-check {
+      position: relative;
+      margin-top: 0.4em;
+      width: 1em;
+      height: 1em;
+      flex-shrink: 0;
+      cursor: pointer;
+      border: 1.5px solid var(--tk-border-strong);
+      border-radius: 0.25em;
+      background-color: var(--tk-canvas);
+    }
+    & li.task-item[data-checked="true"] > .task-check {
+      border-color: var(--tk-focus);
+      background-color: var(--tk-focus);
+      &::after {
+        content: "";
+        position: absolute;
+        left: 0.28em;
+        top: 0.08em;
+        width: 0.3em;
+        height: 0.55em;
+        border: solid var(--tk-canvas);
+        border-width: 0 0.12em 0.12em 0;
+        transform: rotate(45deg);
+      }
+    }
+
+    /* Image caption: text, or an input while it is edited. */
+    & figure.image .image-caption {
+      min-height: 1.5em;
+      cursor: text;
+      &[data-empty]::before {
+        content: attr(data-placeholder);
+        opacity: 0;
+      }
+    }
+    & figure.image:hover .image-caption[data-empty]::before,
+    & figure.image[data-selected] .image-caption[data-empty]::before {
+      opacity: 1;
+    }
+
+    /* Code block language button (the site shows plain text there). */
+    & .code-language-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.15em;
+      border-radius: var(--radius-sm);
+      padding: 0 0.25em;
+      margin-left: -0.25em;
+      cursor: pointer;
+      color: inherit;
+      &:hover {
+        color: var(--tk-fg);
+        background-color: var(--tk-surface-hover);
+      }
+    }
+    & button.callout-emoji {
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      &:hover {
+        background-color: var(--tk-surface-hover);
+      }
+    }
+
+    /* Mermaid: a header with the source/preview switch, then the drawing or the source. */
+    & .mermaid-header {
+      display: flex;
+      height: 2rem;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--tk-border-subtle);
+      padding: 0 0.75rem;
+      font-family: var(--tk-font-mono);
+      font-size: var(--text-caption);
+      color: var(--tk-fg-faint);
+      user-select: none;
+    }
+    & .mermaid-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      border-radius: var(--radius-sm);
+      padding: 0.125rem 0.375rem;
+      font-family: var(--tk-font-sans);
+      color: var(--tk-fg-muted);
+      cursor: pointer;
+      &:hover {
+        color: var(--tk-fg);
+        background-color: var(--tk-surface-hover);
+      }
+      &:disabled {
+        opacity: 0.5;
+        pointer-events: none;
+      }
+    }
+    & .mermaid-preview {
+      padding: 1rem;
+    }
+    & .mermaid-note {
+      display: flex;
+      min-height: 8rem;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.375rem;
+      font-size: var(--text-caption);
+      color: var(--tk-fg-faint);
+      & pre {
+        max-width: 100%;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        color: var(--tk-red-text);
+      }
+    }
+    & .mermaid-editor {
+      background-color: var(--tk-surface);
+      text-align: left;
+    }
+    & .mermaid-source-input {
+      display: block;
+      width: 100%;
+      resize: vertical;
+      border: 0;
+      background: transparent;
+      padding: 0.75rem 0.875rem;
+      font-family: var(--tk-font-mono);
+      font-size: var(--text-small);
+      line-height: 1.6;
+      color: var(--tk-fg);
+      outline: none;
+    }
+    & .mermaid-error {
+      border-top: 1px solid var(--tk-red-line);
+      background-color: var(--tk-red-soft);
+      padding: 0.625rem 0.875rem;
+      font-size: var(--text-caption);
+      color: var(--tk-red-text);
+      & p {
+        font-weight: 500;
+      }
+      & pre {
+        overflow-x: auto;
+        white-space: pre-wrap;
+        opacity: 0.9;
+      }
+    }
+
+    /* Table column resizing (prosemirror-tables). */
+    & .tableWrapper {
+      position: relative;
+    }
+    & :where(th, td) {
+      position: relative;
+    }
+    & .column-resize-handle {
+      position: absolute;
+      top: 0;
+      right: -2px;
+      bottom: -2px;
+      z-index: 2;
+      width: 4px;
+      background-color: var(--tk-focus);
+      pointer-events: none;
+    }
+    &.resize-cursor {
+      cursor: col-resize;
     }
 
     /* Image resize frame and 8 handles (Feishu-style edge pills & corner dots, monochrome tokens). */
@@ -873,8 +1056,5 @@
     .doc-editor .image-uploading-spinner {
       animation: none;
     }
-  }
-  .drag-handle {
-    transition: opacity 150ms;
   }
 }
