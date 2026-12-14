@@ -19,11 +19,11 @@ import { StepMap } from "prosemirror-transform";
 import { schema } from "./schema";
 
 /** Blocks per chunk when a document is loaded. */
-export const CHUNK_SIZE = 32;
+export const CHUNK_SIZE = 16;
 /** A chunk with more blocks than this is split in two. */
-export const CHUNK_MAX = 64;
+export const CHUNK_MAX = 32;
 /** A chunk with fewer blocks than this joins a neighbour (when the two fit in one). */
-export const CHUNK_MIN = 8;
+export const CHUNK_MIN = 4;
 
 const chunkType = schema.nodes.chunk;
 

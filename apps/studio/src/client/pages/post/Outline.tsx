@@ -129,11 +129,29 @@ function headingElements(editor: Editor): (HTMLElement | null)[] {
   });
 }
 
-/** Where each heading's top is on screen; one replaced since it was found counts as far below. */
+/**
+ * Where each heading's top is on screen; one replaced since it was found counts as far below.
+ * A heading in a chunk away from the screen takes its chunk's top instead: reading a position
+ * inside a chunk the browser skips (`content-visibility`) makes it lay the whole chunk out, every
+ * frame of a scroll. Only headings near the screen decide where the reader is.
+ */
 function headingTops(elements: readonly (HTMLElement | null)[]): number[] {
-  return elements.map((element) =>
-    element?.isConnected ? element.getBoundingClientRect().top : Number.POSITIVE_INFINITY,
-  );
+  const chunks = new Map<Element, DOMRect>();
+  const chunkRect = (chunk: Element) => {
+    let rect = chunks.get(chunk);
+    if (!rect) {
+      rect = chunk.getBoundingClientRect();
+      chunks.set(chunk, rect);
+    }
+    return rect;
+  };
+  return elements.map((element) => {
+    if (!element?.isConnected) return Number.POSITIVE_INFINITY;
+    const chunk = element.closest(".pm-chunk");
+    const rect = chunk ? chunkRect(chunk) : null;
+    if (rect && (rect.bottom < 0 || rect.top > window.innerHeight)) return rect.top;
+    return element.getBoundingClientRect().top;
+  });
 }
 
 /**
