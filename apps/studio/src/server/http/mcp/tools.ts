@@ -183,6 +183,24 @@ export const TOOLS: readonly Tool[] = [
     run: async (agent, args) => postText(await agent.getPost(args.id)),
   }),
   tool({
+    name: "export_post",
+    access: "read",
+    title: "Export a post",
+    description:
+      "A post as a Markdown file to save or use outside the blog, as the editor exports it: its draft if it has one, else the published version, with YAML front matter; references become links to the site. Not for editing (use get_post): what Markdown cannot say is written the closest way. The text returned is the whole file, to save as <slug>.md.",
+    input: {
+      id,
+      html: z
+        .boolean()
+        .default(true)
+        .describe(
+          "Inline HTML for underline, highlight, image width and tables with merged cells; false: plain Markdown, keeping their content without the styling",
+        ),
+    },
+    annotations: READ,
+    run: async (agent, args) => (await agent.exportPost(args.id, args.html)).markdown,
+  }),
+  tool({
     name: "list_notes",
     access: "read",
     title: "List notes",

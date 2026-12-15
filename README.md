@@ -263,11 +263,11 @@ Studio serves an MCP server at `<studio>/api/mcp` (Streamable HTTP, stateless), 
 
 | Access | MCP tools |
 | --- | --- |
-| Read | `get_site`, `list_posts`, `get_post`, `list_notes`, `get_note` |
+| Read | `get_site`, `list_posts`, `get_post`, `export_post`, `list_notes`, `get_note` |
 | Write drafts | Plus `create_post`, `update_post` |
 | Publish | Plus `publish_post`, `create_note`, `move_posts` |
 
-Bodies are Markdown. A reference to another post is written `[[id]]`, by the post's id: it shows that post's current title and keeps working when its slug changes. `get_site` lists the series a post can join (`series` on `create_post` / `update_post`).
+Bodies are Markdown. A reference to another post is written `[[id]]`, by the post's id: it shows that post's current title and keeps working when its slug changes. `get_site` lists the series a post can join (`series` on `create_post` / `update_post`). `export_post` returns a post as a Markdown file to use elsewhere, the same file the editor's export downloads: front matter, references as links to the site, and inline HTML (or, with `html: false`, just the content) for what Markdown cannot say.
 
 **Claude Code**
 

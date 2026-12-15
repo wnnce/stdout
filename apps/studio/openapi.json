@@ -258,6 +258,21 @@
           }
         }
       },
+      "MarkdownFile": {
+        "type": "object",
+        "properties": {
+          "filename": {
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "markdown"
+        ]
+      },
       "AboutPage": {
         "type": "object",
         "properties": {
@@ -2674,6 +2689,94 @@
           },
           "409": {
             "description": "Changed elsewhere since it was read (draft_conflict or content_conflict), or the content is in a newer format than this studio knows (content_format_too_new)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/posts/{id}/markdown": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "A post as a Markdown file: its draft if there is one, with front matter",
+        "x-access": "read",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{6,32}$",
+              "description": "A post or note id"
+            },
+            "required": true,
+            "description": "A post or note id",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Inline HTML for what Markdown cannot say (default); false: plain Markdown, the content without the styling"
+            },
+            "required": false,
+            "description": "Inline HTML for what Markdown cannot say (default); false: plain Markdown, the content without the styling",
+            "name": "html",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkdownFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The API key's access level is below what this route needs (insufficient_access)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource",
             "content": {
               "application/json": {
                 "schema": {

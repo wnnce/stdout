@@ -9,6 +9,7 @@ import { postRefs } from "@blog/document/refs";
 import type { Doc } from "@blog/document/types";
 import type { PostStatus } from "../domain/post";
 import type { ContentCatalog } from "./catalog";
+import type { ExportService, MarkdownFile } from "./export";
 import type { NotePage, NoteService } from "./notes";
 import type { OrganizeResult, OrganizeService } from "./organize";
 import type { PostPage, PostQuery, PostService, TagCount } from "./posts";
@@ -82,6 +83,7 @@ export interface AgentPostInput {
 export interface AgentServiceDeps {
   readonly posts: Pick<PostService, "list" | "get" | "create" | "update" | "publish" | "tags">;
   readonly notes: Pick<NoteService, "list" | "get" | "create">;
+  readonly exporter: Pick<ExportService, "post">;
   readonly settings: Pick<SettingsService, "site">;
   readonly series: Pick<SeriesService, "list">;
   readonly organize: Pick<OrganizeService, "overview" | "apply">;
@@ -117,6 +119,11 @@ export class AgentService {
 
   listPosts(query: PostQuery): Promise<PostPage> {
     return this.deps.posts.list(query);
+  }
+
+  /** The post as a Markdown file to keep elsewhere, as the editor exports it. */
+  exportPost(id: string, html: boolean): Promise<MarkdownFile> {
+    return this.deps.exporter.post(id, { html });
   }
 
   async getPost(id: string): Promise<AgentPost> {

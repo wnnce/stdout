@@ -139,6 +139,35 @@ describe("studio API", () => {
     expect((await call(`/api/posts/${id}`, { method: "DELETE" })).status).toBe(204);
   });
 
+  test("export: a post as a Markdown file, HTML unless asked for plain", async () => {
+    const { studio, call } = await setup();
+    const { id } = await studio.posts.create({
+      title: "Hello",
+      slug: "hello",
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "u", marks: [{ type: "underline" }] }],
+          },
+        ],
+      },
+    });
+    const html = await call(`/api/posts/${id}/markdown`);
+    expect(html.status).toBe(200);
+    expect(await html.json()).toEqual({
+      filename: "hello.md",
+      markdown: '---\ntitle: "Hello"\nslug: "hello"\n---\n\n<u>u</u>\n',
+    });
+    const plain = await call(`/api/posts/${id}/markdown?html=false`);
+    expect(((await plain.json()) as { markdown: string }).markdown).toEndWith("---\n\nu\n");
+    expect((await call(`/api/posts/${id}/markdown?html=no`)).status).toBe(400);
+    const missing = await call("/api/posts/nopepost/markdown");
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toMatchObject({ error: ErrorCode.POST_NOT_FOUND });
+  });
+
   test("preview renders with both light and dark site themes", async () => {
     const { call } = await setup();
     const response = await call("/api/preview", {

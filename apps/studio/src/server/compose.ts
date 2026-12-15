@@ -23,6 +23,7 @@ import { ApiKeyService } from "./services/api-keys";
 import { AuthService, type AuthServiceDeps } from "./services/auth";
 import { ContentCatalog } from "./services/catalog";
 import { CategoryService } from "./services/categories";
+import { ExportService } from "./services/export";
 import { MediaService } from "./services/media";
 import { NoteService } from "./services/notes";
 import { OrganizeService } from "./services/organize";
@@ -74,6 +75,13 @@ export function createServices(parts: StudioParts) {
     postCategories,
     now,
   });
+  const exporter = new ExportService({
+    posts,
+    catalog,
+    categories,
+    series,
+    siteUrl: parts.siteUrl,
+  });
   const organize = new OrganizeService({
     store,
     catalog,
@@ -98,9 +106,11 @@ export function createServices(parts: StudioParts) {
     references,
     posts,
     notes,
+    exporter,
     agent: new AgentService({
       posts,
       notes,
+      exporter,
       settings,
       series,
       organize,

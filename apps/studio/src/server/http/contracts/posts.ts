@@ -163,6 +163,30 @@ export const getPostRoute = defineRoute("read", {
   },
 });
 
+export const exportPostRoute = defineRoute("read", {
+  method: "get",
+  path: "/posts/{id}/markdown",
+  tags: TAGS,
+  summary: "A post as a Markdown file: its draft if there is one, with front matter",
+  request: {
+    params: idParamSchema,
+    query: z.object({
+      html: z.enum(["true", "false"]).optional().meta({
+        description:
+          "Inline HTML for what Markdown cannot say (default); false: plain Markdown, the content without the styling",
+      }),
+    }),
+  },
+  responses: {
+    200: jsonContent(
+      z.object({ filename: z.string(), markdown: z.string() }).meta({ id: "MarkdownFile" }),
+      "The file",
+    ),
+    400: badRequestResponse,
+    404: notFoundResponse,
+  },
+});
+
 export const savePostDraftRoute = defineRoute("write", {
   method: "put",
   path: "/posts/{id}/draft",
