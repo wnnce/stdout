@@ -7,6 +7,7 @@ import type { AccessService } from "../services/access";
 import type { AgentService } from "../services/agent";
 import type { ApiKeyService } from "../services/api-keys";
 import type { AuthService } from "../services/auth";
+import type { ExportService } from "../services/export";
 import type { MediaService } from "../services/media";
 import type { NoteService } from "../services/notes";
 import type { OrganizeService } from "../services/organize";
@@ -39,6 +40,7 @@ export interface AppDeps {
   /** Cookies are Secure, and HSTS is sent, when the studio's public URL is https. */
   readonly https: boolean;
   readonly posts: PostService;
+  readonly exporter: ExportService;
   readonly notes: NoteService;
   readonly about: AboutService;
   readonly settings: SettingsService;

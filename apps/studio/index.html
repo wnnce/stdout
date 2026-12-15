@@ -21,6 +21,12 @@
     </script>
   </head>
   <body>
+    <!--
+      Never let #root be the first child: Radix inserts focus guards at the start of <body> while
+      a menu, popover or dialog is open, and #root turning from first child to not (and back)
+      restyles everything in it, ~50 ms each way in a long post at 4x CPU throttling.
+    -->
+    <span hidden></span>
     <div id="root"></div>
     <script type="module" src="/src/client/main.tsx"></script>
   </body>

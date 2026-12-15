@@ -121,6 +121,7 @@ sequenceDiagram
 - `POST /api/mcp`，至少要 `read`。官方 SDK 的 Web 标准 Streamable HTTP 传输，无状态、直接返回 JSON：每个请求新建一个 `McpServer`，只注册调用者够级别的工具，所以 Bun 和 Workers 上一样跑，不需要 Durable Objects。`GET`、`DELETE` 返回 405。SDK 默认的 ajv 校验器在 Workers 上不能用，换成了 `CfWorkerJsonSchemaValidator`。
 - 工具定义在 `http/mcp/tools.ts`，每个调用 `AgentService` 的一个方法。正文用 Markdown 读写，由 `@blog/document/markdown` 和文档互转：读出时列出 Markdown 表达不了的样式，改写正文会丢掉它们。
 - 文章引用在 Markdown 里写成 `[[id]]`，读出和写回都是同一个引用；`get_post` 在头部列出被引用文章的标题。引用只认 id，不会变成指向 `/posts/<slug>` 的普通链接。
+- `export_post` 和编辑器的"导出"（`GET /api/posts/{id}/markdown`）用的是同一个 `ExportService.post`，导出文章的最新版本（有草稿就是草稿）。导出的文件不再读回，所以和上面的规则不同：开头加 YAML frontmatter；引用写成指向站点的链接（私密分类的文章和只有草稿的文章只写标题）；Markdown 表达不了的样式按开关处理，`html` 为真时写成内联 HTML（`<u>`、`<mark>`、`<img width>`，合并单元格或单元格里有多个块的表格写成 `<table>`），为假时只保留内容；文字颜色和图片裁剪两种模式都丢弃。
 - 工具的失败（`AppError`）以 `code: message` 返回给 agent；其他异常记日志，只告诉 agent"服务器出错了"。
 
 ### 3.2 关键分支

@@ -263,11 +263,11 @@ Studio 在 `<studio 地址>/api/mcp` 提供 MCP 服务（Streamable HTTP，无�
 
 | 权限 | MCP 工具 |
 | --- | --- |
-| 只读 | `get_site`、`list_posts`、`get_post`、`list_notes`、`get_note` |
+| 只读 | `get_site`、`list_posts`、`get_post`、`export_post`、`list_notes`、`get_note` |
 | 写草稿 | 再加上 `create_post`、`update_post` |
 | 发布 | 再加上 `publish_post`、`create_note`、`move_posts` |
 
-正文用 Markdown。引用另一篇文章写成 `[[id]]`（文章的 id）：显示那篇文章当前的标题，改了 slug 也不会失效。`get_site` 会列出可选的系列，`create_post` / `update_post` 用 `series` 指定。
+正文用 Markdown。引用另一篇文章写成 `[[id]]`（文章的 id）：显示那篇文章当前的标题，改了 slug 也不会失效。`get_site` 会列出可选的系列，`create_post` / `update_post` 用 `series` 指定。`export_post` 把文章导出成可以拿到别处用的 Markdown 文件，和编辑器里“导出”下载的文件相同：带 frontmatter，文章引用写成指向站点的链接，Markdown 表达不了的样式写成内联 HTML（`html: false` 时只保留内容）。
 
 **Claude Code**
 

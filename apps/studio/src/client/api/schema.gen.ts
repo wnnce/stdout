@@ -2094,6 +2094,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/{id}/markdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A post as a Markdown file: its draft if there is one, with front matter */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Inline HTML for what Markdown cannot say (default); false: plain Markdown, the content without the styling */
+                    html?: "true" | "false";
+                };
+                header?: never;
+                path: {
+                    /** @description A post or note id */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MarkdownFile"];
+                    };
+                };
+                /** @description Invalid input or content */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Nobody identified (unauthorized), or the API key is unknown, revoked (invalid_api_key) or expired (api_key_expired) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description The API key's access level is below what this route needs (insufficient_access) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No such resource */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{id}/publish": {
         parameters: {
             query?: never;
@@ -2930,6 +3008,10 @@ export interface components {
             data: components["schemas"]["Links"];
             /** @description Blob sha; null: no file yet */
             sha: string | null;
+        };
+        MarkdownFile: {
+            filename: string;
+            markdown: string;
         };
         NewApiKey: {
             /** @enum {string} */

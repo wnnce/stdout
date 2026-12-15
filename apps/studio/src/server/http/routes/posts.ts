@@ -1,9 +1,11 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
+import type { ExportService } from "../../services/export";
 import type { PostService } from "../../services/posts";
 import {
   createPostRoute,
   deletePostRoute,
   discardPostDraftRoute,
+  exportPostRoute,
   getPostRoute,
   listPostRevisionsRoute,
   listPostsRoute,
@@ -18,9 +20,10 @@ import { createOpenAPIApp } from "../openapi";
 
 export interface PostRouteDeps {
   readonly posts: PostService;
+  readonly exporter: ExportService;
 }
 
-export function createPostRouter({ posts }: PostRouteDeps): OpenAPIHono {
+export function createPostRouter({ posts, exporter }: PostRouteDeps): OpenAPIHono {
   const router = createOpenAPIApp();
 
   router.openapi(listPostsRoute, async (c) => c.json(await posts.list(c.req.valid("query")), 200));
@@ -39,6 +42,12 @@ export function createPostRouter({ posts }: PostRouteDeps): OpenAPIHono {
   });
 
   router.openapi(getPostRoute, async (c) => c.json(await posts.get(c.req.valid("param").id), 200));
+
+  router.openapi(exportPostRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const html = c.req.valid("query").html !== "false";
+    return c.json(await exporter.post(id, { html }), 200);
+  });
 
   router.openapi(savePostDraftRoute, async (c) => {
     const { id } = c.req.valid("param");

@@ -6,6 +6,10 @@
  * else in a document (colors, highlights, image sizes, …) has no Markdown; writing a document out
  * reports what it could not keep.
  *
+ * `exportMarkdown` writes the same Markdown as a file to keep elsewhere: styling and structure
+ * Markdown cannot say are written the closest way (inline HTML, or just their content), and
+ * references become links.
+ *
  * Pure functions on the mdast syntax tree: no DOM, so they run in Bun and on Workers alike.
  */
 import type * as Md from "mdast";
@@ -15,7 +19,14 @@ import { type InlineMath, mathFromMarkdown, mathToMarkdown } from "mdast-util-ma
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
 import { math } from "micromark-extension-math";
-import { type BlockColor, CODE_LANGUAGES, type CodeLanguage, isBlockColor } from "./constants";
+import {
+  type BlockColor,
+  CODE_LANGUAGES,
+  type CodeLanguage,
+  isBlockColor,
+  parseImageSize,
+} from "./constants";
+import { escapeHtml } from "./html";
 import { POST_REF } from "./refs";
 import type { Doc, DocNode } from "./types";
 import { safeHref, safeImageSrc } from "./urls";
@@ -402,15 +413,54 @@ class Losses {
   }
 }
 
-interface WriteContext {
-  readonly losses: Losses;
+/** A referenced post as an exported file shows it; `href` null: not on the site. */
+export interface ExportedReference {
+  readonly title: string;
+  readonly href: string | null;
 }
 
+/**
+ * How a document is written as a file that leaves the studio (`exportMarkdown`). Unlike the
+ * agents' Markdown it is not read back: what Markdown cannot say is written the closest way
+ * instead of being left out, and references become links.
+ */
+export interface ExportOptions {
+  /**
+   * Inline HTML for what Markdown has no syntax for: underline, highlight, image width, tables
+   * with merged cells or more than one paragraph in a cell. False: plain Markdown, which keeps
+   * their content without the styling.
+   */
+  readonly html: boolean;
+  /** A referenced post; null when there is no such post. */
+  readonly resolvePost: (id: string) => ExportedReference | null;
+  /** The site's origin: links to its own pages (`/posts/…`) become absolute. */
+  readonly siteUrl: string;
+}
+
+/** What the site shows for a reference to a post that does not exist. */
+const UNAVAILABLE_POST = "文章不可用";
+
+interface WriteContext {
+  readonly losses: Losses;
+  /** Writing a file to export; null: writing for agents, to be read back. */
+  readonly exporting: ExportOptions | null;
+}
+
+/** The document as Markdown for agents: reading it back gives the same document, less `losses`. */
 export function docToMarkdown(doc: Doc): MarkdownResult {
-  const ctx: WriteContext = { losses: new Losses() };
+  const ctx: WriteContext = { losses: new Losses(), exporting: null };
+  return { markdown: write(doc, ctx), losses: ctx.losses.list() };
+}
+
+/** The document as a Markdown file to keep or use elsewhere (see `ExportOptions`). */
+export function exportMarkdown(doc: Doc, options: ExportOptions): string {
+  return write(doc, { losses: new Losses(), exporting: options });
+}
+
+function write(doc: Doc, ctx: WriteContext): string {
   const root: Md.Root = { type: "root", children: toBlocks(doc.content ?? [], ctx) };
-  const markdown = toMarkdown(root, {
-    extensions: [gfmToMarkdown(), mathToMarkdown()],
+  return toMarkdown(root, {
+    extensions: [gfmToMarkdown({ stringLength: displayWidth }), mathToMarkdown()],
     bullet: "-",
     emphasis: "*",
     strong: "*",
@@ -418,7 +468,41 @@ export function docToMarkdown(doc: Doc): MarkdownResult {
     fence: "`",
     listItemIndent: "one",
   });
-  return { markdown, losses: ctx.losses.list() };
+}
+
+/**
+ * Columns text takes in a monospace font, so table columns line up: East Asian wide characters
+ * and emoji take two, combining marks and joiners none.
+ */
+function displayWidth(value: string): number {
+  let width = 0;
+  for (const char of value) {
+    if (ZERO_WIDTH.test(char)) continue;
+    width += WIDE.test(char) ? 2 : 1;
+  }
+  return width;
+}
+
+const WIDE =
+  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]|\p{Emoji_Presentation}/u;
+const ZERO_WIDTH = /\p{Mn}|\u200d|\ufe0f/u;
+
+/**
+ * Phrasing without whitespace at its edges: Markdown drops it there, so it would be written as
+ * character references (`&#x20;`).
+ */
+function trimmed(nodes: Md.PhrasingContent[]): Md.PhrasingContent[] {
+  const result = [...nodes];
+  const first = result[0];
+  if (first?.type === "text") result[0] = { ...first, value: first.value.trimStart() };
+  const last = result.at(-1);
+  if (last?.type === "text") result[result.length - 1] = { ...last, value: last.value.trimEnd() };
+  return result.filter((node) => node.type !== "text" || node.value !== "");
+}
+
+/** A link target as written: in an exported file, the site's own paths become absolute. */
+function linkTarget(href: string, ctx: WriteContext): string {
+  return ctx.exporting && href.startsWith("/") ? new URL(href, ctx.exporting.siteUrl).href : href;
 }
 
 function toBlocks(nodes: readonly DocNode[], ctx: WriteContext): Md.BlockContent[] {
@@ -443,13 +527,13 @@ function toBlock(node: DocNode, ctx: WriteContext): Md.BlockContent[] {
   const children = node.content ?? [];
   switch (node.type) {
     case "paragraph": {
-      const phrasing = toPhrasing(children, ctx);
+      const phrasing = trimmed(toPhrasing(children, ctx));
       return phrasing.length > 0 ? [{ type: "paragraph", children: phrasing }] : [];
     }
     case "heading": {
       const level = Number(attr(node, "level"));
       const depth: Md.Heading["depth"] = level === 1 ? 1 : level === 3 ? 3 : 2;
-      return [{ type: "heading", depth, children: toPhrasing(children, ctx) }];
+      return [{ type: "heading", depth, children: trimmed(toPhrasing(children, ctx)) }];
     }
     case "blockquote":
       return [{ type: "blockquote", children: toBlocks(children, ctx) }];
@@ -505,20 +589,29 @@ function callout(node: DocNode, ctx: WriteContext): Md.Blockquote {
   const color = stringAttr(node, "color");
   const alert = isBlockColor(color) ? ALERT_OF_COLOR[color] : "NOTE";
   const canonical = ALERTS[alert];
-  if (color !== canonical.color || stringAttr(node, "emoji") !== canonical.emoji) {
+  const emoji = stringAttr(node, "emoji");
+  if (color !== canonical.color || emoji !== canonical.emoji) {
     ctx.losses.add("提示块的颜色或图标");
   }
   // The marker is raw text: escaped, as plain text would be, GitHub would not see an alert.
   const marker: Md.Html = { type: "html", value: `[!${alert}]` };
+  // An exported file keeps an icon of its own as text; the color goes with the alert.
+  const icon: Md.PhrasingContent[] =
+    ctx.exporting && emoji && emoji !== canonical.emoji
+      ? [{ type: "text", value: `${emoji} ` }]
+      : [];
   const [first, ...rest] = toBlocks(node.content ?? [], ctx);
   if (first?.type === "paragraph") {
     const lead: Md.Paragraph = {
       type: "paragraph",
-      children: [marker, { type: "text", value: "\n" }, ...first.children],
+      children: [marker, { type: "text", value: "\n" }, ...icon, ...first.children],
     };
     return { type: "blockquote", children: [lead, ...rest] };
   }
-  const markerLine: Md.Paragraph = { type: "paragraph", children: [marker] };
+  const markerLine: Md.Paragraph = {
+    type: "paragraph",
+    children: icon.length > 0 ? [marker, { type: "text", value: "\n" }, ...icon] : [marker],
+  };
   return { type: "blockquote", children: [markerLine, ...(first ? [first] : []), ...rest] };
 }
 
@@ -527,16 +620,37 @@ function image(node: DocNode, ctx: WriteContext): Md.BlockContent[] {
   if (!url) return [];
   if (attr(node, "size") != null || attr(node, "ratio") != null) ctx.losses.add("图片的尺寸或裁剪");
   const caption = stringAttr(node, "caption").trim();
-  const picture: Md.Image = {
-    type: "image",
-    url,
-    alt: stringAttr(node, "alt") || null,
-    title: caption || null,
-  };
-  return [{ type: "paragraph", children: [picture] }];
+  const alt = stringAttr(node, "alt");
+  if (!ctx.exporting) {
+    const picture: Md.Image = { type: "image", url, alt: alt || null, title: caption || null };
+    return [{ type: "paragraph", children: [picture] }];
+  }
+  // Exported: the caption is a line under the image, as the site shows it; a crop is lost.
+  const size = parseImageSize(attr(node, "size"));
+  const picture: Md.BlockContent =
+    ctx.exporting.html && size
+      ? {
+          type: "html",
+          value: `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt || caption)}" width="${size}%">`,
+        }
+      : { type: "paragraph", children: [{ type: "image", url, alt: alt || caption || null }] };
+  const captionLine: Md.Paragraph[] = caption
+    ? [
+        {
+          type: "paragraph",
+          children: [{ type: "emphasis", children: [{ type: "text", value: caption }] }],
+        },
+      ]
+    : [];
+  return [picture, ...captionLine];
 }
 
-function toTable(node: DocNode, ctx: WriteContext): Md.Table {
+function toTable(node: DocNode, ctx: WriteContext): Md.BlockContent {
+  if (ctx.exporting && !isSimpleTable(node)) {
+    return ctx.exporting.html
+      ? { type: "html", value: tableHtml(node, ctx) }
+      : gridTable(node, ctx);
+  }
   const rows = node.content ?? [];
   if (rows[0]?.content?.some((cell) => cell.type !== "tableHeader")) {
     ctx.losses.add("没有表头的表格");
@@ -568,11 +682,195 @@ function cellPhrasing(cell: DocNode, ctx: WriteContext): Md.PhrasingContent[] {
   ]);
 }
 
+function span(cell: DocNode, name: "colspan" | "rowspan"): number {
+  const value = Number(attr(cell, name) ?? 1);
+  return Number.isInteger(value) && value > 1 ? value : 1;
+}
+
+/** No merged cells and at most one paragraph in each: GFM can write it as it is. */
+function isSimpleTable(table: DocNode): boolean {
+  return (table.content ?? []).every((row) =>
+    (row.content ?? []).every((cell) => {
+      const content = cell.content ?? [];
+      return (
+        span(cell, "colspan") === 1 &&
+        span(cell, "rowspan") === 1 &&
+        content.length <= 1 &&
+        content.every((block) => block.type === "paragraph")
+      );
+    }),
+  );
+}
+
+/**
+ * An exported table GFM cannot hold, in plain Markdown: merged cells are spread back over the
+ * grid (their content in the first, the rest empty) and each cell's blocks become one line.
+ */
+function gridTable(table: DocNode, ctx: WriteContext): Md.Table {
+  const rows = table.content ?? [];
+  const grid: (DocNode | null)[][] = rows.map(() => []);
+  rows.forEach((row, r) => {
+    let column = 0;
+    for (const cell of row.content ?? []) {
+      while (grid[r]?.[column] !== undefined) column++;
+      const width = span(cell, "colspan");
+      for (let dr = 0; dr < span(cell, "rowspan"); dr++) {
+        const target = grid[r + dr];
+        if (!target) break;
+        for (let dc = 0; dc < width; dc++) target[column + dc] = dr === 0 && dc === 0 ? cell : null;
+      }
+      column += width;
+    }
+  });
+  const columns = Math.max(0, ...grid.map((row) => row.length));
+  return {
+    type: "table",
+    align: null,
+    children: grid.map((row) => ({
+      type: "tableRow",
+      children: Array.from({ length: columns }, (_, column) => {
+        const cell = row[column];
+        return { type: "tableCell", children: cell ? cellLine(cell, ctx) : [] };
+      }),
+    })),
+  };
+}
+
+/** A cell's blocks on one line: paragraphs keep their marks, other blocks their text. */
+function cellLine(cell: DocNode, ctx: WriteContext): Md.PhrasingContent[] {
+  const gap: Md.Text = { type: "text", value: " " };
+  return (cell.content ?? []).flatMap((block, index) => [
+    ...(index > 0 ? [gap] : []),
+    ...(block.type === "paragraph" || block.type === "heading"
+      ? toPhrasing(block.content ?? [], ctx)
+      : [{ type: "text", value: blockText(block) } satisfies Md.Text]),
+  ]);
+}
+
+/** A block's text, its child blocks separated by spaces. */
+function blockText(node: DocNode): string {
+  const children = node.content ?? [];
+  if (node.type === "codeBlock" || children.every((child) => child.type === "text")) {
+    return textOf(node).replace(/\s*\n\s*/g, " ");
+  }
+  return children.map(blockText).filter(Boolean).join(" ");
+}
+
+/**
+ * An exported table GFM cannot hold, as HTML: merged cells keep their spans and each block in a
+ * cell is written as HTML (Markdown inside an HTML block is not read). One line per row: a blank
+ * line would end the HTML block.
+ */
+function tableHtml(table: DocNode, ctx: WriteContext): string {
+  const rows = (table.content ?? []).map((row) => {
+    const cells = (row.content ?? []).map((cell) => {
+      const tag = cell.type === "tableHeader" ? "th" : "td";
+      const colspan = span(cell, "colspan");
+      const rowspan = span(cell, "rowspan");
+      const align = stringAttr(cell, "align");
+      const attrs = [
+        colspan > 1 ? ` colspan="${colspan}"` : "",
+        rowspan > 1 ? ` rowspan="${rowspan}"` : "",
+        ["left", "center", "right"].includes(align) ? ` align="${align}"` : "",
+      ].join("");
+      const content = (cell.content ?? []).map((block) => blockHtml(block, ctx)).join("<br>");
+      return `<${tag}${attrs}>${content}</${tag}>`;
+    });
+    return `<tr>${cells.join("")}</tr>`;
+  });
+  return ["<table>", ...rows, "</table>"].join("\n");
+}
+
+function blockHtml(node: DocNode, ctx: WriteContext): string {
+  const children = node.content ?? [];
+  switch (node.type) {
+    case "paragraph":
+    case "heading":
+      return inlineHtml(children, ctx);
+    case "bulletList":
+    case "taskList":
+    case "orderedList": {
+      const tag = node.type === "orderedList" ? "ol" : "ul";
+      const items = children.map((item) => {
+        const box = node.type === "taskList" ? (attr(item, "checked") === true ? "☑ " : "☐ ") : "";
+        const content = (item.content ?? []).map((block) => blockHtml(block, ctx)).join("<br>");
+        return `<li>${box}${content}</li>`;
+      });
+      return `<${tag}>${items.join("")}</${tag}>`;
+    }
+    case "codeBlock":
+      return `<code>${lines(textOf(node))}</code>`;
+    case "mermaid":
+      return `<code>${lines(stringAttr(node, "code"))}</code>`;
+    case "blockMath":
+      return lines(`$$${stringAttr(node, "latex")}$$`);
+    case "image": {
+      const src = stringAttr(node, "src");
+      return src
+        ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(stringAttr(node, "alt"))}">`
+        : "";
+    }
+    default:
+      return escapeHtml(blockText(node));
+  }
+}
+
+/** Escaped text with its line breaks as `<br>`. */
+function lines(text: string): string {
+  return escapeHtml(text).replaceAll("\n", "<br>");
+}
+
+/** Inline HTML tags for marks, innermost first; links wrap outside them. */
+const HTML_MARKS: readonly (readonly [string, string])[] = [
+  ["code", "code"],
+  ["strike", "del"],
+  ["italic", "em"],
+  ["bold", "strong"],
+  ["underline", "u"],
+  ["highlight", "mark"],
+];
+
+function inlineHtml(nodes: readonly DocNode[], ctx: WriteContext): string {
+  return nodes
+    .map((node) => {
+      switch (node.type) {
+        case "text": {
+          const marks = node.marks ?? [];
+          let html = escapeHtml(node.text ?? "");
+          for (const [mark, tag] of HTML_MARKS) {
+            if (marks.some((m) => m.type === mark)) html = `<${tag}>${html}</${tag}>`;
+          }
+          const href = safeHref(marks.find((m) => m.type === "link")?.attrs?.href);
+          return href ? `<a href="${escapeHtml(linkTarget(href, ctx))}">${html}</a>` : html;
+        }
+        case "hardBreak":
+          return "<br>";
+        case "inlineMath":
+          return escapeHtml(`$${stringAttr(node, "latex")}$`);
+        case POST_REF: {
+          const ref = exportedReference(node, ctx);
+          const title = escapeHtml(ref.title);
+          return ref.href ? `<a href="${escapeHtml(ref.href)}">${title}</a>` : title;
+        }
+        default:
+          return inlineHtml(node.content ?? [], ctx);
+      }
+    })
+    .join("");
+}
+
+/** What an exported reference shows and links to. */
+function exportedReference(node: DocNode, ctx: WriteContext): ExportedReference {
+  return (
+    ctx.exporting?.resolvePost(stringAttr(node, "id")) ?? { title: UNAVAILABLE_POST, href: null }
+  );
+}
+
 // Inline content: marks become nested emphasis, grouped so neighbours share their wrappers
 // (`**a *b***`, not `**a*****b***`).
 
-/** Mark order, outermost first. */
-const MARK_ORDER = ["link", "bold", "italic", "strike"] as const;
+/** Mark order, outermost first. Underline and highlight wrap only in an HTML export. */
+const MARK_ORDER = ["link", "bold", "italic", "strike", "underline", "highlight"] as const;
 type WrappingMark = (typeof MARK_ORDER)[number];
 
 interface Leaf {
@@ -601,12 +899,14 @@ function leaves(node: DocNode, ctx: WriteContext): Leaf[] {
         if (mark.type === "code") code = true;
         else if (mark.type === "link") {
           const href = safeHref(mark.attrs?.href);
-          if (href) wrap.set("link", href);
+          if (href) wrap.set("link", linkTarget(href, ctx));
         } else if (mark.type === "bold" || mark.type === "italic" || mark.type === "strike") {
           wrap.set(mark.type, "");
         } else if (mark.type === "textColor") ctx.losses.add("文字颜色");
-        else if (mark.type === "highlight") ctx.losses.add("高亮");
-        else if (mark.type === "underline") ctx.losses.add("下划线");
+        else if (mark.type === "highlight" || mark.type === "underline") {
+          if (ctx.exporting?.html) wrap.set(mark.type, "");
+          else ctx.losses.add(mark.type === "highlight" ? "高亮" : "下划线");
+        }
       }
       const leaf: Md.PhrasingContent = code
         ? { type: "inlineCode", value }
@@ -617,9 +917,18 @@ function leaves(node: DocNode, ctx: WriteContext): Leaf[] {
       return [{ wrap: NO_WRAP, node: { type: "break" } }];
     case "inlineMath":
       return [{ wrap: NO_WRAP, node: { type: "inlineMath", value: stringAttr(node, "latex") } }];
-    case POST_REF:
+    case POST_REF: {
+      if (ctx.exporting) {
+        const ref = exportedReference(node, ctx);
+        const title: Md.Text = { type: "text", value: ref.title };
+        const shown: Md.PhrasingContent = ref.href
+          ? { type: "link", url: ref.href, children: [title] }
+          : title;
+        return [{ wrap: NO_WRAP, node: shown }];
+      }
       // Raw, so the brackets are not escaped; reading it back makes the same reference.
       return [{ wrap: NO_WRAP, node: { type: "html", value: `[[${stringAttr(node, "id")}]]` } }];
+    }
     default:
       return (node.content ?? []).flatMap((child) => leaves(child, ctx));
   }
@@ -636,7 +945,7 @@ function group(items: readonly Leaf[], depth: number): Md.PhrasingContent[] {
     let end = start + 1;
     while (end < items.length && items[end]?.wrap.get(mark) === key) end++;
     const inner = group(items.slice(start, end), depth + 1);
-    result.push(...(key === undefined ? inner : [wrapIn(mark, key, inner)]));
+    result.push(...(key === undefined ? inner : wrapIn(mark, key, inner)));
     start = end;
   }
   return result;
@@ -646,15 +955,23 @@ function wrapIn(
   mark: WrappingMark,
   value: string,
   children: Md.PhrasingContent[],
-): Md.PhrasingContent {
+): Md.PhrasingContent[] {
   switch (mark) {
     case "link":
-      return { type: "link", url: value, title: null, children };
+      return [{ type: "link", url: value, title: null, children }];
     case "bold":
-      return { type: "strong", children };
+      return [{ type: "strong", children }];
     case "italic":
-      return { type: "emphasis", children };
+      return [{ type: "emphasis", children }];
     case "strike":
-      return { type: "delete", children };
+      return [{ type: "delete", children }];
+    case "underline":
+      return htmlWrap("u", children);
+    case "highlight":
+      return htmlWrap("mark", children);
   }
+}
+
+function htmlWrap(tag: string, children: Md.PhrasingContent[]): Md.PhrasingContent[] {
+  return [{ type: "html", value: `<${tag}>` }, ...children, { type: "html", value: `</${tag}>` }];
 }

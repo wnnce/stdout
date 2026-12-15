@@ -37,13 +37,37 @@ const names = async (client: Client) => (await client.listTools()).tools.map((t)
 
 describe("MCP", () => {
   test("each access level sees its tools and those below", async () => {
-    const read = ["get_note", "get_post", "get_site", "list_notes", "list_posts"];
+    const read = ["export_post", "get_note", "get_post", "get_site", "list_notes", "list_posts"];
     const write = [...read, "create_post", "update_post"].sort();
     const publish = [...write, "create_note", "move_posts", "publish_post"].sort();
     expect(await names((await connect(key("read"))).client)).toEqual(read);
     expect(await names((await connect(key("write"))).client)).toEqual(write);
     expect(await names((await connect(key("publish"))).client)).toEqual(publish);
     expect(await names((await connect({ kind: "author", user: null })).client)).toEqual(publish);
+  });
+
+  test("a read key exports a post as the editor does: the whole file, HTML or plain", async () => {
+    const { call, studio } = await connect(key("read"));
+    const { id } = await studio.posts.create({
+      title: "Hello",
+      slug: "hello",
+      doc: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "marked", marks: [{ type: "highlight" }] }],
+          },
+        ],
+      },
+    });
+    const html = await call("export_post", { id });
+    expect(html).toEqual({
+      text: '---\ntitle: "Hello"\nslug: "hello"\n---\n\n<mark>marked</mark>\n',
+      isError: false,
+    });
+    expect((await call("export_post", { id, html: false })).text).toEndWith("---\n\nmarked\n");
+    expect(await call("export_post", { id: "nopepost" })).toMatchObject({ isError: true });
   });
 
   test("a tool beyond the key's access cannot be called", async () => {

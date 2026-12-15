@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Download,
   EyeOff,
   Eye,
   Folder,
@@ -23,11 +24,13 @@ import { PostStatusBadge } from "@/components/PostStatusBadge";
 import { DocumentSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { notify } from "@/components/ui/Toast";
 import { DocEditor, type EditorHandle } from "@/editor/Editor";
 import { cn } from "@/lib/cn";
+import { downloadText } from "@/lib/download";
 import { organizer } from "@/lib/organizer";
 import { forgetReferences } from "@/lib/references";
 import { uploadImage } from "@/lib/upload";
@@ -170,6 +173,25 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
     onError: (error) => notify.error(errorMessage(error)),
   });
 
+  // Saved first, so the file is what the editor shows: the server exports the saved draft.
+  const exportFile = useMutation({
+    // Offline, fail at once instead of waiting with a spinner for the connection to return.
+    networkMode: "always",
+    mutationFn: async (html: boolean) => {
+      if (!(await draft.flush())) throw new Error("草稿还没保存");
+      return unwrap(
+        api.GET("/api/posts/{id}/markdown", {
+          params: { path: { id }, query: html ? {} : { html: "false" } },
+        }),
+      );
+    },
+    onSuccess: ({ filename, markdown }) => {
+      downloadText(filename, markdown, "text/markdown;charset=utf-8");
+      notify.success(`已导出 ${filename}`);
+    },
+    onError: (error) => notify.error(`导出失败：${errorMessage(error)}`),
+  });
+
   function edit(patch: Partial<PostFields>) {
     setPost((current) => ({ ...current, ...patch }));
     draft.edit();
@@ -244,6 +266,24 @@ function Editor({ detail, onReload }: { detail: PostDetail; onReload: () => void
             pressed={panel === "settings"}
             onClick={() => toggle("settings")}
           />
+          <Menu modal={false}>
+            <MenuTrigger asChild>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Download />}
+                title="导出"
+                loading={exportFile.isPending}
+                className="data-[state=open]:bg-surface-hover data-[state=open]:text-fg"
+              >
+                <span className="hidden sm:inline">导出</span>
+              </Button>
+            </MenuTrigger>
+            <MenuContent align="end">
+              <MenuItem onSelect={() => exportFile.mutate(true)}>导出 Markdown</MenuItem>
+              <MenuItem onSelect={() => exportFile.mutate(false)}>导出纯 Markdown</MenuItem>
+            </MenuContent>
+          </Menu>
 
           <Popover>
             <PopoverTrigger asChild>
