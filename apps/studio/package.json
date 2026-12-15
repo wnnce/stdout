@@ -13,8 +13,6 @@
     "generate:api": "bun run scripts/generate-api.ts"
   },
   "dependencies": {
-    "@atlaskit/pragmatic-drag-and-drop": "^4.0.1",
-    "@atlaskit/pragmatic-drag-and-drop-hitbox": "^3.0.0",
     "@blog/content": "workspace:*",
     "@blog/crypto": "workspace:*",
     "@blog/document": "workspace:*",

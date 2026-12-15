@@ -36,8 +36,8 @@
   --tk-accent: #18181b;
   --tk-accent-hover: #303038;
   --tk-on-accent: #ffffff;
-  --tk-focus: #5b6cf9;
-  --tk-focus-ring: rgb(91 108 249 / 0.11);
+  --tk-focus: #52525e;
+  --tk-focus-ring: rgb(24 24 27 / 0.1);
   --tk-shadow-xs: 0 1px 2px 0 rgb(9 9 11 / 0.05);
   --tk-shadow-popover: 0 2px 6px -1px rgb(9 9 11 / 0.06), 0 10px 28px -6px rgb(9 9 11 / 0.12);
   --tk-font-sans:
@@ -69,8 +69,8 @@
   --tk-accent: #e0e2e8;
   --tk-accent-hover: #cdd0d9;
   --tk-on-accent: #141518;
-  --tk-focus: #7e8dff;
-  --tk-focus-ring: rgb(126 141 255 / 0.18);
+  --tk-focus: #8e92a2;
+  --tk-focus-ring: rgb(224 226 232 / 0.16);
   --tk-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.28);
   --tk-shadow-popover: 0 4px 12px -2px rgb(0 0 0 / 0.4), 0 16px 36px -8px rgb(0 0 0 / 0.5);
   color-scheme: dark;

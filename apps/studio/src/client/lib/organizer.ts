@@ -70,7 +70,11 @@ function confirmImpact(impact: OrganizeImpact): Promise<boolean> {
   });
 }
 
+/** Wait for rapid category/post edits to settle before committing them as one batch. */
+const SYNC_DEBOUNCE_MS = 1500;
+
 export const organizer = new OrganizeQueue({
+  debounceMs: SYNC_DEBOUNCE_MS,
   send: (operations, confirmVisibility) =>
     unwrap(
       api.POST("/api/categories/operations", {
@@ -87,9 +91,9 @@ export const organizer = new OrganizeQueue({
   fail: (error) => notify.error(errorMessage(error)),
 });
 
-// Leaving while changes are still on their way asks first.
+// Leaving while changes are still waiting or in flight asks first.
 window.addEventListener("beforeunload", (event) => {
-  if (organizer.status() === "syncing") event.preventDefault();
+  if (organizer.status() !== "idle") event.preventDefault();
 });
 
 export function useOrganizeStatus(): OrganizeStatus {

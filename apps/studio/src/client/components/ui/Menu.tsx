@@ -7,7 +7,7 @@ export const MenuTrigger = DropdownMenu.Trigger;
 export const MenuSub = DropdownMenu.Sub;
 
 const contentClass =
-  "z-50 min-w-44 rounded-lg border border-border bg-elevated p-1 shadow-popover outline-none";
+  "ui-popup z-50 min-w-44 rounded-lg border border-border bg-elevated p-1 shadow-popover outline-none";
 
 export function MenuContent({
   className,

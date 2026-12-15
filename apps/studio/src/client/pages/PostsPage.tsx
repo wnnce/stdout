@@ -1,6 +1,3 @@
-import { draggable } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
-import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/element/pointer-outside-of-preview";
-import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
 import {
   type InfiniteData,
   useInfiniteQuery,
@@ -10,7 +7,6 @@ import {
 } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import {
-  ChevronDown,
   Ellipsis,
   Folder,
   FolderInput,
@@ -24,15 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorMessage, unwrap } from "@/api/client";
 import {
   categoriesQuery,
@@ -45,7 +33,7 @@ import type { Category, PostSummary } from "@/api/types";
 import { ErrorState } from "@/components/ErrorState";
 import { PageContainer, PageHeader } from "@/components/PageLayout";
 import { PostStatusBadge } from "@/components/PostStatusBadge";
-import { useSidebarSlot } from "@/components/SidebarSlot";
+import { PrivateMark } from "@/components/PrivateMark";
 import { ListSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/ConfirmDialog";
@@ -61,16 +49,16 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@/components/ui/Menu";
+import { Select } from "@/components/ui/Select";
 import { notify } from "@/components/ui/Toast";
 import { backlinkWarning } from "@/lib/backlinks";
+import { categoryChoices } from "@/lib/categories";
 import { cn } from "@/lib/cn";
 import { formatTime } from "@/lib/date";
 import { listItemMotion } from "@/lib/motion";
 import { organizer } from "@/lib/organizer";
 import { forgetReferences } from "@/lib/references";
 import { useSentinel } from "@/lib/useSentinel";
-import { categoryChoices, type DragData } from "./posts/categories";
-import { CategoryTree, PrivateMark } from "./posts/CategoryTree";
 
 const route = getRouteApi("/");
 
@@ -93,18 +81,9 @@ export function PostsPage() {
   const status = search.status ?? "all";
   const category = search.category;
   const [typed, setTyped] = useState(q);
-  const [treeOpen, setTreeOpen] = useState(false);
-  // In the app sidebar when it shows; otherwise above the list, folded.
-  const sidebar = useSidebarSlot();
   const categories = useQuery(categoriesQuery).data?.categories ?? [];
-  const selectedName =
-    category === undefined
-      ? "全部文章"
-      : category === UNCATEGORIZED
-        ? "未分类"
-        : (categories.find((c) => c.id === category)?.name ?? "全部文章");
-  const choose = (next: string | undefined) => {
-    setTreeOpen(false);
+
+  const chooseCategory = (next: string) => {
     void navigateList({
       search: {
         ...(q ? { q } : {}),
@@ -147,6 +126,24 @@ export function PostsPage() {
     onError: (error) => notify.error(errorMessage(error)),
   });
 
+  const categoryOptions = [
+    { value: "", label: "全部分类" },
+    { value: UNCATEGORIZED, label: "未分类" },
+    ...categoryChoices(categories).map((choice) => ({
+      value: choice.category.id,
+      label: choice.category.name,
+      indent: choice.depth,
+      chosen: choice.path,
+      ...(choice.private
+        ? {
+            icon: <PrivateMark own={choice.category.private} inherited={choice.inherited} />,
+          }
+        : {}),
+    })),
+  ];
+
+  const showCategoryFilter = categories.length > 0 || category !== undefined;
+
   return (
     <PageContainer>
       <PageHeader
@@ -164,57 +161,42 @@ export function PostsPage() {
         }
       />
 
-      {sidebar ? (
-        createPortal(
-          <div className="mt-1 mb-2 ml-3 border-l border-border-subtle pl-1.5">
-            <CategoryTree selected={category} onSelect={choose} postsLink={sidebar.postsLink} />
-          </div>,
-          sidebar.slot,
-        )
-      ) : (
-        <div className="mb-5">
-          <button
-            type="button"
-            aria-expanded={treeOpen}
-            onClick={() => setTreeOpen(!treeOpen)}
-            className="flex w-full cursor-pointer items-center justify-between rounded-md border border-border-subtle px-3 py-2 text-small text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-          >
-            <span className="flex items-center gap-2">
-              <Folder className="size-4" />
-              {selectedName}
-            </span>
-            <ChevronDown className={cn("size-4 transition-transform", treeOpen && "rotate-180")} />
-          </button>
-          {treeOpen && (
-            <div className="mt-2">
-              <CategoryTree selected={category} onSelect={choose} />
-            </div>
-          )}
-        </div>
-      )}
-
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <StatusTabs q={q} status={status} category={category} />
 
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-faint" />
-          <Input
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            placeholder="搜索标题、链接名或标签"
-            aria-label="搜索文章"
-            className={cn("pl-9", typed && "pr-8")}
-          />
-          {typed && (
-            <button
-              type="button"
-              aria-label="清空搜索"
-              onClick={() => setTyped("")}
-              className="absolute top-1/2 right-2 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-fg-faint transition-colors outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring"
-            >
-              <X className="size-3.5" />
-            </button>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {showCategoryFilter && (
+            <div className="w-full sm:w-44">
+              <Select
+                aria-label="按分类筛选"
+                value={category ?? ""}
+                onValueChange={chooseCategory}
+                options={categoryOptions}
+                clearLabel="清除分类筛选"
+              />
+            </div>
           )}
+
+          <div className="relative w-full sm:w-56">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-faint" />
+            <Input
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              placeholder="搜索标题、链接名或标签"
+              aria-label="搜索文章"
+              className={cn("pl-9", typed && "pr-8")}
+            />
+            {typed && (
+              <button
+                type="button"
+                aria-label="清空搜索"
+                onClick={() => setTyped("")}
+                className="absolute top-1/2 right-2 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-fg-faint transition-colors outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -330,9 +312,6 @@ function PostList({
   categories: readonly Category[];
 }) {
   const query = useInfiniteQuery(postListQuery({ q, status, category }));
-  // The list is keyed by its filters: changing them starts a new selection.
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [anchor, setAnchor] = useState<string | null>(null);
   const loadMore = () => {
     if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
   };
@@ -345,25 +324,6 @@ function PostList({
   // Offset paging can repeat a post that moved between pages: show each once.
   const posts = [...new Map(query.data.pages.flatMap((p) => p.items).map((p) => [p.id, p]))];
   const total = query.data.pages.at(-1)?.total ?? posts.length;
-  const ids = posts.map(([id]) => id);
-  const chosen = ids.filter((id) => selected.has(id));
-
-  /** Plain: just this one; Ctrl/⌘: toggles it; Shift: everything from the last one chosen. */
-  const select = (id: string, mode: "toggle" | "range") => {
-    if (mode === "range" && anchor !== null && ids.includes(anchor)) {
-      const [from, to] = [ids.indexOf(anchor), ids.indexOf(id)].sort((a, b) => a - b);
-      setSelected(new Set([...selected, ...ids.slice(from, (to ?? 0) + 1)]));
-      return;
-    }
-    const next = new Set(selected);
-    if (!next.delete(id)) next.add(id);
-    setSelected(next);
-    setAnchor(id);
-  };
-  const moveChosen = (target: string | null) => {
-    void organizer.enqueue([{ type: "movePosts", ids: chosen, category: target }]);
-    setSelected(new Set());
-  };
 
   if (posts.length === 0) {
     return (
@@ -376,38 +336,16 @@ function PostList({
   }
   return (
     <>
-      {chosen.length > 0 && (
-        <div className="mb-2 flex items-center gap-3 rounded-md bg-surface px-3 py-1.5 text-small">
-          <span className="text-fg">{`已选 ${chosen.length} 篇`}</span>
-          <MoveMenu categories={categories} onMove={moveChosen}>
-            <Button size="xs" variant="ghost" icon={<FolderInput />}>
-              移动到…
-            </Button>
-          </MoveMenu>
-          <Button
-            size="xs"
-            variant="ghost"
-            className="ml-auto"
-            onClick={() => setSelected(new Set())}
-          >
-            取消选择
-          </Button>
-          <span className="hidden text-caption text-fg-faint md:inline">
-            也可以直接拖到左边的分类
-          </span>
-        </div>
-      )}
       <ul className="divide-y divide-border-subtle border-y border-border-subtle">
         <AnimatePresence initial={false}>
           {posts.map(([id, post]) => (
-            <PostItem
+            <motion.li
               key={id}
-              post={post}
-              categories={categories}
-              selected={selected.has(id)}
-              dragIds={selected.has(id) ? chosen : [id]}
-              onSelect={(mode) => select(id, mode)}
-            />
+              {...listItemMotion}
+              className="group flex items-center gap-3 px-2 py-3.5 transition-colors duration-150 hover:bg-surface-hover/55"
+            >
+              <PostRow post={post} categories={categories} />
+            </motion.li>
           ))}
         </AnimatePresence>
       </ul>
@@ -428,37 +366,23 @@ function PostList({
   );
 }
 
-/** A "move to" menu: the category tree, and "no category". */
-function MoveMenu({
-  categories,
-  onMove,
-  children,
-}: {
-  categories: readonly Category[];
-  onMove: (category: string | null) => void;
-  children: ReactNode;
-}) {
-  return (
-    <Menu>
-      <MenuTrigger asChild>{children}</MenuTrigger>
-      <MenuContent align="start" className="max-h-80 overflow-y-auto">
-        <MoveItems categories={categories} onMove={onMove} />
-      </MenuContent>
-    </Menu>
-  );
-}
-
 function MoveItems({
   categories,
+  currentCategory,
   onMove,
 }: {
   categories: readonly Category[];
+  currentCategory: string | null;
   onMove: (category: string | null) => void;
 }) {
   return (
     <>
       {categoryChoices(categories).map((choice) => (
-        <MenuItem key={choice.category.id} onSelect={() => onMove(choice.category.id)}>
+        <MenuItem
+          key={choice.category.id}
+          disabled={choice.category.id === currentCategory}
+          onSelect={() => onMove(choice.category.id)}
+        >
           <span
             className="flex min-w-0 items-center gap-2"
             style={{ paddingLeft: `${choice.depth * 0.875}rem` }}
@@ -471,96 +395,18 @@ function MoveItems({
           </span>
         </MenuItem>
       ))}
-      {categories.length > 0 && <MenuSeparator />}
-      <MenuItem onSelect={() => onMove(null)}>
-        <ShieldOff />
-        移出分类
-      </MenuItem>
+      {categories.length > 0 && currentCategory !== null && <MenuSeparator />}
+      {currentCategory !== null && (
+        <MenuItem onSelect={() => onMove(null)}>
+          <ShieldOff />
+          移出分类
+        </MenuItem>
+      )}
     </>
   );
 }
 
-/** A row of the list: selectable, and draggable onto the category tree. */
-function PostItem({
-  post,
-  categories,
-  selected,
-  dragIds,
-  onSelect,
-}: {
-  post: PostSummary;
-  categories: readonly Category[];
-  selected: boolean;
-  dragIds: readonly string[];
-  onSelect: (mode: "toggle" | "range") => void;
-}) {
-  const ref = useRef<HTMLLIElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const ids = dragIds.join(",");
-
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    return draggable({
-      element,
-      getInitialData: (): DragData => ({ kind: "posts", ids: ids.split(",") }),
-      onGenerateDragPreview: ({ nativeSetDragImage }) => {
-        setCustomNativeDragPreview({
-          nativeSetDragImage,
-          getOffset: pointerOutsideOfPreview({ x: "12px", y: "8px" }),
-          render: ({ container }) => {
-            const count = ids.split(",").length;
-            const label = document.createElement("div");
-            label.className =
-              "rounded-md bg-accent px-2.5 py-1 text-small font-medium text-on-accent shadow-popover";
-            label.textContent = count === 1 ? post.title || "无标题" : `${count} 篇文章`;
-            container.append(label);
-          },
-        });
-      },
-      onDragStart: () => setDragging(true),
-      onDrop: () => setDragging(false),
-    });
-  }, [ids, post.title]);
-
-  return (
-    <motion.li
-      ref={ref}
-      {...listItemMotion}
-      className={cn(
-        "group flex items-center gap-3 px-2 py-3.5 transition-colors duration-150",
-        selected ? "bg-accent/10" : "hover:bg-surface-hover/55",
-        dragging && "opacity-50",
-      )}
-    >
-      <input
-        type="checkbox"
-        aria-label={`选择《${post.title || "无标题"}》`}
-        checked={selected}
-        onChange={() => undefined}
-        onClick={(event) => {
-          event.stopPropagation();
-          onSelect(event.shiftKey ? "range" : "toggle");
-        }}
-        className={cn(
-          "size-4 shrink-0 cursor-pointer accent-accent transition-opacity",
-          selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
-        )}
-      />
-      <PostRow post={post} categories={categories} onSelect={onSelect} />
-    </motion.li>
-  );
-}
-
-function PostRow({
-  post,
-  categories,
-  onSelect,
-}: {
-  post: PostSummary;
-  categories: readonly Category[];
-  onSelect: (mode: "toggle" | "range") => void;
-}) {
+function PostRow({ post, categories }: { post: PostSummary; categories: readonly Category[] }) {
   const queryClient = useQueryClient();
   const remove = useMutation({
     mutationFn: () => unwrap(api.DELETE("/api/posts/{id}", { params: { path: { id: post.id } } })),
@@ -599,23 +445,15 @@ function PostRow({
     if (ok) remove.mutate();
   }
 
-  // Ctrl/⌘ and Shift choose rows instead of opening the post in another tab or window.
-  const chooseInstead = (event: MouseEvent) => {
-    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) return;
-    event.preventDefault();
-    onSelect(event.shiftKey ? "range" : "toggle");
-  };
-
   const categoryName = categories.find((c) => c.id === post.category)?.name;
   const hasMeta = Boolean(post.slug) || post.tags.length > 0 || Boolean(categoryName);
+  const canMove = categories.length > 0 || post.category !== null;
 
   return (
     <>
       <Link
         to="/posts/$id"
         params={{ id: post.id }}
-        onClick={chooseInstead}
-        draggable={false}
         className="flex min-w-0 flex-1 items-center gap-4 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       >
         <div className="min-w-0 flex-1 space-y-0.5">
@@ -662,7 +500,7 @@ function PostRow({
             size="sm"
             label="更多操作"
             icon={<Ellipsis />}
-            className="opacity-60 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+            className="opacity-60 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
           />
         </MenuTrigger>
         <MenuContent align="end">
@@ -672,20 +510,25 @@ function PostRow({
               编辑
             </Link>
           </MenuItem>
-          <MenuSub>
-            <MenuSubTrigger>
-              <FolderInput />
-              移动到
-            </MenuSubTrigger>
-            <MenuSubContent className="max-h-80 overflow-y-auto">
-              <MoveItems
-                categories={categories}
-                onMove={(target) =>
-                  void organizer.enqueue([{ type: "movePosts", ids: [post.id], category: target }])
-                }
-              />
-            </MenuSubContent>
-          </MenuSub>
+          {canMove && (
+            <MenuSub>
+              <MenuSubTrigger>
+                <FolderInput />
+                移动到
+              </MenuSubTrigger>
+              <MenuSubContent className="max-h-80 overflow-y-auto">
+                <MoveItems
+                  categories={categories}
+                  currentCategory={post.category}
+                  onMove={(target) =>
+                    void organizer.enqueue([
+                      { type: "movePosts", ids: [post.id], category: target },
+                    ])
+                  }
+                />
+              </MenuSubContent>
+            </MenuSub>
+          )}
           <MenuSeparator />
           <MenuItem danger onSelect={() => void confirmRemove()}>
             <Trash2 />

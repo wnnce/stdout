@@ -28,6 +28,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { ErrorState } from "@/components/ErrorState";
 import { AboutPage } from "@/pages/AboutPage";
+import { CategoriesPage } from "@/pages/CategoriesPage";
 import { LinksPage } from "@/pages/LinksPage";
 import { SeriesPage } from "@/pages/SeriesPage";
 import { LoginPage } from "@/pages/LoginPage";
@@ -149,6 +150,15 @@ const aboutRoute = createRoute({
   component: AboutPage,
 });
 
+const categoriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/categories",
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(categoriesQuery);
+  },
+  component: CategoriesPage,
+});
+
 const seriesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/series",
@@ -198,6 +208,7 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   postsRoute,
   postRoute,
+  categoriesRoute,
   notesRoute,
   aboutRoute,
   seriesRoute,

@@ -14,6 +14,11 @@ import type { Category, CategoryOverview, OrganizeOperation, OrganizeResult } fr
 
 export type OrganizeImpact = Extract<OrganizeResult, { status: "confirm" }>["impact"];
 
+export interface OrganizeTimer {
+  readonly set: (fn: () => void, ms: number) => unknown;
+  readonly clear: (handle: unknown) => void;
+}
+
 export interface OrganizeEffects {
   readonly send: (
     operations: readonly OrganizeOperation[],
@@ -25,52 +30,96 @@ export interface OrganizeEffects {
   /** Reads the server's state again: once everything is in, or after a batch was dropped. */
   readonly refresh: () => void;
   readonly fail: (error: unknown) => void;
+  /** Wait this long after the last operation before sending; resets on each new operation. */
+  readonly debounceMs?: number;
+  readonly timer?: OrganizeTimer;
 }
 
-export type OrganizeStatus = "idle" | "syncing";
+export type OrganizeStatus = "idle" | "pending" | "syncing";
 
 interface Waiting {
   readonly operations: readonly OrganizeOperation[];
   readonly settle: (applied: boolean) => void;
 }
 
+const DEFAULT_TIMER: OrganizeTimer = {
+  set: (fn, ms) => setTimeout(fn, ms),
+  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
 export class OrganizeQueue {
   private waiting: Waiting[] = [];
   private sending = false;
+  private pendingTimer: unknown = null;
+  private readonly debounceMs: number;
+  private readonly timer: OrganizeTimer;
   private readonly listeners = new Set<() => void>();
 
-  constructor(private readonly effects: OrganizeEffects) {}
+  constructor(private readonly effects: OrganizeEffects) {
+    this.debounceMs = effects.debounceMs ?? 0;
+    this.timer = effects.timer ?? DEFAULT_TIMER;
+  }
 
   /** For `useSyncExternalStore`, hence arrow functions. */
-  readonly status = (): OrganizeStatus =>
-    this.sending || this.waiting.length > 0 ? "syncing" : "idle";
+  readonly status = (): OrganizeStatus => {
+    if (this.sending) return "syncing";
+    return this.waiting.length > 0 ? "pending" : "idle";
+  };
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
 
-  /** Shows the operations and sends them; resolves to whether they were applied. */
+  /** Shows the operations and schedules them; resolves to whether they were applied. */
   enqueue(operations: readonly OrganizeOperation[]): Promise<boolean> {
     if (operations.length === 0) return Promise.resolve(true);
     this.effects.show(operations);
     const settled = new Promise<boolean>((settle) => this.waiting.push({ operations, settle }));
-    this.emit();
-    void this.drain();
+    if (this.debounceMs > 0) {
+      this.reschedule();
+      this.emit();
+    } else {
+      this.emit();
+      void this.drain();
+    }
     return settled;
   }
 
-  /** Sends what is waiting, batch after batch, until nothing is. */
+  /** Cancels any settle wait and sends queued operations immediately. */
+  flush(): void {
+    this.clearTimer();
+    if (this.waiting.length > 0) void this.drain();
+  }
+
+  private reschedule(): void {
+    this.clearTimer();
+    this.pendingTimer = this.timer.set(() => {
+      this.pendingTimer = null;
+      void this.drain();
+    }, this.debounceMs);
+  }
+
+  private clearTimer(): void {
+    if (this.pendingTimer === null) return;
+    this.timer.clear(this.pendingTimer);
+    this.pendingTimer = null;
+  }
+
+  /** Sends what is waiting, batch after batch, until nothing is ready to go. */
   private async drain(): Promise<void> {
-    if (this.sending) return;
+    if (this.sending || this.waiting.length === 0) return;
+    this.clearTimer();
     this.sending = true;
-    while (this.waiting.length > 0) {
+    this.emit();
+    while (this.waiting.length > 0 && this.pendingTimer === null) {
       const batch = this.waiting;
       this.waiting = [];
       const applied = await this.send(batch.flatMap((entry) => entry.operations));
       for (const entry of batch) entry.settle(applied);
       if (!applied) {
         // What came after may build on what was dropped (a category it created).
+        this.clearTimer();
         for (const entry of this.waiting) entry.settle(false);
         this.waiting = [];
         break;
@@ -78,7 +127,8 @@ export class OrganizeQueue {
     }
     this.sending = false;
     this.emit();
-    this.effects.refresh();
+    // Refresh only when nothing is still pending; otherwise it would clobber optimistic edits.
+    if (this.waiting.length === 0) this.effects.refresh();
   }
 
   private async send(batch: readonly OrganizeOperation[]): Promise<boolean> {

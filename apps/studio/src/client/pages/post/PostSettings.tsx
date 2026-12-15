@@ -16,8 +16,8 @@ import { notify } from "@/components/ui/Toast";
 import { backlinkWarning } from "@/lib/backlinks";
 import { toDateTimeLocal } from "@/lib/date";
 import { forgetReferences } from "@/lib/references";
-import { categoryChoices } from "../posts/categories";
-import { PrivateMark } from "../posts/CategoryTree";
+import { PrivateMark } from "@/components/PrivateMark";
+import { categoryChoices } from "@/lib/categories";
 
 /** The path parameters of a post route. */
 const path = (id: string) => ({ params: { path: { id } } });
