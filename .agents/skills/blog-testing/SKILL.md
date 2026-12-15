@@ -1,9 +1,9 @@
 ---
 name: blog-testing
-description: How to write and run tests for astro-blog. Use when adding or changing behavior in this repository, fixing a bug (regression test), writing or reviewing *.test.ts files, the convention tests under test/, the built-site checks, or the e2e tests, or deciding whether a change is covered well enough.
+description: How to write and run tests for stdout. Use when adding or changing behavior in this repository, fixing a bug (regression test), writing or reviewing *.test.ts files, the convention tests under test/, the built-site checks, or the e2e tests, or deciding whether a change is covered well enough.
 ---
 
-# Testing astro-blog
+# Testing stdout
 
 Tests prove behavior that the author, a reader, or another module can observe. Unit and convention
 tests run fast and offline: no GitHub, no S3, no browser, no real passwords.

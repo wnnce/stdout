@@ -141,7 +141,7 @@ describe("plan", () => {
 
   test("instance names: INSTANCE_NAME first, made safe for Worker names", () => {
     expect(instanceName({}, "me/My_Blog.content")).toBe("my-blog-content");
-    expect(instanceName({ INSTANCE_NAME: "astro-blog" }, "me/x")).toBe("astro-blog");
+    expect(instanceName({ INSTANCE_NAME: "stdout" }, "me/x")).toBe("stdout");
     expect(plan(input({ ...CLOUDFLARE, INSTANCE_NAME: "___" })).problems[0]).toContain(
       "INSTANCE_NAME",
     );

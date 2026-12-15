@@ -1,9 +1,9 @@
 ---
 name: blog-review
-description: Review a change to astro-blog against the project's engineering standards (design and placement, complexity, readability, API, async, dependencies, errors, logging, tests), with a P1–P3 prioritized report and a verdict of 通过, 建议修改, or 需要人工审查. Use when asked to review a diff, branch, commit, or pull request in this repository, or to self-review before handing off or committing.
+description: Review a change to stdout against the project's engineering standards (design and placement, complexity, readability, API, async, dependencies, errors, logging, tests), with a P1–P3 prioritized report and a verdict of 通过, 建议修改, or 需要人工审查. Use when asked to review a diff, branch, commit, or pull request in this repository, or to self-review before handing off or committing.
 ---
 
-# Reviewing astro-blog changes
+# Reviewing stdout changes
 
 A review answers one question: **can this change be merged as it is, and if not, what exactly has
 to change?** It checks the change against the standards in

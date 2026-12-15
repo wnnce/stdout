@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "astro-blog",
+      "name": "stdout",
       "devDependencies": {
         "@astrojs/compiler-rs": "^0.5.3",
         "@biomejs/biome": "^2.6.10",

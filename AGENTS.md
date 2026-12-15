@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for developing astro-blog. It applies to the whole repository unless a more specific
+Guidance for developing stdout. It applies to the whole repository unless a more specific
 `AGENTS.md` exists in a subdirectory. User instructions always take precedence.
 
 ## What This Project Is

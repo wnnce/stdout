@@ -1,9 +1,9 @@
 ---
 name: blog-docs
-description: Create or update documentation under docs/ in astro-blog (architecture, references, design proposals, and ADRs) using the repository templates, keeping indexes in sync, and writing clear, human-readable Chinese docs. Use only when explicitly writing a design doc or ADR, documenting a subsystem, or syncing an existing doc whose described behavior or contract changed—not for routine bug fixes or small internal changes.
+description: Create or update documentation under docs/ in stdout (architecture, references, design proposals, and ADRs) using the repository templates, keeping indexes in sync, and writing clear, human-readable Chinese docs. Use only when explicitly writing a design doc or ADR, documenting a subsystem, or syncing an existing doc whose described behavior or contract changed—not for routine bug fixes or small internal changes.
 ---
 
-# Writing astro-blog documentation
+# Writing stdout documentation
 
 Start from [docs/README.md](../../../docs/README.md) to check the current document map and existing
 files before adding or editing anything under `docs/`.

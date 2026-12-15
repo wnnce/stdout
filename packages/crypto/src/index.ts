@@ -43,7 +43,11 @@ function random(length: number): Uint8Array<ArrayBuffer> {
 
 // --- keys --------------------------------------------------------------------------------------
 
-/** The public salt of a group: stable across builds and posts, different per site and group. */
+/**
+ * The public salt of a group: stable across builds and posts, different per site and group.
+ * The prefix is the project's former name, kept on purpose: changing it changes every group key,
+ * so every reader's remembered key would stop working.
+ */
 export async function groupSalt(site: string, group: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",

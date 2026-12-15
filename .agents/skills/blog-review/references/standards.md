@@ -1,6 +1,6 @@
 # Review standards
 
-What a change to astro-blog is checked against. Each section says what good looks like and what to
+What a change to stdout is checked against. Each section says what good looks like and what to
 look for. Thresholds are prompts to look closer, not automatic findings.
 
 ## 1. Behavior and intent
